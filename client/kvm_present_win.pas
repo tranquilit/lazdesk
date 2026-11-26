@@ -1,5 +1,5 @@
 unit kvm_present_win;
-{$mode objfpc}{$H+}
+{$mode objfpc}{$H+}{$pointermath on}
 interface
 uses Windows, Types, Forms, Controls, kvm_surface, kvm_wire;
 
@@ -21,6 +21,7 @@ type
     FCursorWidth, FCursorHeight, FCursorStride: Integer;
     FCursorHotX, FCursorHotY: Integer;
     FCursorRevision: Cardinal;
+    FCursorInvertHandle: HCURSOR;
     function EnsureSize(W,H: Integer): Boolean;
     function EnsureCursorSize(W,H: Integer): Boolean;
   public
@@ -155,7 +156,57 @@ begin
   if Result.Bottom<=Result.Top then Result:=WorkAreaRect;
 end;
 
-function InstallLocalNativeCursor(CursorID: TCursor; const Shape: TKvmCursorShape): Boolean;
+// Build the two 1-bit masks for a monochrome cursor. Windows combines
+// them as (destination AND mask) XOR mask: 00 black, 01 white,
+// 10 transparent, 11 inverted. The bitmap stores AND above XOR.
+function CreateMonochromeInvertCursor(const Shape: TKvmCursorShape): HCURSOR;
+var
+  Info: TIconInfo;
+  MaskBitmap: HBITMAP;
+  Mask: RawByteString;
+  Stride, PlaneBytes, X,Y,At,PixelAt,A,B,G,R: Integer;
+  BitMask: Byte;
+  AndBit,XorBit: Boolean;
+begin
+  Result:=0;
+  Stride:=((Integer(Shape.Width)+15) div 16)*2;
+  PlaneBytes:=Stride*Integer(Shape.Height);
+  SetLength(Mask,PlaneBytes*2);
+  FillChar(Mask[1],Length(Mask),0);
+  for Y:=0 to Integer(Shape.Height)-1 do
+    for X:=0 to Integer(Shape.Width)-1 do
+    begin
+      PixelAt:=(Y*Integer(Shape.Width)+X)*4+1;
+      B:=Ord(Shape.Pixels[PixelAt]); G:=Ord(Shape.Pixels[PixelAt+1]);
+      R:=Ord(Shape.Pixels[PixelAt+2]); A:=Ord(Shape.Pixels[PixelAt+3]);
+      AndBit:=A=0;
+      XorBit:=CursorPixelInverted(Shape.Pixels,PixelAt);
+      if A<>0 then
+      begin
+        // Color or partial alpha: use the legacy color cursor path instead.
+        if (A<>255) or (B<>G) or (G<>R) or ((B<>0) and (B<>255)) then Exit;
+        XorBit:=B=255;
+      end;
+      At:=Y*Stride+(X div 8)+1;
+      BitMask:=Byte($80 shr (X and 7));
+      if AndBit then Mask[At]:=AnsiChar(Ord(Mask[At]) or BitMask);
+      if XorBit then Mask[At+PlaneBytes]:=AnsiChar(Ord(Mask[At+PlaneBytes]) or BitMask);
+    end;
+  MaskBitmap:=CreateBitmap(Shape.Width,Integer(Shape.Height)*2,1,1,@Mask[1]);
+  if MaskBitmap=0 then Exit;
+  try
+    FillChar(Info,SizeOf(Info),0);
+    Info.fIcon:=False;
+    Info.xHotspot:=Shape.HotX; Info.yHotspot:=Shape.HotY;
+    Info.hbmMask:=MaskBitmap;
+    // A nil color bitmap selects the native monochrome AND/XOR format.
+    Result:=HCURSOR(KvmCreateIconIndirect(Info));
+  finally
+    DeleteObject(MaskBitmap);
+  end;
+end;
+
+function CreateNativeCursor(const Shape: TKvmCursorShape): HCURSOR;
 var
   BI: TBitmapInfo;
   Info: TIconInfo;
@@ -163,16 +214,22 @@ var
   ColorBitmap, MaskBitmap: HBITMAP;
   Bits: Pointer;
   Mask: RawByteString;
-  MaskStride, X, Y, At, PixelAt: Integer;
+  MaskStride, X, Y, At, PixelAt, A, I: Integer;
   BitMask: Byte;
-  H: HICON;
+  HasInvert: Boolean;
+  P: PByte;
 begin
-  Result:=False;
-  if (CursorID=0) or (Shape.Revision=0) or (Shape.Width<1) or (Shape.Height<1) or
+  Result:=0;
+  if (Shape.Revision=0) or (Shape.Width<1) or (Shape.Height<1) or
      (Shape.Width>KVM_MAX_CURSOR_SIDE) or (Shape.Height>KVM_MAX_CURSOR_SIDE) or
+     (Shape.HotX>=Shape.Width) or (Shape.HotY>=Shape.Height) or
      (Length(Shape.Pixels)<>Integer(Shape.Width)*Integer(Shape.Height)*4) then Exit;
-  if (CursorID=LocalNativeCursorID) and
-     (Shape.Revision=LocalNativeCursorRevision) then Exit(True);
+  HasInvert:=CursorShapeHasInvertedPixels(Shape);
+  if HasInvert then
+  begin
+    Result:=CreateMonochromeInvertCursor(Shape);
+    if Result<>0 then Exit;
+  end;
 
   FillChar(BI,SizeOf(BI),0);
   BI.bmiHeader.biSize:=SizeOf(TBitmapInfoHeader);
@@ -194,42 +251,66 @@ begin
     if ColorBitmap<>0 then DeleteObject(ColorBitmap);
     Exit;
   end;
-  Move(Shape.Pixels[1],Bits^,Length(Shape.Pixels));
-
-  // AND mask fallback for systems/paths that do not honor 32-bit alpha.
-  // 1 = transparent, 0 = use the color bitmap.
-  MaskStride:=((Integer(Shape.Width)+15) div 16)*2;
-  SetLength(Mask,MaskStride*Integer(Shape.Height));
-  FillChar(Mask[1],Length(Mask),$ff);
-  for Y:=0 to Integer(Shape.Height)-1 do
-    for X:=0 to Integer(Shape.Width)-1 do
-    begin
-      PixelAt:=(Y*Integer(Shape.Width)+X)*4+4; // alpha, RawByteString is 1-based
-      if Ord(Shape.Pixels[PixelAt])=0 then Continue;
-      At:=Y*MaskStride+(X div 8)+1;
-      BitMask:=Byte($80 shr (X and 7));
-      Mask[At]:=AnsiChar(Ord(Mask[At]) and (255-Integer(BitMask)));
-    end;
-  MaskBitmap:=CreateBitmap(Shape.Width,Shape.Height,1,1,@Mask[1]);
-  if MaskBitmap=0 then
-  begin
-    DeleteObject(ColorBitmap);
-    Exit;
-  end;
   try
-    FillChar(Info,SizeOf(Info),0);
-    Info.fIcon:=False;
-    Info.xHotspot:=Shape.HotX;
-    Info.yHotspot:=Shape.HotY;
-    Info.hbmMask:=MaskBitmap;
-    Info.hbmColor:=ColorBitmap;
-    H:=KvmCreateIconIndirect(Info);
+    Move(Shape.Pixels[1],Bits^,Length(Shape.Pixels));
+    // Normal shapes retain premultiplied alpha. For mixed legacy XOR/color
+    // cursors, zero the alpha channel so Windows uses AND/XOR instead.
+    // Such cursors cannot also represent partial alpha; approximate it.
+    MaskStride:=((Integer(Shape.Width)+15) div 16)*2;
+    SetLength(Mask,MaskStride*Integer(Shape.Height));
+    FillChar(Mask[1],Length(Mask),$ff);
+    for Y:=0 to Integer(Shape.Height)-1 do
+      for X:=0 to Integer(Shape.Width)-1 do
+      begin
+        PixelAt:=(Y*Integer(Shape.Width)+X)*4+1;
+        A:=Ord(Shape.Pixels[PixelAt+3]);
+        if HasInvert then
+        begin
+          P:=PByte(Bits)+(PixelAt-1);
+          P[3]:=0;
+          if CursorPixelInverted(Shape.Pixels,PixelAt) then Continue;
+          if A<128 then
+          begin
+            P[0]:=0; P[1]:=0; P[2]:=0;
+            Continue;
+          end;
+          for I:=0 to 2 do
+            if Integer(P[I])>=A then P[I]:=255
+            else P[I]:=Byte((Integer(P[I])*255+A div 2) div A);
+        end
+        else if A=0 then Continue;
+        At:=Y*MaskStride+(X div 8)+1;
+        BitMask:=Byte($80 shr (X and 7));
+        Mask[At]:=AnsiChar(Ord(Mask[At]) and (255-Integer(BitMask)));
+      end;
+    MaskBitmap:=CreateBitmap(Shape.Width,Shape.Height,1,1,@Mask[1]);
+    if MaskBitmap=0 then Exit;
+    try
+      FillChar(Info,SizeOf(Info),0);
+      Info.fIcon:=False;
+      Info.xHotspot:=Shape.HotX;
+      Info.yHotspot:=Shape.HotY;
+      Info.hbmMask:=MaskBitmap;
+      Info.hbmColor:=ColorBitmap;
+      Result:=HCURSOR(KvmCreateIconIndirect(Info));
+    finally
+      DeleteObject(MaskBitmap);
+    end;
   finally
-    DeleteObject(MaskBitmap);
     DeleteObject(ColorBitmap);
   end;
+end;
+
+function InstallLocalNativeCursor(CursorID: TCursor; const Shape: TKvmCursorShape): Boolean;
+var H: HCURSOR;
+begin
+  Result:=False;
+  if (CursorID=0) or (Shape.Revision=0) then Exit;
+  if (CursorID=LocalNativeCursorID) and
+     (Shape.Revision=LocalNativeCursorRevision) then Exit(True);
+  H:=CreateNativeCursor(Shape);
   if H=0 then Exit;
-  Screen.Cursors[CursorID]:=HCURSOR(H);
+  Screen.Cursors[CursorID]:=H;
   LocalNativeCursorID:=CursorID;
   LocalNativeCursorRevision:=Shape.Revision;
   Result:=True;
@@ -270,6 +351,8 @@ end;
 
 procedure TKvmWinPresenter.ClearCursor;
 begin
+  if FCursorInvertHandle<>0 then DestroyCursor(FCursorInvertHandle);
+  FCursorInvertHandle:=0;
   if (FCursorOld<>0) and (FCursorDC<>0) then SelectObject(FCursorDC,FCursorOld);
   if FCursorBitmap<>0 then DeleteObject(FCursorBitmap);
   FCursorBitmap:=0; FCursorOld:=0; FCursorBits:=nil;
@@ -313,7 +396,17 @@ begin
   if (FCursorRevision=Shape.Revision) and (FCursorWidth=Shape.Width) and
      (FCursorHeight=Shape.Height) and (FCursorBitmap<>0) then Exit(True);
   if not EnsureCursorSize(Shape.Width,Shape.Height) then Exit;
-  Move(Shape.Pixels[1],FCursorBits^,Bytes);
+  if FCursorInvertHandle<>0 then DestroyCursor(FCursorInvertHandle);
+  FCursorInvertHandle:=0;
+  if CursorShapeHasInvertedPixels(Shape) then
+  begin
+    // AlphaBlend cannot invert existing framebuffer pixels. Use the same
+    // native AND/XOR cursor format for the remote cursor overlay.
+    FCursorInvertHandle:=CreateNativeCursor(Shape);
+    if FCursorInvertHandle=0 then begin ClearCursor; Exit; end;
+  end
+  else
+    Move(Shape.Pixels[1],FCursorBits^,Bytes);
   FCursorHotX:=Shape.HotX; FCursorHotY:=Shape.HotY;
   FCursorRevision:=Shape.Revision;
   Result:=True;
@@ -327,6 +420,8 @@ begin
      (FCursorWidth<1) or (FCursorHeight<1) or (DestW<1) or (DestH<1) then Exit;
   X:=HotX-(FCursorHotX*DestW div FCursorWidth);
   Y:=HotY-(FCursorHotY*DestH div FCursorHeight);
+  if FCursorInvertHandle<>0 then
+    Exit(DrawIconEx(DC,X,Y,FCursorInvertHandle,DestW,DestH,0,0,DI_NORMAL));
   // BLENDFUNCTION bytes: AC_SRC_OVER, 0, 255, AC_SRC_ALPHA.
   Blend:=DWORD(255) shl 16 or DWORD(1) shl 24;
   R:=KvmAlphaBlend(DC,X,Y,DestW,DestH,FCursorDC,0,0,

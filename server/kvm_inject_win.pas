@@ -181,17 +181,13 @@ begin
           DeltaB:=Integer(WhiteBits[I*4+0])-Integer(BlackBits[I*4+0]);
           DeltaG:=Integer(WhiteBits[I*4+1])-Integer(BlackBits[I*4+1]);
           DeltaR:=Integer(WhiteBits[I*4+2])-Integer(BlackBits[I*4+2]);
-          // Classic monochrome cursors may contain XOR/invert pixels. They
-          // render white on a black test surface and black on a white one,
-          // i.e. a strongly negative delta. Alpha blending cannot express an
-          // invert operation, and treating it as an opaque white pixel made
-          // the Windows I-beam white on normal light editors. Prefer opaque
-          // black for those pixels: it matches the expected editing cursor on
-          // light backgrounds and avoids the distracting white I-beam.
+          // Classic monochrome XOR pixels invert the background. BGRA
+          // alpha cannot express inversion, so preserve it with the reserved
+          // wire marker instead of flattening the I-beam to opaque black.
           if (DeltaB+DeltaG+DeltaR)<-192 then
           begin
-            OutBits[I*4+0]:=0; OutBits[I*4+1]:=0; OutBits[I*4+2]:=0;
-            OutBits[I*4+3]:=255;
+            OutBits[I*4+0]:=255; OutBits[I*4+1]:=255; OutBits[I*4+2]:=255;
+            OutBits[I*4+3]:=0;
             Continue;
           end;
           Transparency:=(DeltaB+DeltaG+DeltaR) div 3;

@@ -21,6 +21,8 @@ const
   KVM_MAX_TEXT_SCALARS = 256;
   KVM_MAX_CURSOR_SIDE = 256;
   KVM_CURSOR_SHAPE_HEADER = 13;
+  // Reserved invalid premultiplied BGRA pixel: invert the destination RGB.
+  KVM_CURSOR_INVERT_PIXEL = #255#255#255#0;
   KVM_MAX_SHORTCUT_KEYS = 3;
   KVM_TILE_SIZE = 256;
   // 4:4:4 TurboJPEG worst-case buffer: 512*512*6+2048 < 2 MiB.
@@ -41,7 +43,7 @@ const
   //   W + wheel-notches:i16                      wheel
   //   C + visible:u8 + normalized-x:u16 + normalized-y:u16   remote pointer position
   //   H + revision:u32 + w:u16 + h:u16 + hot-x:u16 + hot-y:u16
-  //       + premultiplied BGRA32 pixels                      remote pointer shape
+  //       + BGRA32 pixels (premultiplied or invert marker)   remote pointer shape
   //   U + UTF-8 commit                         internal input queue only (never on the network)
   //   X + version:u8 + serial:u32 + bytes:u16 + UTF-8   versioned client text request
   //   B + batch-serial:u32                       end of server batch
@@ -63,6 +65,7 @@ type
     Width, Height: Word;
     HotX, HotY: Word;
     // Premultiplied BGRA32, top-down, exactly Width*Height*4 bytes.
+    // KVM_CURSOR_INVERT_PIXEL denotes a classic Windows XOR pixel.
     Pixels: RawByteString;
   end;
 
@@ -87,6 +90,8 @@ function ReadTextUtf8(const Packet: RawByteString;
 function MakeCursor(X, Y: Word; Visible: Boolean = True): RawByteString;
 function ReadCursor(const S: RawByteString; out X, Y: Word; out Visible: Boolean): Boolean;
 procedure ClearCursorShape(var Shape: TKvmCursorShape);
+function CursorPixelInverted(const Pixels: RawByteString; At: Integer): Boolean;
+function CursorShapeHasInvertedPixels(const Shape: TKvmCursorShape): Boolean;
 function MakeCursorShape(const Shape: TKvmCursorShape): RawByteString;
 function ReadCursorShape(const S: RawByteString; out Shape: TKvmCursorShape): Boolean;
 function MakeBatchEnd(Serial: Cardinal): RawByteString;
@@ -351,6 +356,26 @@ begin
   Shape.HotX := 0;
   Shape.HotY := 0;
   Shape.Pixels := '';
+end;
+
+function CursorPixelInverted(const Pixels: RawByteString; At: Integer): Boolean;
+begin
+  Result := (At>=1) and (At<=Length(Pixels)-3);
+  if Result then
+    Result := (Pixels[At]=#255) and (Pixels[At+1]=#255) and
+      (Pixels[At+2]=#255) and (Pixels[At+3]=#0);
+end;
+
+function CursorShapeHasInvertedPixels(const Shape: TKvmCursorShape): Boolean;
+var At: Integer;
+begin
+  At:=1;
+  while At<=Length(Shape.Pixels)-3 do
+  begin
+    if CursorPixelInverted(Shape.Pixels,At) then Exit(True);
+    Inc(At,4);
+  end;
+  Result:=False;
 end;
 
 function MakeCursorShape(const Shape: TKvmCursorShape): RawByteString;

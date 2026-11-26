@@ -20,6 +20,7 @@ var
   Pressed, Visible: Boolean;
   Wheel: SmallInt;
   CodePoint, Serial: Cardinal;
+  CursorShape, DecodedShape: TKvmCursorShape;
 begin
   S := MakeScreen(1600, 900);
   Check(ReadScreen(S, W, H) and (W = 1600) and (H = 900), 'screen');
@@ -59,6 +60,19 @@ begin
   Check(Visible = False, 'invalid cursor clears visibility');
   S := MakeCursor(0,0,False);
   Check(ReadCursor(S,X,Y,Visible) and not Visible, 'hide cursor');
+  ClearCursorShape(CursorShape);
+  CursorShape.Revision:=42;
+  CursorShape.Width:=3; CursorShape.Height:=1;
+  CursorShape.Pixels:=#0#0#0#0 + KVM_CURSOR_INVERT_PIXEL + #255#255#255#255;
+  Check(CursorShapeHasInvertedPixels(CursorShape),'invert shape detected');
+  Check(not CursorPixelInverted(CursorShape.Pixels,1),'transparent is not invert');
+  Check(CursorPixelInverted(CursorShape.Pixels,5),'invert pixel detected');
+  Check(not CursorPixelInverted(CursorShape.Pixels,9),'opaque white is not invert');
+  S:=MakeCursorShape(CursorShape);
+  Check(Length(S)=KVM_CURSOR_SHAPE_HEADER+12,'invert packet size unchanged');
+  Check(ReadCursorShape(S,DecodedShape),'invert cursor wire roundtrip');
+  Check(DecodedShape.Pixels=CursorShape.Pixels,'invert marker preserved');
+  Check(CursorShapeHasInvertedPixels(DecodedShape),'invert marker decoded');
   S := MakeBatchNack(42);
   Check(ReadBatchNack(S,Serial) and (Serial=42), 'NACK serial');
   Check(not ReadBatchAck(S,Serial), 'NACK is not ACK');
