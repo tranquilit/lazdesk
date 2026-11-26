@@ -948,32 +948,24 @@ procedure TKvmViewForm.ResolveDragView(var AView: TPaintBox;
   var X,Y: Integer);
 var
   P, Local: TPoint;
-  I: Integer;
+  Hit: TControl;
   Candidate: TPaintBox;
-  procedure TryView(View: TPaintBox);
-  begin
-    if (View=nil) or not View.Visible then Exit;
-    Local:=View.ScreenToClient(P);
-    if (Local.X>=0) and (Local.Y>=0) and
-       (Local.X<View.Width) and (Local.Y<View.Height) then
-    begin
-      AView:=View;
-      X:=Local.X; Y:=Local.Y;
-    end;
-  end;
 begin
   if (FMouseButtons=0) or (AView=nil) then Exit;
   P:=AView.ClientToScreen(Point(X,Y));
-  // The original captured view gets the mouse-up even when the user moved
-  // over a second detached window. Re-target only while actually over it.
-  for I:=0 to High(FDetachedWindows) do
-    if FDetachedWindows[I]<>nil then
-    begin
-      Candidate:=FDetachedWindows[I].View;
-      if Candidate<>AView then TryView(Candidate);
-      if AView=Candidate then Exit;
-    end;
-  if AView<>FView then TryView(FView);
+  // During capture, Sender is the original paintbox, not necessarily the
+  // window under the pointer. Use the actual visible LCL control (including
+  // native window stacking), not the order of FDetachedWindows.
+  Hit:=FindControlAtPosition(P,False);
+  if not (Hit is TPaintBox) then Exit;
+  Candidate:=TPaintBox(Hit);
+  if MonitorForView(Candidate)=-2 then Exit;
+  Local:=Candidate.ScreenToClient(P);
+  if (Local.X<0) or (Local.Y<0) or
+     (Local.X>=Candidate.Width) or (Local.Y>=Candidate.Height) then Exit;
+  AView:=Candidate;
+  X:=Local.X; Y:=Local.Y;
+  // Keep capture on the original view so that mouse-up is still delivered.
 end;
 
 procedure TKvmViewForm.ReleaseInputsOnFocusLoss;
@@ -1147,7 +1139,9 @@ begin
   I:=TMenuItem(Sender).Tag;
   if (I<0) or (I>=Length(FRemoteMonitorDetached)) or
      not FRemoteMonitorSelected[I] then Exit;
-  if FMouseButtons<>0 then ReleaseInputsOnFocusLoss;
+  if FMouseButtons<>0 then ReleaseInputsOnFocusLoss
+  else ReleaseSessionCapture;
+  FPendingMouseMove:=False;
   FRemoteMonitorDetached[I]:=not FRemoteMonitorDetached[I];
   HideRemoteCursorOverlay;
   SyncDetachedWindows;
@@ -2950,7 +2944,17 @@ begin
   if not (Sender is TPaintBox) then Exit;
   AView:=TPaintBox(Sender);
   ResolveDragView(AView,X,Y);
-  if not ControlAllowed or not ToNormalized(AView, X, Y, NX, NY) then Exit;
+  // Recover if the widgetset lost mouse-up while switching native windows.
+  if (Shift*[ssLeft,ssRight,ssMiddle]=[]) then
+  begin
+    if FMouseButtons<>0 then ReleaseInputsOnFocusLoss
+    else ReleaseSessionCapture;
+  end;
+  if not ControlAllowed or not ToNormalized(AView, X, Y, NX, NY) then
+  begin
+    FPendingMouseMove:=False;
+    Exit;
+  end;
   HideRemoteCursorOverlay;
   // Keep the most recent position rather than dropping movements entirely.
   FPendingMouseX := NX; FPendingMouseY := NY;
@@ -2990,27 +2994,31 @@ procedure TKvmViewForm.ViewMouseUp(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer);
 var
   NX, NY: Word;
-  R: TRect;
+  Code: Byte;
   AView: TPaintBox;
 begin
   if not (Sender is TPaintBox) then Exit;
+  Code:=MouseButtonCode(Button);
+  if Code=0 then Exit;
+  if (FMouseButtons and (1 shl (Code-1)))=0 then
+  begin
+    if FMouseButtons=0 then ReleaseSessionCapture;
+    Exit;
+  end;
   AView:=TPaintBox(Sender);
   ResolveDragView(AView,X,Y);
-  if not ControlAllowed then Exit;
-  if not ToNormalized(AView, X, Y, NX, NY) then
+  // ToNormalized already clamps an active drag to the nearest image.
+  // If the image disappeared (e.g. all monitors detached), never leave
+  // the remote button or native capture held merely because mapping failed.
+  if not ControlAllowed or not ToNormalized(AView, X, Y, NX, NY) then
   begin
-    // Release the remote button even if the cursor left the image.
-    R := GetVideoRect(AView);
-    if (R.Right <= R.Left + 1) or (R.Bottom <= R.Top + 1) then Exit;
-    X := EnsureRange(X, R.Left, R.Right - 1);
-    Y := EnsureRange(Y, R.Top, R.Bottom - 1);
-    if not ToNormalized(AView, X, Y, NX, NY) then Exit;
+    ReleaseInputsOnFocusLoss;
+    Exit;
   end;
   HideRemoteCursorOverlay;
-  if MouseButtonCode(Button) = 0 then Exit;
   FPendingMouseMove := False;
-  SendPacket(MakeMouse(2, MouseButtonCode(Button), NX, NY));
-  FMouseButtons := FMouseButtons and not (1 shl (MouseButtonCode(Button)-1));
+  SendPacket(MakeMouse(2, Code, NX, NY));
+  FMouseButtons := FMouseButtons and not (1 shl (Code-1));
   if FMouseButtons=0 then ReleaseSessionCapture;
 end;
 

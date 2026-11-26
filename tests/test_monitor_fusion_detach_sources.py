@@ -79,7 +79,7 @@ def test_source_region_is_not_recaptured_or_redecoded():
 
 
 def test_input_mapping_and_per_window_fullscreen():
-    assert VIEW.count('ToNormalized(AView, X, Y, NX, NY)') >= 4
+    assert VIEW.count('ToNormalized(AView, X, Y, NX, NY)') >= 3
     assert 'ResolveDragView(AView,X,Y)' in VIEW
     assert 'SetCaptureControl(AView)' in VIEW
     assert 'if FMouseButtons=0 then ReleaseSessionCapture' in VIEW
@@ -111,3 +111,30 @@ def test_method_declarations_and_implementations_agree():
     required += re.findall(r'^    (?:procedure|function) (\w+);', header, re.M)
     for method in required:
         assert re.search(r'\b(?:procedure|function) TKvmViewForm\.'+re.escape(method)+r'\b', VIEW), method
+
+
+def test_drag_target_uses_visible_control_not_detached_array_order():
+    drag = section('procedure TKvmViewForm.ResolveDragView(',
+                   'procedure TKvmViewForm.ReleaseInputsOnFocusLoss;')
+    assert 'P:=AView.ClientToScreen(Point(X,Y))' in drag
+    assert 'Hit:=FindControlAtPosition(P,False)' in drag
+    assert 'MonitorForView(Candidate)=-2' in drag
+    assert 'Local:=Candidate.ScreenToClient(P)' in drag
+    assert 'if AView=Candidate then Exit' not in drag
+    assert 'SetCaptureControl(' not in drag
+
+
+def test_capture_and_pending_move_reset_on_layout_change():
+    toggle = section('procedure TKvmViewForm.FusionMenuClick(',
+                     'procedure TKvmViewForm.MonitorMenuClick(')
+    assert 'else ReleaseSessionCapture;' in toggle
+    assert toggle.index('FPendingMouseMove:=False') < toggle.index('FRemoteMonitorDetached[I]:=not')
+    move = section('procedure TKvmViewForm.ViewMouseMove(',
+                   'procedure TKvmViewForm.ViewMouseDown(')
+    assert 'Shift*[ssLeft,ssRight,ssMiddle]=[]' in move
+    assert 'if FMouseButtons<>0 then ReleaseInputsOnFocusLoss' in move
+    up = section('procedure TKvmViewForm.ViewMouseUp(',
+                 'procedure TKvmViewForm.ViewMouseWheel(')
+    assert 'if not ControlAllowed or not ToNormalized(AView, X, Y, NX, NY) then' in up
+    assert 'ReleaseInputsOnFocusLoss;' in up
+    assert 'if FMouseButtons=0 then ReleaseSessionCapture' in up
