@@ -127,6 +127,8 @@ dist\i386-win32\LazDeskClient.exe --host SERVER_IP --port 7900 --control
 
 `--monitor 0` selects the entire virtual desktop. To force GDI capture, replace `dxgi` with `gdi`. With `--backend auto`, DXGI falls back to GDI if unavailable.
 
+**Shared control:** multiple authenticated viewers with control permission can enable Take control simultaneously. Each viewer can return to view-only independently. Windows UAC/secure desktop and temporary capture loss suspend input; an enabled viewer automatically requests control again when the same desktop becomes available. A different interactive session does not inherit control. This does not allow interaction with a protected UAC desktop or bypass OS input permissions.
+
 **Security:** avoid exposing the control port directly to the Internet; use a private network or secure tunnel. For non-loopback connections, configure TLS or explicitly use `--allow-insecure` only behind a trusted VPN or tunnel.
 
 ## Current protocol and cleanup

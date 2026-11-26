@@ -49,7 +49,7 @@ type
 
   TKvmClientState = record
     ID: THttpServerConnectionID;
-    CanControl, Ready, DesktopNoticePending, Authenticated, H264: Boolean;
+    CanControl, ControlEnabled, Ready, DesktopNoticePending, Authenticated, H264: Boolean;
     InputRate, ByteRate, TextRate, ClipboardRate, ClipboardBytes: TKvmRate;
     LastClipboardSerial: Cardinal;
     BadFrames: Integer;
@@ -100,13 +100,12 @@ type
     FMetrics: TKvmMetrics;
     FLock: TRTLCriticalSection;
     FClients: array of TKvmClientState;
-    FController: THttpServerConnectionID;
     FToken, FViewToken: RawByteString;
     FFps, FQuality: Integer;
     FAllowControl, FDesktopAvailable: Boolean;
     FPendingKeyRelease: array[0..255] of Boolean;
     FPendingButtonRelease: array[1..3] of Boolean;
-    FReleaseX, FReleaseY: Word;
+    FReleaseX, FReleaseY: array[1..3] of Word;
     function ClipboardAllowed(ID: QWord; Epoch: Cardinal): Boolean;
     function ClipboardReply(ID: QWord; const Reply: TKvmClipReply): Boolean;
     procedure HandleClipboardFrame(ID: THttpServerConnectionID; const Packet: RawByteString);
@@ -116,6 +115,10 @@ type
     procedure BadPacket(ID: THttpServerConnectionID);
     procedure RetryInputReleasesLocked;
     function PendingInputReleasesLocked: Boolean;
+    function InputAllowedLocked(Index: Integer): Boolean;
+    function AnyKeyHeldLocked(VKey: Word): Boolean;
+    function AnyButtonHeldLocked(Button: Byte): Boolean;
+    procedure ForgetKeyLocked(VKey: Word);
     procedure SetDesktopAvailable(Value: Boolean);
     procedure PublishDesktopState;
     function FindClientLocked(ID: THttpServerConnectionID): Integer;
@@ -139,7 +142,7 @@ type
     function AddClient(ID: THttpServerConnectionID; CanControl,H264: Boolean): Boolean;
     function TouchClient(ID: THttpServerConnectionID): Boolean;
     function AcquireControl(ID: THttpServerConnectionID): Boolean;
-    procedure RelinquishControl(ID: THttpServerConnectionID; KeepOwner: Boolean);
+    procedure RelinquishControl(ID: THttpServerConnectionID; KeepControl: Boolean);
     procedure HandleMouse(ID: THttpServerConnectionID; Action, Button: Byte; X, Y: Word);
     function HandleText(ID: THttpServerConnectionID; Serial: Cardinal;
       const Packet: RawByteString; const Points: TKvmCodePoints): RawByteString;
@@ -544,7 +547,7 @@ begin
   FToken := RawByteString(Options.Token); FViewToken := RawByteString(Options.ViewToken);
   FFps := Options.FPS; FQuality := Options.Quality;
   FMaxW := Options.MaxWidth; FMaxH := Options.MaxHeight; FAdaptive := Options.Adaptive;
-  FAllowControl := Options.AllowControl; FController := 0;
+  FAllowControl := Options.AllowControl;
   FDesktopAvailable := False;
   WebSocketsMaxFrameMB := 4; // limit parsed incoming frames before dispatch
   Probe := TTurboJpegEncoder.Create; Probe.Free; // fail at startup if missing
@@ -607,10 +610,9 @@ begin
   EnterCriticalSection(FLock);
   try
     for I := 0 to High(FClients) do
-      if FClients[I].ID = FController then
-        ReleaseInputsLocked(FClients[I]);
+      ReleaseInputsLocked(FClients[I]);
+    RetryInputReleasesLocked;
     SetLength(FClients, 0);
-    FController := 0;
   finally
     LeaveCriticalSection(FLock);
   end;
@@ -699,6 +701,29 @@ begin
     if FClients[I].ID = ID then Exit(I);
 end;
 
+function TKvmServer.AnyKeyHeldLocked(VKey: Word): Boolean;
+var I: Integer;
+begin
+  for I:=0 to High(FClients) do
+    if FClients[I].Keys[VKey] then Exit(True);
+  Result:=False;
+end;
+
+function TKvmServer.AnyButtonHeldLocked(Button: Byte): Boolean;
+var I: Integer;
+begin
+  for I:=0 to High(FClients) do
+    if FClients[I].Buttons[Button] then Exit(True);
+  Result:=False;
+end;
+
+procedure TKvmServer.ForgetKeyLocked(VKey: Word);
+var I: Integer;
+begin
+  for I:=0 to High(FClients) do FClients[I].Keys[VKey]:=False;
+  FPendingKeyRelease[VKey]:=True;
+end;
+
 procedure TKvmServer.ReleaseInputsLocked(var State: TKvmClientState);
 var
   K, B: Integer;
@@ -707,6 +732,7 @@ begin
     if State.Keys[K] then
     begin
       State.Keys[K] := False;
+      if AnyKeyHeldLocked(K) then Continue;
       try
         if not DesktopSessionAvailable then raise Exception.Create('Session suspended');
         InjectKey(False, K); FPendingKeyRelease[K] := False;
@@ -718,12 +744,13 @@ begin
     if State.Buttons[B] then
     begin
       State.Buttons[B] := False;
+      if AnyButtonHeldLocked(B) then Continue;
       try
         if not DesktopSessionAvailable then raise Exception.Create('Session suspended');
         InjectMouse(2, B, State.MouseX, State.MouseY); FPendingButtonRelease[B] := False;
       except on E: Exception do
         begin
-          FPendingButtonRelease[B] := True; FReleaseX := State.MouseX; FReleaseY := State.MouseY;
+          FPendingButtonRelease[B] := True; FReleaseX[B] := State.MouseX; FReleaseY[B] := State.MouseY;
           WriteLn('[input] Liberation bouton differee: ', E.Message);
         end;
       end;
@@ -746,18 +773,14 @@ begin
   for K := 0 to 255 do if FPendingKeyRelease[K] then
     try InjectKey(False,K); FPendingKeyRelease[K] := False; except { retry on next frame } end;
   for K := 1 to 3 do if FPendingButtonRelease[K] then
-    try InjectMouse(2,K,FReleaseX,FReleaseY); FPendingButtonRelease[K] := False; except end;
+    try InjectMouse(2,K,FReleaseX[K],FReleaseY[K]); FPendingButtonRelease[K] := False; except end;
 end;
 
 procedure TKvmServer.RemoveClientLocked(Index: Integer);
 var
   I: Integer;
 begin
-  if FClients[Index].ID = FController then
-  begin
-    ReleaseInputsLocked(FClients[Index]);
-    FController := 0;
-  end;
+  ReleaseInputsLocked(FClients[Index]);
   for I := Index to High(FClients) - 1 do
     FClients[I] := FClients[I + 1];
   SetLength(FClients, Length(FClients) - 1);
@@ -1138,36 +1161,49 @@ begin
   EnterCriticalSection(FLock);
   try
     I := FindClientLocked(ID);
-    if (I < 0) or not FClients[I].CanControl or not FDesktopAvailable or not DesktopSessionAvailable or PendingInputReleasesLocked then Exit;
-    if (FController = 0) or (FController = ID) then
-    begin
-      FController := ID;
-      WriteLn('[control] Granted to: ', ID);
-      Result := True;
-    end;
+    if I<0 then Exit;
+    if not FClients[I].Ready or not FClients[I].Authenticated or
+       not FClients[I].CanControl or (FDesktopReason=KVM_SESSION_CHANGED) then Exit;
+    // Permission is per authenticated connection, not an exclusive lease.
+    // Desktop availability is checked separately on every input operation.
+    FClients[I].ControlEnabled:=True;
+    WriteLn('[control] Granted to: ', ID);
+    Result:=True;
   finally
     LeaveCriticalSection(FLock);
   end;
 end;
 
 procedure TKvmServer.RelinquishControl(ID: THttpServerConnectionID;
-  KeepOwner: Boolean);
+  KeepControl: Boolean);
 var
   I: Integer;
 begin
   EnterCriticalSection(FLock);
   try
-    if FController <> ID then Exit;
     I := FindClientLocked(ID);
-    if I >= 0 then ReleaseInputsLocked(FClients[I]);
-    if not KeepOwner then
+    if I<0 then Exit;
+    ReleaseInputsLocked(FClients[I]);
+    if not KeepControl then
     begin
-      FController := 0;
+      FClients[I].ControlEnabled:=False;
       WriteLn('[control] Released by: ', ID);
     end;
   finally
     LeaveCriticalSection(FLock);
   end;
+end;
+
+function TKvmServer.InputAllowedLocked(Index: Integer): Boolean;
+begin
+  Result:=False;
+  if Index<0 then Exit;
+  if not FClients[Index].Ready or not FClients[Index].Authenticated or
+     not FClients[Index].CanControl or not FClients[Index].ControlEnabled or
+     not FDesktopAvailable or not DesktopSessionAvailable then Exit;
+  // A deferred release must never release a newly pressed key/button.
+  RetryInputReleasesLocked;
+  Result:=not PendingInputReleasesLocked;
 end;
 
 procedure TKvmServer.HandleMouse(ID: THttpServerConnectionID;
@@ -1177,9 +1213,8 @@ var
 begin
   EnterCriticalSection(FLock);
   try
-    if (FController <> ID) or not FDesktopAvailable or not DesktopSessionAvailable then Exit;
     I := FindClientLocked(ID);
-    if I < 0 then Exit;
+    if not InputAllowedLocked(I) then Exit;
     FClients[I].MouseX := X;
     FClients[I].MouseY := Y;
     if Action <> 0 then
@@ -1187,12 +1222,23 @@ begin
       if (Button < 1) or (Button > 3) then Exit;
       // Discard duplicate downs/ups, e.g. after an unclean reconnect.
       if FClients[I].Buttons[Button] = (Action = 1) then Exit;
-      FClients[I].Buttons[Button] := Action = 1;
+      if Action=1 then
+      begin
+        // One physical button: only the first press and last release reach the OS.
+        if AnyButtonHeldLocked(Button) then
+        begin FClients[I].Buttons[Button]:=True; Exit; end;
+        FClients[I].Buttons[Button]:=True;
+      end
+      else
+      begin
+        FClients[I].Buttons[Button]:=False;
+        if AnyButtonHeldLocked(Button) then Exit;
+      end;
     end;
     try InjectMouse(Action, Button, X, Y);
     except
       if Action = 2 then
-      begin FPendingButtonRelease[Button] := True; FReleaseX := X; FReleaseY := Y; end;
+      begin FPendingButtonRelease[Button] := True; FReleaseX[Button] := X; FReleaseY[Button] := Y; end;
       raise;
     end;
   finally
@@ -1208,12 +1254,22 @@ begin
   if VKey > 255 then Exit;
   EnterCriticalSection(FLock);
   try
-    if (FController <> ID) or not FDesktopAvailable or not DesktopSessionAvailable then Exit;
     I := FindClientLocked(ID);
-    if I < 0 then Exit;
-    // Key repeats are forwarded, but one eventual release is enough.
-    if (not Pressed) and (not FClients[I].Keys[VKey]) then Exit;
-    FClients[I].Keys[VKey] := Pressed;
+    if not InputAllowedLocked(I) then Exit;
+    // Forward repeats from the same viewer. A second viewer sharing this
+    // key must not release it until all viewers have released it.
+    if Pressed then
+    begin
+      if not FClients[I].Keys[VKey] and AnyKeyHeldLocked(VKey) then
+      begin FClients[I].Keys[VKey]:=True; Exit; end;
+      FClients[I].Keys[VKey]:=True;
+    end
+    else
+    begin
+      if not FClients[I].Keys[VKey] then Exit;
+      FClients[I].Keys[VKey]:=False;
+      if AnyKeyHeldLocked(VKey) then Exit;
+    end;
     try InjectKey(Pressed, VKey);
     except
       if not Pressed then FPendingKeyRelease[VKey] := True;
@@ -1226,16 +1282,29 @@ end;
 
 procedure TKvmServer.HandleShortcut(ID: THttpServerConnectionID;
   const Keys: TKvmShortcutKeys);
-var I: Integer;
+var I,K,N: Integer; NewKeys: TKvmShortcutKeys;
 begin
   EnterCriticalSection(FLock);
   try
     I:=FindClientLocked(ID);
-    if (I<0) or not FClients[I].CanControl or (FController<>ID) or
-       not FDesktopAvailable or not DesktopSessionAvailable then Exit;
-    // The transaction leaves no held keys in FClients[I].Keys. A Windows
-    // SendInput array is atomic; held keys are released on the other hosts.
-    InjectDesktopShortcut(Keys);
+    if not InputAllowedLocked(I) then Exit;
+    // Do not release keys that another viewer already holds. Keep the
+    // ordinary Windows shortcut atomic when all keys are new.
+    SetLength(NewKeys,Length(Keys)); N:=0;
+    for K:=0 to High(Keys) do
+      if not AnyKeyHeldLocked(Keys[K]) then
+      begin NewKeys[N]:=Keys[K]; Inc(N); end;
+    SetLength(NewKeys,N);
+    if N=0 then Exit;
+    try
+      if N=1 then
+      begin InjectKey(True,NewKeys[0]); InjectKey(False,NewKeys[0]); end
+      else InjectDesktopShortcut(NewKeys);
+    except
+      for K:=0 to High(NewKeys) do FPendingKeyRelease[NewKeys[K]]:=True;
+      RetryInputReleasesLocked;
+      raise;
+    end;
   finally
     LeaveCriticalSection(FLock);
   end;
@@ -1248,8 +1317,7 @@ begin
   EnterCriticalSection(FLock);
   try
     I:=FindClientLocked(ID);
-    if (I>=0) and FClients[I].CanControl and (FController=ID) and
-       FDesktopAvailable and DesktopSessionAvailable then
+    if InputAllowedLocked(I) then
     begin
       case RequestDesktopLock of
         klrRequested: Status:='LOCK REQUESTED';
@@ -1270,10 +1338,9 @@ begin
   EnterCriticalSection(FLock);
   try
     I:=FindClientLocked(ID);
-    // A view-only client or one without the exclusive control lease must
-    // never be allowed to trigger the remote secure-attention sequence.
-    if (I>=0) and FClients[I].CanControl and (FController=ID) and
-       FDesktopAvailable and DesktopSessionAvailable then
+    // A view-only client or one without enabled control must never be
+    // allowed to trigger the remote secure-attention sequence.
+    if InputAllowedLocked(I) then
     begin
       case RequestDesktopSecureAttention of
         ksrRequested: Status:='SAS REQUESTED';
@@ -1338,14 +1405,14 @@ begin
     // must not repeat the prefix already submitted to the OS.
     FClients[I].LastTextSerial:=Serial; FClients[I].LastTextPacket:=Packet;
     FClients[I].LastTextReceipt:=Result;
-    if (FController=ID) and FDesktopAvailable and DesktopSessionAvailable and
+    if InputAllowedLocked(I) and
        SpendRate(FClients[I].TextRate,Length(Points),GetTickCount64) then
     begin
       Started:=GetTickCount64; Status:=KVM_INPUT_OK; RestoreFailed:=False;
       try
         try
           for K:=0 to High(Modifiers) do
-            if FClients[I].Keys[Modifiers[K]] then
+            if AnyKeyHeldLocked(Modifiers[K]) then
             begin InjectKey(False,Modifiers[K]); Released[K]:=True; end;
           for P:=0 to High(Points) do
           begin
@@ -1360,11 +1427,10 @@ begin
             begin
               try InjectKey(True,Modifiers[K]);
               except
-                RestoreFailed:=True; FClients[I].Keys[Modifiers[K]]:=False;
-                FPendingKeyRelease[Modifiers[K]]:=True;
+                RestoreFailed:=True; ForgetKeyLocked(Modifiers[K]);
               end;
             end
-            else begin RestoreFailed:=True; FClients[I].Keys[Modifiers[K]]:=False; end;
+            else begin RestoreFailed:=True; ForgetKeyLocked(Modifiers[K]); end;
           end;
         end;
         if RestoreFailed then raise Exception.Create('Restauration modificateurs incomplete');
@@ -1397,7 +1463,7 @@ procedure TKvmServer.HandleWheel(ID: THttpServerConnectionID;
 begin
   EnterCriticalSection(FLock);
   try
-    if FDesktopAvailable and DesktopSessionAvailable and (FController = ID) and (FindClientLocked(ID) >= 0) then
+    if InputAllowedLocked(FindClientLocked(ID)) then
       InjectWheel(Notches);
   finally
     LeaveCriticalSection(FLock);
@@ -1422,11 +1488,13 @@ begin
     begin
       FDesktopAvailable:=Value; FDesktopReason:=Reason; FDesktopEpoch:=NextSerial(FDesktopEpoch);
       if not Value then
-      begin
-        I := FindClientLocked(FController);
-        if I >= 0 then ReleaseInputsLocked(FClients[I]);
-        FController := 0; // control must be explicitly requested again
-      end;
+        for I:=0 to High(FClients) do
+        begin
+          ReleaseInputsLocked(FClients[I]);
+          // UAC, locking and temporary capture loss suspend input, not
+          // permission. A different session must never inherit permission.
+          if Reason=KVM_SESSION_CHANGED then FClients[I].ControlEnabled:=False;
+        end;
       for I := 0 to High(FClients) do
       begin
         FClients[I].DesktopNoticePending := True;
@@ -1472,7 +1540,7 @@ begin
     Result:=False;
     if I<0 then Exit;
     Result:=FClients[I].Ready and FClients[I].Authenticated and FClients[I].CanControl
-      and (FController=THttpServerConnectionID(ID)) and FDesktopAvailable
+      and FClients[I].ControlEnabled and FDesktopAvailable
       and (FDesktopEpoch=Epoch) and DesktopSessionAvailable;
   finally LeaveCriticalSection(FLock); end;
 end;

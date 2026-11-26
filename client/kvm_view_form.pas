@@ -1249,7 +1249,7 @@ var
   Keys: array[0..2] of Word;
 begin
   // Menu clicks do not require the remote paint box to have keyboard focus.
-  // They DO require the same exclusive-control permission as normal typing.
+  // They DO require the same control permission as normal typing.
   if not (Sender is TMenuItem) or not ControlAllowed then Exit;
   Shortcut:=TMenuItem(Sender).Tag;
   if Shortcut=KVM_SPECIAL_SAS then
@@ -1920,7 +1920,7 @@ begin
   FDeactivationPending:=False;
   StopClipboardWorker; // no native clipboard or send callbacks after this join
   // Best-effort release. The server also has disconnect/heartbeat cleanup.
-  if FAuthorized and FControlGranted and (FSocket <> nil) then
+  if FAuthorized and (FControlGranted or FControl.Checked) and (FSocket <> nil) then
     SendPacket('L');
   StopVideoWorker; // stops ACK sends before freeing the WebSocket
   // Freeing the mORMot client waits for its WebSocket processing thread.
@@ -2076,15 +2076,16 @@ begin
   FText.Enabled := False;
   if GetCaptureControl = FView then SetCaptureControl(nil);
   ResetLocalInputs;
-  if not FAuthorized or not FRemoteControl or FDesktopPaused then
+  if not FAuthorized or not FRemoteControl or (FDesktopPaused and FControl.Checked) then
   begin
     FControl.Checked := False;
     Exit;
   end;
+  FAutoControlPending:=False; // An explicit choice supersedes startup auto-control.
   if FControl.Checked then
   begin
     FControlGranted := False;
-    SendPacket('G'); // Request exclusive control from the SERVER.
+    SendPacket('G'); // Request control permission from the SERVER.
     SetStatus(rsViewerStatusControlRequest);
   end
   else
@@ -2093,6 +2094,7 @@ begin
     SendPacket('L'); // Server releases all held inputs on relinquish.
     SetStatus(rsViewerStatusControlReleased);
   end;
+  FControl.Enabled := FAuthorized and FRemoteControl and (not FDesktopPaused or FControl.Checked);
   SyncViewCursor;
   SyncMainMenu;
 end;
@@ -2147,29 +2149,46 @@ begin
 end;
 
 procedure TKvmViewForm.ApplyDesktopState(Available: Boolean; Reason: Byte; Epoch: Cardinal);
-var EpochChanged: Boolean;
+var EpochChanged, WasPaused: Boolean; SavedClick: TNotifyEvent;
 begin
   if (FDesktopPaused=(not Available)) and (FDesktopEpoch=Epoch) then Exit;
   EpochChanged:=FDesktopEpoch<>Epoch;
+  WasPaused:=FDesktopPaused;
   FDesktopEpoch:=Epoch;
   FDesktopPaused := not Available;
   if not Available or EpochChanged then
   begin
-    ResetLocalInputs; FControlGranted := False; FControl.Checked := False;
-    FControl.Enabled := False; FText.Enabled := False;
+    ResetLocalInputs; FControlGranted := False;
+    if Reason=KVM_SESSION_CHANGED then
+    begin
+      // A different interactive session never inherits control intent.
+      FAutoControlPending:=False;
+      SavedClick:=FControl.OnClick; FControl.OnClick:=nil;
+      try FControl.Checked:=False; finally FControl.OnClick:=SavedClick; end;
+    end;
+    // Keep the user's choice during UAC/temporary unavailability. Allow
+    // opting out while paused, but no keyboard/mouse/clipboard injection.
+    FControl.Enabled := FAuthorized and FRemoteControl and FControl.Checked;
+    FText.Enabled := False;
     FCursorVisible := False; FRemoteCursorOverlay:=False; FBitmap.SetSize(0,0);
     ClearSurface(FFront.Surface);
     ClearCursorShape(FFront.CursorShape);
     {$IFDEF WINDOWS}if FWinPresenter<>nil then FWinPresenter.ClearCursor;{$ENDIF}
     SyncViewCursor;
     FInputs.CancelQueued;
-    SetStatus(Format(rsViewerStatusControlRevoked,
-      [SessionStateDescription(Reason)]));
+    if Reason=KVM_SESSION_CHANGED then
+      SetStatus(Format(rsViewerStatusControlRevoked,[SessionStateDescription(Reason)]))
+    else if not Available then
+      SetStatus(Format(rsViewerStatusControlPaused,[SessionStateDescription(Reason)]));
   end;
   if Available then
   begin
     FControl.Enabled := FAuthorized and FRemoteControl;
     SetStatus(rsViewerStatusDesktopAvailable);
+    // Revalidate once after a desktop epoch change. This also works with
+    // older servers that revoke control on UAC. Never resume view-only mode.
+    if (WasPaused or EpochChanged) and FControl.Enabled and FControl.Checked then
+      ControlClick(nil);
   end;
   SyncClipboardOptions;
   InvalidateAllViews;
@@ -2536,9 +2555,9 @@ begin
     end
     else if TextMsg = 'CTRL GRANTED' then
     begin
-      FControlGranted := not FDesktopPaused;
-      FText.Enabled := FControlGranted;
-      SetStatus(rsViewerStatusControlGranted);
+      FControlGranted := not FDesktopPaused and FControl.Checked;
+      FText.Enabled := ControlAllowed;
+      if FControlGranted then SetStatus(rsViewerStatusControlGranted);
       SyncMainMenu;
     end
     else if TextMsg = 'CTRL BUSY' then
@@ -2546,6 +2565,7 @@ begin
       FControlGranted := False;
       FText.Enabled := False;
       FControl.Checked := False;
+      FControl.Enabled := FAuthorized and FRemoteControl and not FDesktopPaused;
       ResetLocalInputs;
       SetStatus(rsViewerStatusControlBusy);
       SyncMainMenu;

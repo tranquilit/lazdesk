@@ -17,7 +17,7 @@ class ClipboardSourceTests(unittest.TestCase):
     def test_server_authority(self):
         s=text('server/kvm_server.pas')
         body=s.split('function TKvmServer.ClipboardAllowed')[1].split('function TKvmServer.ClipboardReply')[0]
-        for token in ('Authenticated','CanControl','FController','FDesktopAvailable','FDesktopEpoch=Epoch','DesktopSessionAvailable'):
+        for token in ('Authenticated','CanControl','ControlEnabled','FDesktopAvailable','FDesktopEpoch=Epoch','DesktopSessionAvailable'):
             self.assertIn(token,body)
         self.assertIn('Req.Serial=NextSerial(FClients[I].LastClipboardSerial)',s)
         self.assertIn('ClipboardBytes',s)

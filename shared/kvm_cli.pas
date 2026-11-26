@@ -32,7 +32,7 @@ type
     Port: Word;
     Token: string;
     AutoConnect: Boolean;
-    AutoControl: Boolean; // Ask the server for exclusive control after AUTH + active desktop.
+    AutoControl: Boolean; // Ask the server for control after AUTH + active desktop.
     Maximized: Boolean; // Maximize the application window on startup.
     TLS: Boolean;
     TLSCA: string;
@@ -182,7 +182,7 @@ begin
     'token from --token or LAZDESK_TOKEN, or entered in the window.' + LineEnding +
     'Default window: 1080x730; --maximized maximizes the normal window.' + LineEnding +
     'Multi-monitor spanning follows the selection; full screen via F11.' + LineEnding +
-    '--control: request exclusive control after server approval and when desktop is active.' + LineEnding +
+    '--control: request control after server approval and when desktop is active.' + LineEnding +
     'With --host, --port, or --token and a nonempty token, the client connects' +
     LineEnding + 'automatically; otherwise, the window allows manual input.';
 end;

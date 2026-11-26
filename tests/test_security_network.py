@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run against YOUR isolated v9 server. Never run against a production desktop.
 Requires LAZDESK_TOKEN and LAZDESK_VIEW_TOKEN. Does not type or click anything.
-Without --control-tests it never acquires exclusive desktop control.
+Without --control-tests it never acquires desktop control.
 """
 from __future__ import annotations
 import argparse
@@ -13,6 +13,9 @@ import sys
 import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from kvm_ws import WS, Closed, frame, endpoint_args, connection_args
+
+def text_request(serial, text):
+    return b'X\x01' + struct.pack('<IH', serial, len(text)) + text
 
 def expect_closed(ws, timeout=6):
     try:
@@ -44,13 +47,13 @@ def main():
         assert ws.auth(view) == b'OK VIEW'
         ws.send(b'G')
         assert ws.next_matching(lambda op, d: op == 1 and d.startswith(b'CTRL '))[1] == b'CTRL BUSY'
-        request = b'U' + struct.pack('<I', 1) + b'not-injected'
+        request = text_request(1, b'not-injected')
         ws.send(request)
         first = ws.next_matching(lambda op, d: op == 2 and d[:1] == b'I')[1]
         assert first == b'I' + struct.pack('<IBH', 1, 1, 0), first
         ws.send(request)
         assert ws.next_matching(lambda op, d: op == 2 and d[:1] == b'I')[1] == first
-        ws.send(b'U' + struct.pack('<I', 1) + b'different')
+        ws.send(text_request(1, b'different'))
         assert ws.next_matching(lambda op, d: op == 2 and d[:1] == b'I')[1] == b'I' + struct.pack('<IBH', 1, 4, 0)
     print('PASS view-only denial, identical receipt, conflicting serial rejected')
     with connect() as ws:
@@ -76,13 +79,15 @@ def main():
             first.send(b'G')
             assert first.next_matching(lambda op, d: op == 1 and d.startswith(b'CTRL '))[1] == b'CTRL GRANTED'
             second.send(b'G')
-            assert second.next_matching(lambda op, d: op == 1 and d.startswith(b'CTRL '))[1] == b'CTRL BUSY'
+            assert second.next_matching(lambda op, d: op == 1 and d.startswith(b'CTRL '))[1] == b'CTRL GRANTED'
             first.send(b'L')
             first.next_matching(lambda op, d: d == b'CTRL RELEASED')
+            first.send(text_request(1, b'not-injected'))
+            assert first.next_matching(lambda op, d: op == 2 and d[:1] == b'I')[1] == b'I' + struct.pack('<IBH', 1, 1, 0)
             second.send(b'G')
             assert second.next_matching(lambda op, d: op == 1 and d.startswith(b'CTRL '))[1] == b'CTRL GRANTED'
             second.send(b'L')
-        print('PASS exclusive control and relinquish (no keys/mouse injected)')
+        print('PASS concurrent control grants and independent relinquish (no keys/mouse injected)')
     print('PASS network cases selected. Does not establish TLS certificate negatives, GUI, session-lock or GPU correctness.')
 if __name__ == '__main__':
     try: main()

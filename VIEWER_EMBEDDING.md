@@ -143,7 +143,7 @@ end;
 
 procedure TMyForm.TakeControlClick(Sender: TObject);
 begin
-  FViewer.TakeControl(True);   // server must grant exclusive control
+  FViewer.TakeControl(True);   // server must grant control
 end;
 
 procedure TMyForm.StopRemoteDesktop;

@@ -340,7 +340,7 @@ msgstr ""
 
 #. Viewer: status.control_request
 #: kvm_viewer_i18n.rsviewerstatuscontrolrequest
-msgid "Requesting exclusive control from server..."
+msgid "Requesting control from server..."
 msgstr ""
 
 #. Viewer: status.control_released
@@ -353,9 +353,14 @@ msgstr ""
 msgid "%s. Control revoked."
 msgstr ""
 
+#. Viewer: status.control_paused
+#: kvm_viewer_i18n.rsviewerstatuscontrolpaused
+msgid "%s. Input paused."
+msgstr ""
+
 #. Viewer: status.desktop_available
 #: kvm_viewer_i18n.rsviewerstatusdesktopavailable
-msgid "Desktop available. Request control again if needed."
+msgid "Desktop available."
 msgstr ""
 
 #. Viewer: status.text_rejected
@@ -385,12 +390,12 @@ msgstr ""
 
 #. Viewer: status.control_granted
 #: kvm_viewer_i18n.rsviewerstatuscontrolgranted
-msgid "EXCLUSIVE control granted: click inside the desktop."
+msgid "Control enabled: click inside the desktop."
 msgstr ""
 
 #. Viewer: status.control_busy
 #: kvm_viewer_i18n.rsviewerstatuscontrolbusy
-msgid "Another client currently controls the desktop."
+msgid "Control request refused by the server."
 msgstr ""
 
 #. Viewer: status.sas_requested
@@ -405,7 +410,7 @@ msgstr ""
 
 #. Viewer: status.sas_denied
 #: kvm_viewer_i18n.rsviewerstatussasdenied
-msgid "Ctrl+Alt+Del denied: exclusive control or active desktop required."
+msgid "Ctrl+Alt+Del denied: control and an active desktop are required."
 msgstr ""
 
 #. Viewer: status.sas_privileges
@@ -430,7 +435,7 @@ msgstr ""
 
 #. Viewer: status.lock_denied
 #: kvm_viewer_i18n.rsviewerstatuslockdenied
-msgid "Lock denied: exclusive control or active desktop required."
+msgid "Lock denied: control and an active desktop are required."
 msgstr ""
 
 #. Viewer: status.input_unsupported

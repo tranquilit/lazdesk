@@ -340,8 +340,8 @@ msgstr "Déconnecté"
 
 #. Viewer: status.control_request
 #: kvm_viewer_i18n.rsviewerstatuscontrolrequest
-msgid "Requesting exclusive control from server..."
-msgstr "Demande de contrôle exclusif au serveur..."
+msgid "Requesting control from server..."
+msgstr "Demande de contrôle au serveur..."
 
 #. Viewer: status.control_released
 #: kvm_viewer_i18n.rsviewerstatuscontrolreleased
@@ -353,10 +353,15 @@ msgstr "Lecture seule : contrôle libéré."
 msgid "%s. Control revoked."
 msgstr "%s. Contrôle révoqué."
 
+#. Viewer: status.control_paused
+#: kvm_viewer_i18n.rsviewerstatuscontrolpaused
+msgid "%s. Input paused."
+msgstr "%s. Saisie suspendue."
+
 #. Viewer: status.desktop_available
 #: kvm_viewer_i18n.rsviewerstatusdesktopavailable
-msgid "Desktop available. Request control again if needed."
-msgstr "Bureau disponible. Redemandez le contrôle si nécessaire."
+msgid "Desktop available."
+msgstr "Bureau disponible."
 
 #. Viewer: status.text_rejected
 #: kvm_viewer_i18n.rsviewerstatustextrejected
@@ -385,13 +390,13 @@ msgstr "Connecté | lecture seule."
 
 #. Viewer: status.control_granted
 #: kvm_viewer_i18n.rsviewerstatuscontrolgranted
-msgid "EXCLUSIVE control granted: click inside the desktop."
-msgstr "Contrôle EXCLUSIF accordé : cliquez dans le bureau."
+msgid "Control enabled: click inside the desktop."
+msgstr "Contrôle activé : cliquez dans le bureau."
 
 #. Viewer: status.control_busy
 #: kvm_viewer_i18n.rsviewerstatuscontrolbusy
-msgid "Another client currently controls the desktop."
-msgstr "Un autre client contrôle actuellement le bureau."
+msgid "Control request refused by the server."
+msgstr "Demande de contrôle refusée par le serveur."
 
 #. Viewer: status.sas_requested
 #: kvm_viewer_i18n.rsviewerstatussasrequested
@@ -405,8 +410,8 @@ msgstr "Ctrl+Alt+Suppr indisponible : hôte non Windows ou sas.dll absent."
 
 #. Viewer: status.sas_denied
 #: kvm_viewer_i18n.rsviewerstatussasdenied
-msgid "Ctrl+Alt+Del denied: exclusive control or active desktop required."
-msgstr "Ctrl+Alt+Suppr refusé : contrôle exclusif ou bureau actif requis."
+msgid "Ctrl+Alt+Del denied: control and an active desktop are required."
+msgstr "Ctrl+Alt+Suppr refusé : contrôle et bureau actif requis."
 
 #. Viewer: status.sas_privileges
 #: kvm_viewer_i18n.rsviewerstatussasprivileges
@@ -430,8 +435,8 @@ msgstr "Impossible de verrouiller la session Windows distante (session interacti
 
 #. Viewer: status.lock_denied
 #: kvm_viewer_i18n.rsviewerstatuslockdenied
-msgid "Lock denied: exclusive control or active desktop required."
-msgstr "Verrouillage refusé : contrôle exclusif et bureau actif requis."
+msgid "Lock denied: control and an active desktop are required."
+msgstr "Verrouillage refusé : contrôle et bureau actif requis."
 
 #. Viewer: status.input_unsupported
 #: kvm_viewer_i18n.rsviewerstatusinputunsupported

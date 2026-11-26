@@ -18,7 +18,7 @@ def routine(text, signature, next_signature):
     return text.split(signature)[-1].split(next_signature)[0]
 
 
-def test_menu_entries_no_alt_f4_and_exclusive_control():
+def test_menu_entries_no_alt_f4_and_control():
     assert "FMenuSpecialKeys.Caption:='Send special keys'" in VIEW
     assert 'FControlMenu.Add(FMenuSpecialKeys)' in VIEW
     for caption in ('Ctrl+Alt+Del (Windows)', 'F11 (remote)',
@@ -57,10 +57,9 @@ def test_f11_and_windows_key_unchanged_vs_shortcuts_batched():
     server_handler = routine(SERVER,
         'procedure TKvmServer.HandleShortcut(ID: THttpServerConnectionID;',
         'procedure TKvmServer.HandleRemoteLock')
-    for check in ('FClients[I].CanControl', '(FController<>ID)',
-                  'FDesktopAvailable', 'DesktopSessionAvailable'):
-        assert check in server_handler
-    assert 'InjectDesktopShortcut(Keys);' in server_handler
+    assert 'if not InputAllowedLocked(I) then Exit;' in server_handler
+    assert 'InjectDesktopShortcut(NewKeys);' in server_handler
+    assert 'not AnyKeyHeldLocked(Keys[K])' in server_handler
     assert 'kvm_inject_win.InjectShortcut(Keys)' in DESKTOP
     native = routine(WIN, 'procedure InjectShortcut(const Keys: TKvmShortcutKeys);',
                      'function RequestRemoteLock')
@@ -82,9 +81,7 @@ def test_lock_remote_is_dedicated_privileged_command():
     lock = routine(SERVER,
         'procedure TKvmServer.HandleRemoteLock(ID: THttpServerConnectionID);',
         'procedure TKvmServer.HandleSecureAttention')
-    for check in ('FClients[I].CanControl', '(FController=ID)',
-                  'FDesktopAvailable', 'DesktopSessionAvailable'):
-        assert check in lock
+    assert 'if InputAllowedLocked(I) then' in lock
     for result in ('LOCK DENIED','LOCK REQUESTED','LOCK FAILED','LOCK UNAVAILABLE'):
         assert result in lock and f"TextMsg = '{result}'" in VIEW
     assert 'RequestDesktopLock' in DESKTOP
@@ -98,9 +95,7 @@ def test_sas_reports_privileges_without_faking_secure_attention():
     handler = routine(SERVER,
         'procedure TKvmServer.HandleSecureAttention(ID: THttpServerConnectionID);',
         'function TKvmServer.RejectText')
-    for check in ('FClients[I].CanControl', '(FController=ID)',
-                  'FDesktopAvailable', 'DesktopSessionAvailable'):
-        assert check in handler
+    assert 'if InputAllowedLocked(I) then' in handler
     for result in ('SAS DENIED','SAS REQUESTED','SAS PRIVILEGES','SAS UNAVAILABLE'):
         assert result in handler and f"TextMsg = '{result}'" in VIEW
     assert 'function RequestDesktopSecureAttention: TKvmSasResult;' in DESKTOP

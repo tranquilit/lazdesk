@@ -42,5 +42,5 @@ assert "else if TextMsg = 'CTRL BUSY'" in gui
 assert 'FControl.Checked := False;' in gui
 assert 'SavedClick := FControl.OnClick;' in body
 assert 'FAutoControlPending := False; // one request per connection' in body
-assert 'FControlGranted := not FDesktopPaused;' in gui, 'grant still belongs to server reply'
-print('PASS: client startup windowed by default, explicit maximize and opt-in server-authorized exclusive control (source checks only)')
+assert 'FControlGranted := not FDesktopPaused and FControl.Checked;' in gui, 'grant still belongs to server reply'
+print('PASS: client startup windowed by default, explicit maximize and opt-in server-authorized control (source checks only)')

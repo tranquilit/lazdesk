@@ -19,7 +19,7 @@ Windows display scaling 200%, alongside 1920x1080 at 100%.
 4. Press F11 with the separate window focused; verify only that window enters
    and leaves fullscreen. Then press F11 in the main viewer and verify its
    fullscreen mode is independent.
-5. After acquiring exclusive control, click both remote views, type text,
+5. After acquiring control, click both remote views, type text,
    use Shift/Ctrl/AltGr and verify mouse buttons, wheel, cursor shape, Unicode
    text and shortcuts. Drag from one remote screen into another; pointer
    positions and the final mouse-button release must be correct.
