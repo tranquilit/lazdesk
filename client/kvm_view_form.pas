@@ -136,6 +136,7 @@ type
     procedure ToggleFullScreen;
     procedure SyncMainMenu;
     procedure WindowResized(Sender: TObject);
+    procedure WindowBoundsChanged(Sender: TObject);
     procedure LayoutOverlay;
     procedure ApplyMonitorLayout;
     procedure RebuildMonitorMenu;
@@ -314,6 +315,8 @@ begin
   FView.OnMouseDown:=@ASession.ViewMouseDown;
   FView.OnMouseUp:=@ASession.ViewMouseUp;
   FView.OnMouseWheel:=@ASession.ViewMouseWheel;
+  OnChangeBounds:=@ASession.WindowBoundsChanged;
+  OnWindowStateChange:=@ASession.WindowBoundsChanged;
   RefreshCaption;
 
   Position:=poDesigned;
@@ -659,6 +662,8 @@ begin
   FView.OnMouseDown := @ViewMouseDown;
   FView.OnMouseUp := @ViewMouseUp;
   FView.OnMouseWheel := @ViewMouseWheel;
+  OnChangeBounds := @WindowBoundsChanged;
+  OnWindowStateChange := @WindowBoundsChanged;
 
   ApplyTranslations;
   SetStatus(rsViewerStatusInitial);
@@ -817,6 +822,22 @@ end;
 procedure TKvmViewForm.WindowResized(Sender: TObject);
 begin
   LayoutOverlay;
+end;
+
+procedure TKvmViewForm.WindowBoundsChanged(Sender: TObject);
+var AView: TPaintBox;
+begin
+  if FClosing or not SurfaceValid(FFront.Surface) then Exit;
+  if not (Sender is TForm) then Exit;
+  if csDestroying in TForm(Sender).ComponentState then Exit;
+  if TForm(Sender).WindowState=wsMinimized then Exit;
+  if Sender=Self then AView:=FView
+  else if Sender is TKvmDetachedMonitorForm then
+    AView:=TKvmDetachedMonitorForm(Sender).View
+  else Exit;
+  // A local move/restore can expose pixels without any remote image damage.
+  // Repaint the existing framebuffer; never request a network snapshot here.
+  if AView<>nil then AView.Invalidate;
 end;
 
 function TKvmViewForm.FusedRemoteMonitorCount: Integer;
