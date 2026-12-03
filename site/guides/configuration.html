@@ -1,0 +1,291 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Configuration reference — applications | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details open><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html" aria-current="page" class="current">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">Guides / Configuration and options</div><h1 id="configuration-reference--applications">Configuration reference — applications<a class="anchor" aria-label="Link to section" href="#configuration-reference--applications">#</a></h1>
+<p>Source: <code>applications/server/LazDeskNextServer.lpr</code>, <code>applications/client/LazDeskNextClient.lpr</code>, <code>applications/relay/LazDeskNextRelay.lpr</code>. Options below are taken from the actual argument readers, including options omitted from <code>--help</code>. They are not a separate configuration file or API.</p>
+<h2 id="server-capture-and-media">Server: capture and media<a class="anchor" aria-label="Link to section" href="#server-capture-and-media">#</a></h2>
+<p>Use <code>--name=value</code> for values and <code>--flag</code> for switches (no spaces around <code>=</code>). Unknown arguments are not exhaustively rejected by the reference parser. Numeric values are parsed with <code>StrToInt</code>; invalid numbers can raise <code>EConvertError</code>. Start from the default, change one option at a time.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Option</th>
+  <th>Default</th>
+  <th>Meaning / constraints</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>--help</code></td>
+  <td>off</td>
+  <td>Print help and exit</td>
+</tr>
+<tr>
+  <td><code>--list-monitors</code></td>
+  <td>off</td>
+  <td>Native display inventory, then exit</td>
+</tr>
+<tr>
+  <td><code>--backend=NAME</code></td>
+  <td><code>auto</code></td>
+  <td><code>auto</code>, <code>gdi</code>, <code>dxgi</code>, <code>x11</code>, <code>wayland</code>, <code>sck</code>, <code>synthetic</code>, <code>synthetic-dual</code>; OS registration applies</td>
+</tr>
+<tr>
+  <td><code>--monitor=N</code></td>
+  <td><code>0</code></td>
+  <td>Nonnegative native index; Wayland portal decides; 0 means virtual desktop on Windows/X11, primary on macOS</td>
+</tr>
+<tr>
+  <td><code>--fps=N</code></td>
+  <td><code>10</code></td>
+  <td>Maximum capture cadence, 1–60</td>
+</tr>
+<tr>
+  <td><code>--codec=NAME</code></td>
+  <td><code>jpeg</code></td>
+  <td><code>jpeg</code>, <code>raw</code>, <code>rle</code>, <code>h264</code> (must match client)</td>
+</tr>
+<tr>
+  <td><code>--quality=N</code></td>
+  <td><code>80</code></td>
+  <td>JPEG 1–100; ignored by RAW/RLE</td>
+</tr>
+<tr>
+  <td><code>--jpeg-backend=NAME</code></td>
+  <td><code>auto</code></td>
+  <td><code>auto</code>, <code>turbojpeg</code>, <code>pascal</code></td>
+</tr>
+<tr>
+  <td><code>--jpeg-threads=N</code></td>
+  <td><code>3</code></td>
+  <td>1–8 region workers including caller; 1 sequential</td>
+</tr>
+<tr>
+  <td><code>--h264-encoder=NAME</code></td>
+  <td><code>auto</code></td>
+  <td>Bridge encoder name; actual device/codec availability varies</td>
+</tr>
+<tr>
+  <td><code>--h264-device=DEVICE</code></td>
+  <td>empty</td>
+  <td>Bridge device selector</td>
+</tr>
+<tr>
+  <td><code>--h264-kbps=N</code></td>
+  <td><code>4000</code></td>
+  <td>128–100000 kbit/s</td>
+</tr>
+<tr>
+  <td><code>--full-frames</code></td>
+  <td>off</td>
+  <td>Disable differential video; H.264 already uses full frames</td>
+</tr>
+<tr>
+  <td><code>--sync-video</code></td>
+  <td>off</td>
+  <td>Disable async encoding; H.264 reference app is synchronous</td>
+</tr>
+<tr>
+  <td><code>--no-tile-cache</code></td>
+  <td>off</td>
+  <td>Disable versioned tiles, not ordinary deltas</td>
+</tr>
+<tr>
+  <td><code>--tile-size=N</code></td>
+  <td><code>256</code></td>
+  <td>64–1024 for async cache; may increase internally to respect patch bound</td>
+</tr>
+<tr>
+  <td><code>--async-capture</code></td>
+  <td>off</td>
+  <td>Only <code>synthetic</code> backend in reference server; not native, not synthetic-dual</td>
+</tr>
+<tr>
+  <td><code>--min-fps=N</code></td>
+  <td>absent</td>
+  <td>Enable shared adaptive rate; 1 through configured FPS</td>
+</tr>
+<tr>
+  <td><code>--min-quality=N</code></td>
+  <td><code>0</code> (when adaptation enabled)</td>
+  <td>Requires <code>--min-fps</code>; 0 means FPS-only, otherwise encoder quality interface and &lt;= initial quality</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="server-permissions-and-transports">Server: permissions and transports<a class="anchor" aria-label="Link to section" href="#server-permissions-and-transports">#</a></h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Option</th>
+  <th>Default</th>
+  <th>Meaning / constraints</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>--control</code></td>
+  <td>off</td>
+  <td>Grant keyboard and mouse; requires native injector</td>
+</tr>
+<tr>
+  <td><code>--shared-control</code></td>
+  <td>off</td>
+  <td>Multiple controllers; requires <code>--control</code></td>
+</tr>
+<tr>
+  <td><code>--clipboard</code></td>
+  <td>off</td>
+  <td>Grant read/write text clipboard separately from control</td>
+</tr>
+<tr>
+  <td><code>--allow-unverified-session</code></td>
+  <td>off</td>
+  <td>Accept only unavailable (<code>lsUnsupported</code>) guard, not denied/revoked access</td>
+</tr>
+<tr>
+  <td><code>--no-session-guard</code></td>
+  <td>off</td>
+  <td>Linux only; explicitly disable logind checks; mutually exclusive with preceding flag</td>
+</tr>
+<tr>
+  <td><code>--bind=ADDRESS</code></td>
+  <td><code>127.0.0.1</code></td>
+  <td>WebSocket listener bind, irrelevant for tunnel mode</td>
+</tr>
+<tr>
+  <td><code>--port=PORT</code></td>
+  <td><code>8443</code></td>
+  <td>WebSocket port</td>
+</tr>
+<tr>
+  <td><code>--cert=FILE</code></td>
+  <td>empty</td>
+  <td>TLS server certificate</td>
+</tr>
+<tr>
+  <td><code>--key=FILE</code></td>
+  <td>empty</td>
+  <td>TLS private key</td>
+</tr>
+<tr>
+  <td><code>--no-tls</code></td>
+  <td>off</td>
+  <td>Explicit unencrypted test mode on any bind; incompatible with <code>--relay</code></td>
+</tr>
+<tr>
+  <td><code>--relay=HOST</code></td>
+  <td>empty</td>
+  <td>Use outgoing OpenDirect via relay instead of listener</td>
+</tr>
+<tr>
+  <td><code>--relay-port=PORT</code></td>
+  <td><code>8444</code></td>
+  <td>Relay rendezvous port</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>LAZDESK_TLS_PASSWORD</code> supplies an encrypted key's password. TLS listener uses max 4 clients in the reference program; core server limit is 8 sessions. <code>LAZDESK_RELAY_SECRET</code> and <code>LAZDESK_TUNNEL_SECRET</code> are independent 64-character random hex strings for tunnel mode.</p>
+<p>The local operator must type <code>SHARE</code> before the capture starts. The application generates a new token. Enter revokes all sessions and ends the foreground share. <code>--control</code> cannot be used with a synthetic source in this app because it requests a native injector from the capture; use the mock-input memory tutorial instead.</p>
+<blockquote>
+<p><strong>Security:</strong> default is verified TLS; <code>--no-tls</code> intentionally has no loopback restriction but transmits everything in cleartext. Only isolated trusted tests. Explicitly stop the share before leaving a desktop when using a guard override. Do not combine missing verification with untrusted networks.</p>
+</blockquote>
+<h2 id="viewer-options">Viewer options<a class="anchor" aria-label="Link to section" href="#viewer-options">#</a></h2>
+<p>Open <code>applications/client/LazDeskNextClient.lpi</code>. Labels in the current reference GUI are French.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Control</th>
+  <th>Default</th>
+  <th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>Serveur</code></td>
+  <td><code>127.0.0.1</code></td>
+  <td>WebSocket server or tunnel relay host</td>
+</tr>
+<tr>
+  <td><code>Port</code></td>
+  <td><code>8443</code></td>
+  <td>Relay mode selects <code>8444</code> when toggled from default</td>
+</tr>
+<tr>
+  <td><code>CA (vide = systeme)</code></td>
+  <td>empty</td>
+  <td>CA file for verified TLS; blank uses backend/system trust</td>
+</tr>
+<tr>
+  <td><code>Token</code></td>
+  <td>empty</td>
+  <td>Server-generated token (cleared after connect)</td>
+</tr>
+<tr>
+  <td>Codec</td>
+  <td><code>JPEG</code></td>
+  <td>JPEG / H264 / RAW / RLE</td>
+</tr>
+<tr>
+  <td><code>Demander le controle</code></td>
+  <td>unchecked</td>
+  <td>Initial control intent; toggles dynamic control after auth</td>
+</tr>
+<tr>
+  <td><code>Presse-papiers</code></td>
+  <td>unchecked</td>
+  <td>Request read/write clipboard capabilities at connection</td>
+</tr>
+<tr>
+  <td><code>Lire distant</code> / <code>Envoyer texte</code></td>
+  <td>—</td>
+  <td>Manual clipboard read / write</td>
+</tr>
+<tr>
+  <td><code>Sans TLS</code></td>
+  <td>unchecked</td>
+  <td>Explicit cleartext, disabled in tunnel mode</td>
+</tr>
+<tr>
+  <td><code>Tunnel mORMot2 (OpenDirect)</code></td>
+  <td>unchecked</td>
+  <td>Outgoing connection to relay</td>
+</tr>
+<tr>
+  <td><code>ID session relais</code></td>
+  <td>empty</td>
+  <td>Public routing ID shown by sharing agent</td>
+</tr>
+<tr>
+  <td><code>Clavier distant</code></td>
+  <td>unchecked</td>
+  <td>On: logical VK key mode; off: local UTF-8 text commits plus necessary nonprinting keys</td>
+</tr>
+<tr>
+  <td>Display selector</td>
+  <td>whole desktop</td>
+  <td>Individual display, complete surface, custom fusion</td>
+</tr>
+<tr>
+  <td><code>Detacher ecran</code></td>
+  <td>—</td>
+  <td>Separate view on same decoded surface</td>
+</tr>
+<tr>
+  <td><code>Plein ecran (F11)</code></td>
+  <td>—</td>
+  <td>Toggle active local window full-screen; Ctrl+F11 may go to remote</td>
+</tr>
+<tr>
+  <td><code>Fusion...</code></td>
+  <td>—</td>
+  <td>Select displays; gaps remain black</td>
+</tr>
+<tr>
+  <td><code>Connexion</code> / <code>Fermer</code></td>
+  <td>—</td>
+  <td>Connect / disconnect</td>
+</tr>
+</tbody>
+</table></div>
+<p>Decoder worker enabled except H.264. Deferred presentation is enabled unless <code>LAZDESK_DEFER_PRESENTATION=0</code>. <code>LAZDESK_RAW_IMAGE=0</code> disables optimized LCL import/DIB path for diagnostic comparison. Windows GDI adapter additionally reads <code>LAZDESK_GDI_32BIT=1</code>, <code>LAZDESK_GDI_CAPTUREBLT=1</code>, <code>LAZDESK_GDI_FAST_SCALE=1</code>; these are diagnostic/native tuning switches, not portable session settings.</p>
+<h2 id="relay">Relay<a class="anchor" aria-label="Link to section" href="#relay">#</a></h2>
+<p><code>LazDeskNextRelay --bind=127.0.0.1 --port=8444</code> is the default. <code>--generate-secret</code> prints a random hex secret and exits. Set only <code>LAZDESK_RELAY_SECRET</code> on the relay; never give it the end-to-end tunnel secret or the LazDesk token. This demo relay is for a trusted group, not a production device identity or ACL service.</p>
+<h2 id="programmatic-configuration">Programmatic configuration<a class="anchor" aria-label="Link to section" href="#programmatic-configuration">#</a></h2>
+<p>The API is more flexible than these applications. <a href="../reference/capture.html">Capture</a>, <a href="../reference/platform.native.html">native context</a>, <a href="../reference/session.html">session</a>, <a href="../reference/transport.websocket.html">network</a> and <a href="../reference/recording.html">recording</a> pages describe exact parameters, return values and exceptions. For no-network example parameters see <a href="examples.html">example catalog</a>.</p>
+<div class="page-next"><a href="../guides/full-session.html">← Complete remote session</a><a href="../guides/transports.html">Next: Transports</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#server-capture-and-media" class="level2">Server: capture and media</a><a href="#server-permissions-and-transports" class="level2">Server: permissions and transports</a><a href="#viewer-options" class="level2">Viewer options</a><a href="#relay" class="level2">Relay</a><a href="#programmatic-configuration" class="level2">Programmatic configuration</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

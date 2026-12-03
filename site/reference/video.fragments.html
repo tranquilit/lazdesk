@@ -1,0 +1,118 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bounded logical video fragmentation | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details open><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html" aria-current="page" class="current">Bounded logical video fragmentation</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Media and pipelines / Bounded logical video fragmentation</div><h1 id="bounded-logical-video-fragmentation">Bounded logical video fragmentation<a class="anchor" aria-label="Link to section" href="#bounded-logical-video-fragmentation">#</a></h1>
+<p><code>lazdesk.video.fragments</code></p>
+<p>One frame/delta per transfer, up to three outstanding fragment credits. Chunk size is the smaller of 512 KiB and available message payload. Full body max 128 MiB + 35 bytes; delta max 8 MiB − 8. The 17-byte fragment header contains kind, sequence, total, offset. A progress receipt is sequence + next offset (12 bytes).</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>API</th>
+  <th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>BeginVideoTransfer</code></td>
+  <td>Validate logical kind/sequence, body bound and transport size; initialize T; <code>lsOk</code>/<code>lsInvalid</code></td>
+</tr>
+<tr>
+  <td><code>NextVideoFragment</code></td>
+  <td>Return body and next offset; <code>lsAgain</code> when complete or window exhausted; <strong>caller commits Sent only after successful Send</strong></td>
+</tr>
+<tr>
+  <td><code>AcceptVideoProgress</code></td>
+  <td>True for exact next sent fragment boundary of this sequence; updates Acked</td>
+</tr>
+<tr>
+  <td><code>VideoTransferComplete</code></td>
+  <td>All bytes credited, not decoded</td>
+</tr>
+<tr>
+  <td><code>VideoFragmentSequence</code></td>
+  <td>Inspect bounded header and nonzero sequence before allocation</td>
+</tr>
+<tr>
+  <td><code>ReceiveVideoFragment</code></td>
+  <td>Append contiguous fragment, return progress; <code>lsAgain</code> partial, <code>lsOk</code> complete logical message, <code>lsInvalid</code> malformed</td>
+</tr>
+</tbody>
+</table></div>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="n">Require</span><span class="p">(</span><span class="n">BeginVideoTransfer</span><span class="p">(</span><span class="n">mkFrame</span><span class="o">,</span><span class="w"> </span><span class="n">Seq</span><span class="o">,</span><span class="w"> </span><span class="n">Body</span><span class="o">,</span><span class="w"> </span><span class="n">T</span><span class="o">.</span><span class="n">MaxMessage</span><span class="o">,</span><span class="w"> </span><span class="n">Transfer</span><span class="p">)</span><span class="o">,</span><span class="w"> </span><span class="s">&#39;begin&#39;</span><span class="p">)</span><span class="o">;</span>
+<span class="k">if</span><span class="w"> </span><span class="n">NextVideoFragment</span><span class="p">(</span><span class="n">Transfer</span><span class="o">,</span><span class="w"> </span><span class="n">Chunk</span><span class="o">,</span><span class="w"> </span><span class="n">NextOffset</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">lsOk</span><span class="w"> </span><span class="k">then</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="n">T</span><span class="o">.</span><span class="n">Send</span><span class="p">(</span><span class="n">Protocol</span><span class="o">.</span><span class="n">Pack</span><span class="p">(</span><span class="n">mkVideoFragment</span><span class="o">,</span><span class="w"> </span><span class="n">Chunk</span><span class="p">))</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">lsOk</span><span class="w"> </span><span class="k">then</span>
+<span class="w">    </span><span class="n">Transfer</span><span class="o">.</span><span class="n">Sent</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">NextOffset</span><span class="o">;</span>
+</code></pre></div>
+<p><strong>Risk:</strong> application must validate session/epoch sequence before reassembly and validate decoded media afterward. Drop invalid assemblies. Fragment credit is not a FrameAck. Do not send three logical frames concurrently.</p>
+<h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
+<p><a href="../assets/source/lazdesk.video.fragments.pas">Read the complete Pascal source</a> · interface ends before line 48.</p>
+<p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">core</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">protocol</span><span class="o">;</span>
+
+<span class="k">const</span>
+<span class="w">  </span><span class="n">LDVideoChunk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">512</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">1024</span><span class="o">;</span>
+<span class="w">  </span><span class="n">LDVideoWindow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="o">;</span>
+<span class="w">  </span><span class="n">LDVideoFragmentHeader</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">17</span><span class="o">;</span>
+<span class="w">  </span><span class="n">LDMaxVideoBody</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">LDMaxEncodedBytes</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">35</span><span class="o">;</span>
+
+<span class="k">type</span>
+<span class="w">  </span><span class="c1">// One ordered logical video update per peer. Credits are acknowledged</span>
+<span class="w">  </span><span class="c1">// bytes copied into the reassembly buffer, NOT successfully decoded frames.</span>
+<span class="w">  </span><span class="n">TLdVideoTransfer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Kind</span><span class="o">:</span><span class="w"> </span><span class="n">TLdMessageKind</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Sequence</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Data</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="o">;</span>
+<span class="w">    </span><span class="n">ChunkSize</span><span class="o">,</span><span class="w"> </span><span class="n">Sent</span><span class="o">,</span><span class="w"> </span><span class="n">Acked</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">TLdVideoAssembly</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Kind</span><span class="o">:</span><span class="w"> </span><span class="n">TLdMessageKind</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Sequence</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Data</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Received</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="k">function</span><span class="w"> </span><span class="nf">BeginVideoTransfer</span><span class="p">(</span><span class="n">Kind</span><span class="o">:</span><span class="w"> </span><span class="n">TLdMessageKind</span><span class="o">;</span><span class="w"> </span><span class="n">Sequence</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="n">Data</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="o">;</span><span class="w"> </span><span class="n">MaxMessage</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">T</span><span class="o">:</span><span class="w"> </span><span class="n">TLdVideoTransfer</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="c1">// A retry is identical. Advance Sent only after transport acceptance.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">NextVideoFragment</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">T</span><span class="o">:</span><span class="w"> </span><span class="n">TLdVideoTransfer</span><span class="o">;</span>
+<span class="w">  </span><span class="n">out</span><span class="w"> </span><span class="n">Body</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">NextOffset</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">AcceptVideoProgress</span><span class="p">(</span><span class="k">var</span><span class="w"> </span><span class="n">T</span><span class="o">:</span><span class="w"> </span><span class="n">TLdVideoTransfer</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Body</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">VideoTransferComplete</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">T</span><span class="o">:</span><span class="w"> </span><span class="n">TLdVideoTransfer</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="c1">// The caller validates the sequence against its session before allocating.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">VideoFragmentSequence</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Body</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">Sequence</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">ReceiveVideoFragment</span><span class="p">(</span><span class="k">var</span><span class="w"> </span><span class="n">A</span><span class="o">:</span><span class="w"> </span><span class="n">TLdVideoAssembly</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Body</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="o">;</span>
+<span class="w">  </span><span class="n">out</span><span class="w"> </span><span class="n">Complete</span><span class="o">:</span><span class="w"> </span><span class="n">TLdMessage</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">Progress</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+</code></pre></div>
+<h2 id="implementation-evidence">Implementation evidence<a class="anchor" aria-label="Link to section" href="#implementation-evidence">#</a></h2>
+<p>Direct status literals and explicit raises in matching implementation routines (including internal adapter implementations). This is a source inventory, <strong>not an exhaustive result/exception list</strong>: delegated calls, dependencies, allocations and I/O can return other statuses or raise. Line numbers refer to the full source linked above.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Implementation</th>
+  <th style="text-align:right">Line</th>
+  <th>Direct status literals</th>
+  <th>Explicit raises</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>BeginVideoTransfer</code></td>
+  <td style="text-align:right">70</td>
+  <td>lsInvalid, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>NextVideoFragment</code></td>
+  <td style="text-align:right">89</td>
+  <td>lsAgain, lsInvalid, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>ReceiveVideoFragment</code></td>
+  <td style="text-align:right">145</td>
+  <td>lsAgain, lsInvalid, lsOk</td>
+  <td>—</td>
+</tr>
+</tbody>
+</table></div>
+<div class="page-next"><a href="../reference/video.worker.html">← Asynchronous media jobs</a><a href="../reference/presentation.html">Next: Deferred presentation queue</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#exact-interface-declarations" class="level2">Exact interface declarations</a><a href="#implementation-evidence" class="level2">Implementation evidence</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

@@ -1,0 +1,282 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Core — types, status and geometry | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details open><summary>Core and capture</summary><ul><li><a href="../reference/core.html" aria-current="page" class="current">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Core and capture / Core — types, status and geometry</div><h1 id="core--types-status-and-geometry">Core — types, status and geometry<a class="anchor" aria-label="Link to section" href="#core--types-status-and-geometry">#</a></h1>
+<p><code>lazdesk.core</code></p>
+<p>Base contracts; no OS, LCL or mORMot2 dependency. All other components use these types.</p>
+<h2 id="values-and-limits">Values and limits<a class="anchor" aria-label="Link to section" href="#values-and-limits">#</a></h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Type</th>
+  <th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>TLdFrameInfo</code></td>
+  <td>Width, height, packed stride, format, sequence, monotonic timestamp in ms</td>
+</tr>
+<tr>
+  <td><code>TLdFrame</code></td>
+  <td>Metadata and immutable <code>RawByteString</code> pixels (top-down)</td>
+</tr>
+<tr>
+  <td><code>TLdEncoded</code></td>
+  <td>Same metadata for decoded surface, codec, keyframe flag and encoded bytes</td>
+</tr>
+<tr>
+  <td><code>TLdEncodedPatch/Update</code></td>
+  <td>Pixel rectangles and independently encoded patches, with old/new sequence and time</td>
+</tr>
+<tr>
+  <td><code>TLdRect</code> / <code>TLdRects</code></td>
+  <td>X/Y origin and W/H extents; pixel rectangles use nonnegative coordinates</td>
+</tr>
+<tr>
+  <td><code>TLdDisplay</code> / <code>TLdDisplayLayout</code></td>
+  <td>Stable ID, name, signed logical bounds, physical pixel size; layout also gives transmitted width/height</td>
+</tr>
+<tr>
+  <td><code>TLdPermission(s)</code></td>
+  <td>View, keyboard, mouse, clipboard read/write; set of rights, not control state</td>
+</tr>
+<tr>
+  <td><code>TLdCapability(s)</code></td>
+  <td>Adapter capabilities; not an authorization decision</td>
+</tr>
+<tr>
+  <td><code>TLdCodec</code></td>
+  <td>RAW, RLE, JPEG, H264 (stable ordinals)</td>
+</tr>
+</tbody>
+</table></div>
+<p>RGB24/BGR24 = 3 bytes/pixel; BGRX32/BGRA32 = 4. No padding: stride must equal width × BPP. Side &lt;= 32768, total &lt;= 16,777,216 pixels. Frame max 64 MiB, encoded max 128 MiB, message max 8 MiB, text max 65536 bytes, displays max 64, patches max 128 on serialized deltas. A valid frame is not necessarily a valid network message.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Status</th>
+  <th>Meaning (operation-specific)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>lsOk</code></td>
+  <td>Completed/accepted; check the operation's contract</td>
+</tr>
+<tr>
+  <td><code>lsAgain</code></td>
+  <td>Not ready, unchanged, pending or temporarily unavailable</td>
+</tr>
+<tr>
+  <td><code>lsClosed</code></td>
+  <td>Closed, stopped or EOF</td>
+</tr>
+<tr>
+  <td><code>lsUnsupported</code></td>
+  <td>Capability unavailable</td>
+</tr>
+<tr>
+  <td><code>lsDenied</code></td>
+  <td>Authorization or authentication rejected</td>
+</tr>
+<tr>
+  <td><code>lsInvalid</code></td>
+  <td>Invalid data, geometry, sequence or arguments</td>
+</tr>
+<tr>
+  <td><code>lsFull</code></td>
+  <td>Bounded capacity exhausted; for delta also request full frame</td>
+</tr>
+<tr>
+  <td><code>lsFailed</code></td>
+  <td>Backend/processing/I/O failure</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="functions">Functions<a class="anchor" aria-label="Link to section" href="#functions">#</a></h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>API</th>
+  <th>Parameters and return</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>BytesPerPixel(F)</code></td>
+  <td>3 or 4 for supported pixel format</td>
+</tr>
+<tr>
+  <td><code>FrameSize(I)</code></td>
+  <td>Expected byte count; 0 for invalid dimensions/stride</td>
+</tr>
+<tr>
+  <td><code>ValidFrame(F)</code></td>
+  <td>True iff metadata and byte count agree</td>
+</tr>
+<tr>
+  <td><code>ValidRect(R,W,H)</code></td>
+  <td>True for positive rectangle entirely inside surface</td>
+</tr>
+<tr>
+  <td><code>NewFrame(W,H,Fmt,Seq,TimeMs)</code></td>
+  <td>Zeroed packed buffer; raises <code>ELazDesk</code> for invalid width/size</td>
+</tr>
+<tr>
+  <td><code>SurfaceLayout(W,H)</code></td>
+  <td>Opaque layout with bounds at zero and no monitor items; validate separately</td>
+</tr>
+<tr>
+  <td><code>ValidDisplayLayout(L)</code></td>
+  <td>Valid bounds/size, unique IDs, names, contained display areas</td>
+</tr>
+<tr>
+  <td><code>IntersectArea(A,B,Area)</code></td>
+  <td>True and intersection, False for empty/overflow; signed bounds allowed</td>
+</tr>
+<tr>
+  <td><code>DisplayArea(L,Index,Area)</code></td>
+  <td>Zero-based display index to transmitted pixel rect; False for invalid/outside</td>
+</tr>
+<tr>
+  <td><code>MapViewportPoint(Area,FrameW,FrameH,X,Y,W,H,NX,NY)</code></td>
+  <td>Map local viewport point to normalized whole-frame <code>Word</code> coordinates; False outside</td>
+</tr>
+<tr>
+  <td><code>StatusText(S)</code></td>
+  <td>Lowercase status name</td>
+</tr>
+<tr>
+  <td><code>Require(S,Where)</code></td>
+  <td>No-op for <code>lsOk</code>; else raises <code>ELazDesk</code> with location and status</td>
+</tr>
+<tr>
+  <td><code>PermissionBits(P)</code> / <code>ParsePermissions(B,P)</code></td>
+  <td>Encode/decode low 5 bits; parsing rejects reserved bits, clears P on failure</td>
+</tr>
+</tbody>
+</table></div>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="n">F</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">NewFrame</span><span class="p">(</span><span class="mi">320</span><span class="o">,</span><span class="w"> </span><span class="mi">200</span><span class="o">,</span><span class="w"> </span><span class="n">pfRGB24</span><span class="o">,</span><span class="w"> </span><span class="mi">1</span><span class="o">,</span><span class="w"> </span><span class="n">GetTickCount64</span><span class="p">)</span><span class="o">;</span>
+<span class="nb">UniqueString</span><span class="p">(</span><span class="n">F</span><span class="o">.</span><span class="n">Pixels</span><span class="p">)</span><span class="o">;</span><span class="w"> </span><span class="c1">// before writing through a pointer</span>
+<span class="n">Require</span><span class="p">(</span><span class="n">lsOk</span><span class="o">,</span><span class="w"> </span><span class="s">&#39;example&#39;</span><span class="p">)</span><span class="o">;</span>
+</code></pre></div>
+<p><strong>Risk:</strong> never mutate shared frame strings or arrays through pointers. Copy/<code>UniqueString</code> first; dynamic arrays require <code>Copy</code> before edits. Capture <code>TimeMs</code> is not UTC. Coordinates of an authorized desktop may be negative but transmitted pixel rectangles may not.</p>
+<h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
+<p><a href="../assets/source/lazdesk.core.pas">Read the complete Pascal source</a> · interface ends before line 101.</p>
+<p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
+<span class="w">  </span><span class="n">SysUtils</span><span class="o">;</span>
+
+<span class="k">const</span>
+<span class="w">  </span><span class="n">LDMaxSide</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">32768</span><span class="o">;</span>
+<span class="w">  </span><span class="n">LDMaxPixels</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">16777216</span><span class="o">;</span><span class="w"> </span><span class="c1">// 64 MiB at 32 bpp; independently of wire limit</span>
+<span class="w">  </span><span class="n">LDMaxPayload</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">1024</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">1024</span><span class="o">;</span><span class="w"> </span><span class="c1">// per transport message</span>
+<span class="w">  </span><span class="n">LDMaxEncodedBytes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">LDMaxPixels</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">8</span><span class="o">;</span><span class="w"> </span><span class="c1">// worst-case RLE, independent of transport</span>
+<span class="w">  </span><span class="n">LDMaxText</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">65536</span><span class="o">;</span>
+<span class="w">  </span><span class="n">LDVersion</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">7</span><span class="o">;</span>
+<span class="w">  </span><span class="n">LDMaxDisplays</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">64</span><span class="o">;</span>
+<span class="w">  </span><span class="n">LDMaxDisplayName</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">128</span><span class="o">;</span>
+<span class="w">  </span><span class="n">LDMaxPatches</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">128</span><span class="o">;</span>
+
+<span class="k">type</span>
+<span class="w">  </span><span class="n">TLdStatus</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">lsOk</span><span class="o">,</span><span class="w"> </span><span class="n">lsAgain</span><span class="o">,</span><span class="w"> </span><span class="n">lsClosed</span><span class="o">,</span><span class="w"> </span><span class="n">lsUnsupported</span><span class="o">,</span><span class="w"> </span><span class="n">lsDenied</span><span class="o">,</span><span class="w"> </span><span class="n">lsInvalid</span><span class="o">,</span><span class="w"> </span><span class="n">lsFull</span><span class="o">,</span><span class="w"> </span><span class="n">lsFailed</span><span class="p">)</span><span class="o">;</span>
+<span class="w">  </span><span class="n">ELazDesk</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span><span class="p">(</span><span class="n">Exception</span><span class="p">)</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdPixelFormat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">pfRGB24</span><span class="o">,</span><span class="w"> </span><span class="n">pfBGR24</span><span class="o">,</span><span class="w"> </span><span class="n">pfBGRX32</span><span class="o">,</span><span class="w"> </span><span class="n">pfBGRA32</span><span class="p">)</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdRect</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">X</span><span class="o">,</span><span class="w"> </span><span class="n">Y</span><span class="o">,</span><span class="w"> </span><span class="n">W</span><span class="o">,</span><span class="w"> </span><span class="n">H</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdRects</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">array</span><span class="w"> </span><span class="k">of</span><span class="w"> </span><span class="n">TLdRect</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdFrameInfo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Width</span><span class="o">,</span><span class="w"> </span><span class="n">Height</span><span class="o">,</span><span class="w"> </span><span class="n">Stride</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">    </span><span class="nb">Format</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPixelFormat</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Sequence</span><span class="o">,</span><span class="w"> </span><span class="n">TimeMs</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+<span class="w">  </span><span class="c1">// Value semantics: Pixels is a reference-counted string. Never write via</span>
+<span class="w">  </span><span class="c1">// a shared pointer. Producers publish immutable values; writers UniqueString.</span>
+<span class="w">  </span><span class="n">TLdFrame</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Info</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrameInfo</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Pixels</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdCodec</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">lcRaw</span><span class="o">,</span><span class="w"> </span><span class="n">lcRle</span><span class="o">,</span><span class="w"> </span><span class="n">lcJpeg</span><span class="o">,</span><span class="w"> </span><span class="n">lcH264</span><span class="p">)</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdEncoded</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Info</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrameInfo</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Codec</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCodec</span><span class="o">;</span>
+<span class="w">    </span><span class="n">KeyFrame</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Data</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">TLdEncodedPatch</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Area</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRect</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Encoded</span><span class="o">:</span><span class="w"> </span><span class="n">TLdEncoded</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdEncodedPatches</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">array</span><span class="w"> </span><span class="k">of</span><span class="w"> </span><span class="n">TLdEncodedPatch</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdEncodedUpdate</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">BaseSequence</span><span class="o">,</span><span class="w"> </span><span class="n">Sequence</span><span class="o">,</span><span class="w"> </span><span class="n">TimeMs</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Patches</span><span class="o">:</span><span class="w"> </span><span class="n">TLdEncodedPatches</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdPermission</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">lpView</span><span class="o">,</span><span class="w"> </span><span class="n">lpKeyboard</span><span class="o">,</span><span class="w"> </span><span class="n">lpMouse</span><span class="o">,</span><span class="w"> </span><span class="n">lpClipboardRead</span><span class="o">,</span><span class="w"> </span><span class="n">lpClipboardWrite</span><span class="p">)</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdPermissions</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">set</span><span class="w"> </span><span class="k">of</span><span class="w"> </span><span class="n">TLdPermission</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdCapability</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">capCapture</span><span class="o">,</span><span class="w"> </span><span class="n">capMonitorSelection</span><span class="o">,</span><span class="w"> </span><span class="n">capCursorEmbedded</span><span class="o">,</span><span class="w"> </span><span class="n">capKeyboard</span><span class="o">,</span><span class="w"> </span><span class="n">capMouse</span><span class="o">,</span>
+<span class="w">    </span><span class="n">capClipboard</span><span class="o">,</span><span class="w"> </span><span class="n">capPermissionPrompt</span><span class="o">,</span><span class="w"> </span><span class="n">capMultiInstance</span><span class="p">)</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdCapabilities</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">set</span><span class="w"> </span><span class="k">of</span><span class="w"> </span><span class="n">TLdCapability</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdDisplay</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Id</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Name</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Bounds</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRect</span><span class="o">;</span>
+<span class="w">    </span><span class="n">PixelWidth</span><span class="o">,</span><span class="w"> </span><span class="n">PixelHeight</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdDisplays</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">array</span><span class="w"> </span><span class="k">of</span><span class="w"> </span><span class="n">TLdDisplay</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">// Bounds and item Bounds are desktop logical coordinates (signed origin).</span>
+<span class="w">  </span><span class="c1">// Width/Height describe the transmitted pixel surface, not the native DPI.</span>
+<span class="w">  </span><span class="c1">// No items means the source exposes only an opaque captured surface.</span>
+<span class="w">  </span><span class="n">TLdDisplayLayout</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Bounds</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRect</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Width</span><span class="o">,</span><span class="w"> </span><span class="n">Height</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Items</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDisplays</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="k">function</span><span class="w"> </span><span class="nf">SurfaceLayout</span><span class="p">(</span><span class="n">W</span><span class="o">,</span><span class="w"> </span><span class="n">H</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDisplayLayout</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">ValidDisplayLayout</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">L</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDisplayLayout</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">DisplayArea</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">L</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDisplayLayout</span><span class="o">;</span><span class="w"> </span><span class="kp">Index</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">  </span><span class="n">out</span><span class="w"> </span><span class="n">Area</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRect</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">IntersectArea</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">A</span><span class="o">,</span><span class="w"> </span><span class="n">B</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRect</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">Area</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRect</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="c1">// Map a viewport-local point to the normalization of the ENTIRE capture.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">MapViewportPoint</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Area</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRect</span><span class="o">;</span><span class="w"> </span><span class="n">FrameW</span><span class="o">,</span><span class="w"> </span><span class="n">FrameH</span><span class="o">,</span><span class="w"> </span><span class="n">X</span><span class="o">,</span><span class="w"> </span><span class="n">Y</span><span class="o">,</span><span class="w"> </span><span class="n">W</span><span class="o">,</span><span class="w"> </span><span class="n">H</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">  </span><span class="n">out</span><span class="w"> </span><span class="n">NX</span><span class="o">,</span><span class="w"> </span><span class="n">NY</span><span class="o">:</span><span class="w"> </span><span class="kt">Word</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+
+<span class="k">function</span><span class="w"> </span><span class="nf">BytesPerPixel</span><span class="p">(</span><span class="n">F</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPixelFormat</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">FrameSize</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">I</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrameInfo</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">SizeInt</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">ValidFrame</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">F</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">ValidRect</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">R</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRect</span><span class="o">;</span><span class="w"> </span><span class="n">W</span><span class="o">,</span><span class="w"> </span><span class="n">H</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">NewFrame</span><span class="p">(</span><span class="n">W</span><span class="o">,</span><span class="w"> </span><span class="n">H</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span><span class="w"> </span><span class="n">Fmt</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPixelFormat</span><span class="o">;</span><span class="w"> </span><span class="n">Seq</span><span class="o">,</span><span class="w"> </span><span class="n">TimeMs</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">StatusText</span><span class="p">(</span><span class="n">S</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span>
+<span class="k">procedure</span><span class="w"> </span><span class="nf">Require</span><span class="p">(</span><span class="n">S</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Where</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="p">)</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">PermissionBits</span><span class="p">(</span><span class="n">P</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPermissions</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Byte</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">ParsePermissions</span><span class="p">(</span><span class="n">B</span><span class="o">:</span><span class="w"> </span><span class="kt">Byte</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">P</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPermissions</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+</code></pre></div>
+<h2 id="implementation-evidence">Implementation evidence<a class="anchor" aria-label="Link to section" href="#implementation-evidence">#</a></h2>
+<p>Direct status literals and explicit raises in matching implementation routines (including internal adapter implementations). This is a source inventory, <strong>not an exhaustive result/exception list</strong>: delegated calls, dependencies, allocations and I/O can return other statuses or raise. Line numbers refer to the full source linked above.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Implementation</th>
+  <th style="text-align:right">Line</th>
+  <th>Direct status literals</th>
+  <th>Explicit raises</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>NewFrame</code></td>
+  <td style="text-align:right">262</td>
+  <td>—</td>
+  <td>ELazDesk: Invalid frame size; ELazDesk: Invalid width</td>
+</tr>
+<tr>
+  <td><code>Require</code></td>
+  <td style="text-align:right">290</td>
+  <td>—</td>
+  <td>ELazDesk</td>
+</tr>
+</tbody>
+</table></div>
+<div class="page-next"><a href="../reference/index.html">← Overview</a><a href="../reference/capture.html">Next: Capture — source contracts and factories</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#values-and-limits" class="level2">Values and limits</a><a href="#functions" class="level2">Functions</a><a href="#exact-interface-declarations" class="level2">Exact interface declarations</a><a href="#implementation-evidence" class="level2">Implementation evidence</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

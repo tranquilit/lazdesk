@@ -1,0 +1,254 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>LDREC writer, reader and playback | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details open><summary>Recording</summary><ul><li><a href="../reference/recording.html" aria-current="page" class="current">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Recording / LDREC writer, reader and playback</div><h1 id="ldrec-writer-reader-and-playback">LDREC writer, reader and playback<a class="anchor" aria-label="Link to section" href="#ldrec-writer-reader-and-playback">#</a></h1>
+<p><code>lazdesk.recording</code></p>
+<p>New writers produce LDREC002; legacy writer explicitly produces LDREC001. Plain files use no Protector; protected files require an <code>ILdProtector</code> and unique 16-byte FileContext. Wrong context length raises <code>ELazDesk</code>; file open/create failures can raise stream exceptions. <code>fmCreate</code> overwrites existing file.</p>
+<h2 id="writer">Writer<a class="anchor" aria-label="Link to section" href="#writer">#</a></h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>API</th>
+  <th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>CreateRecordingWriter</td>
+  <td>Frame sink, v2 by default; optional protector/context</td>
+</tr>
+<tr>
+  <td>CreateLegacyRecordingWriter</td>
+  <td>v1 frame-only compatibility</td>
+</tr>
+<tr>
+  <td>CreateSessionRecordingWriter</td>
+  <td>v2 typed writer, optional tracks (default [])</td>
+</tr>
+<tr>
+  <td>ConsumeEncoded(Encoded)</td>
+  <td>Encode already done; write frame block, relative writer time</td>
+</tr>
+<tr>
+  <td>ElapsedMs</td>
+  <td>Monotonic milliseconds since writer creation</td>
+</tr>
+<tr>
+  <td>WriteEvent(Event)</td>
+  <td>Nondecreasing relative timestamp; rkEnd reserved; valid payload and reference sequence; input tracks explicit</td>
+</tr>
+<tr>
+  <td>Finish</td>
+  <td>Writes end block; check return before closing/releasing writer</td>
+</tr>
+</tbody>
+</table></div>
+<p>Statuses include <code>lsDenied</code> disabled tracks, <code>lsUnsupported</code> v1 typed event, <code>lsInvalid</code> bad payload/timestamp/sequence, <code>lsFailed</code> write exception, <code>lsClosed</code> finished/failed. Stop after terminal error. Use temporary <code>.part</code> file, release writer, rename only after successful Finish. Freeing the interface without Finish does not finalize.</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="n">W</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">CreateSessionRecordingWriter</span><span class="p">(</span><span class="s">&#39;demo.ldrec&#39;</span><span class="p">)</span><span class="o">;</span>
+<span class="n">E</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="kp">Default</span><span class="p">(</span><span class="n">TLdRecordEvent</span><span class="p">)</span><span class="o">;</span>
+<span class="n">E</span><span class="o">.</span><span class="n">Kind</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">rkMarker</span><span class="o">;</span>
+<span class="n">E</span><span class="o">.</span><span class="n">TimeMs</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">W</span><span class="o">.</span><span class="n">ElapsedMs</span><span class="o">;</span>
+<span class="n">E</span><span class="o">.</span><span class="n">Marker</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="s">&#39;Start&#39;</span><span class="o">;</span>
+<span class="n">Require</span><span class="p">(</span><span class="n">W</span><span class="o">.</span><span class="n">WriteEvent</span><span class="p">(</span><span class="n">E</span><span class="p">)</span><span class="o">,</span><span class="w"> </span><span class="s">&#39;marker&#39;</span><span class="p">)</span><span class="o">;</span>
+<span class="n">Require</span><span class="p">(</span><span class="n">W</span><span class="o">.</span><span class="n">Finish</span><span class="o">,</span><span class="w"> </span><span class="s">&#39;finish&#39;</span><span class="p">)</span><span class="o">;</span>
+<span class="n">W</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span>
+</code></pre></div>
+<p>The v2 writer also supports <code>ILdCursorSink</code> via <code>Supports</code>, using arrival time.</p>
+<h2 id="reader-and-playback">Reader and playback<a class="anchor" aria-label="Link to section" href="#reader-and-playback">#</a></h2>
+<p><code>OpenRecording(FileName,Protector=nil)</code> exposes compatibility <code>Next(out Encoded)</code> (rejects deltas). <code>OpenSessionRecording</code> exposes typed reader for v1/v2. Header/key mode mismatch or open failure can raise. <code>NextEvent</code> returns next event, <code>lsClosed</code> after end, or validation/protection/read failure. <code>BuildIndex</code> validates all blocks, sequence/time and end marker, indexes independent frames; bounded index. <code>DurationMs</code>, <code>FormatVersion</code> expose metadata; <code>Rewind</code> resets stream. <code>SeekFrame(TimeMs,out Cursor,out Layout)</code> positions at nearest preceding independent frame, restores metadata immediately before it; starts from beginning if no prior frame. <code>ILdRecordingDiagnostics.LastError</code> provides block/offset after failure.</p>
+<p><code>TLdRecordingPlayback.Create(Reader)</code> manages decoder and compositor (codec registration required). <code>Step(out Event)</code> applies one event; <code>AdvanceTo(TimeMs)</code> applies events through target; <code>Seek(TimeMs)</code> rebuilds from index. Inspect <code>Frame</code>, <code>Cursor</code>, <code>Layout</code>, <code>LastEvent</code>, <code>PositionMs</code>; <code>OnEvent</code> optional observer. End returns closed, last image remains. No input injection. <code>CreateRecordingCapture(Reader)</code> exposes frames as capture source, including reconstruction through typed reader; no real-time scheduling.</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="n">R</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">OpenSessionRecording</span><span class="p">(</span><span class="s">&#39;demo.ldrec&#39;</span><span class="p">)</span><span class="o">;</span>
+<span class="n">Require</span><span class="p">(</span><span class="n">R</span><span class="o">.</span><span class="n">BuildIndex</span><span class="o">,</span><span class="w"> </span><span class="s">&#39;index&#39;</span><span class="p">)</span><span class="o">;</span>
+<span class="n">Player</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">TLdRecordingPlayback</span><span class="o">.</span><span class="n">Create</span><span class="p">(</span><span class="n">R</span><span class="p">)</span><span class="o">;</span>
+<span class="k">try</span>
+<span class="w">  </span><span class="n">Require</span><span class="p">(</span><span class="n">Player</span><span class="o">.</span><span class="n">Seek</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">,</span><span class="w"> </span><span class="s">&#39;seek&#39;</span><span class="p">)</span><span class="o">;</span>
+<span class="k">finally</span>
+<span class="w">  </span><span class="n">Player</span><span class="o">.</span><span class="n">Free</span><span class="o">;</span>
+<span class="k">end</span><span class="o">;</span>
+</code></pre></div>
+<p><strong>Risk:</strong> build index before starting playback; do not share reader cursor between playback and indexer. Input text, visual data and markers may be sensitive even when input tracks disabled. Graphical viewer currently cannot open encrypted files. See <a href="../guides/recording.html">recording guide</a>.</p>
+<h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
+<p><a href="../assets/source/lazdesk.recording.pas">Read the complete Pascal source</a> · interface ends before line 121.</p>
+<p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
+<span class="w">  </span><span class="n">Classes</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">core</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">pipeline</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">security</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">codec</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">capture</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">cursor</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">input</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">compositor</span><span class="o">;</span>
+
+<span class="k">type</span>
+<span class="w">  </span><span class="c1">// Values are stable file identifiers, NOT network message identifiers.</span>
+<span class="w">  </span><span class="n">TLdRecordKind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">rkEnd</span><span class="o">,</span><span class="w"> </span><span class="n">rkFrame</span><span class="o">,</span><span class="w"> </span><span class="n">rkDelta</span><span class="o">,</span><span class="w"> </span><span class="n">rkCursor</span><span class="o">,</span><span class="w"> </span><span class="n">rkInput</span><span class="o">,</span>
+<span class="w">    </span><span class="n">rkTextReceipt</span><span class="o">,</span><span class="w"> </span><span class="n">rkLayout</span><span class="o">,</span><span class="w"> </span><span class="n">rkEpoch</span><span class="o">,</span><span class="w"> </span><span class="n">rkMarker</span><span class="p">)</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdRecordEvent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Kind</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRecordKind</span><span class="o">;</span>
+<span class="w">    </span><span class="n">TimeMs</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span><span class="w"> </span><span class="c1">// milliseconds since start, not UTC or frame sequence</span>
+<span class="w">    </span><span class="n">Encoded</span><span class="o">:</span><span class="w"> </span><span class="n">TLdEncoded</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Delta</span><span class="o">:</span><span class="w"> </span><span class="n">TLdEncodedUpdate</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Cursor</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCursor</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Input</span><span class="o">:</span><span class="w"> </span><span class="n">TLdInputEvent</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Receipt</span><span class="o">:</span><span class="w"> </span><span class="n">TLdTextReceipt</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Layout</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDisplayLayout</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Epoch</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Marker</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="o">;</span><span class="w"> </span><span class="c1">// application-supplied UTF-8 annotation</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdRecordTrack</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">rtMouse</span><span class="o">,</span><span class="w"> </span><span class="n">rtKeyboard</span><span class="o">,</span><span class="w"> </span><span class="n">rtText</span><span class="p">)</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdRecordTracks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">set</span><span class="w"> </span><span class="k">of</span><span class="w"> </span><span class="n">TLdRecordTrack</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">ILdRecordingWriter</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">(</span><span class="n">ILdEncodedSink</span><span class="p">)[</span><span class="s">&#39;{6B4C41F2-7FC8-4A96-AFD8-197F42A61A23}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Finish</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">ILdSessionRecordingWriter</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">(</span><span class="n">ILdRecordingWriter</span><span class="p">)[</span><span class="s">&#39;{CB44230E-3934-4BFC-9DD9-B77DF7D29301}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ElapsedMs</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">WriteEvent</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Event</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRecordEvent</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">ILdRecordingReader</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{6B4C41F2-7FC8-4A96-AFD8-197F42A61A24}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="c1">// Encoded-frame compatibility API. Rejects differential recordings.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Next</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Encoded</span><span class="o">:</span><span class="w"> </span><span class="n">TLdEncoded</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">ILdSessionRecordingReader</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">(</span><span class="n">ILdRecordingReader</span><span class="p">)[</span><span class="s">&#39;{CB44230E-3934-4BFC-9DD9-B77DF7D29302}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">NextEvent</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Event</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRecordEvent</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Rewind</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">BuildIndex</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">DurationMs</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">FormatVersion</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">// Restore metadata immediately preceding the nearest independent frame.</span>
+<span class="w">    </span><span class="c1">// NextEvent starts at that frame; before the first frame, starts at zero.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">SeekFrame</span><span class="p">(</span><span class="n">TimeMs</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">Cursor</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCursor</span><span class="o">;</span>
+<span class="w">      </span><span class="n">out</span><span class="w"> </span><span class="n">Layout</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDisplayLayout</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">// Optional diagnostics, preserved after a failed BuildIndex (including its</span>
+<span class="w">  </span><span class="c1">// internal Rewind). No changes to the existing reader interface vtable.</span>
+<span class="w">  </span><span class="n">ILdRecordingDiagnostics</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{FB6A6F70-7127-43C1-9CE2-01ED5EFB6C47}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">LastError</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">// Owner-thread state machine; never injects recorded input. The caller</span>
+<span class="w">  </span><span class="c1">// presents Frame and Cursor and decides how to display optional events.</span>
+<span class="w">  </span><span class="n">TLdRecordEventHandler</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">procedure</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Event</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRecordEvent</span><span class="p">)</span><span class="w"> </span><span class="k">of</span><span class="w"> </span><span class="k">object</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">TLdRecordingPlayback</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span>
+<span class="w">  </span><span class="c1">// Private implementation members omitted.</span>
+<span class="w">  </span><span class="kp">public</span>
+<span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Reader</span><span class="o">:</span><span class="w"> </span><span class="n">ILdSessionRecordingReader</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Step</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Event</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRecordEvent</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">AdvanceTo</span><span class="p">(</span><span class="n">TimeMs</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Seek</span><span class="p">(</span><span class="n">TimeMs</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">Frame</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">fFrame</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">Cursor</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCursor</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">fCursor</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">Layout</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDisplayLayout</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">fLayout</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">LastEvent</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRecordEvent</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">fLast</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">PositionMs</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">fPosition</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">OnEvent</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRecordEventHandler</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">fOnEvent</span><span class="w"> </span><span class="kp">write</span><span class="w"> </span><span class="nf">fOnEvent</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="c1">// New writes default to LDREC002. Legacy output is explicit.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">CreateRecordingWriter</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">FileName</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Protector</span><span class="o">:</span><span class="w"> </span><span class="n">ILdProtector</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span>
+<span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="n">FileContext</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&#39;&#39;</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdRecordingWriter</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">CreateLegacyRecordingWriter</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">FileName</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Protector</span><span class="o">:</span><span class="w"> </span><span class="n">ILdProtector</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span>
+<span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="n">FileContext</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&#39;&#39;</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdRecordingWriter</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">CreateSessionRecordingWriter</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">FileName</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span><span class="w"> </span><span class="n">Tracks</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRecordTracks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[]</span><span class="o">;</span>
+<span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="n">Protector</span><span class="o">:</span><span class="w"> </span><span class="n">ILdProtector</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">FileContext</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&#39;&#39;</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdSessionRecordingWriter</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">OpenRecording</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">FileName</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Protector</span><span class="o">:</span><span class="w"> </span><span class="n">ILdProtector</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdRecordingReader</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">OpenSessionRecording</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">FileName</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span>
+<span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="n">Protector</span><span class="o">:</span><span class="w"> </span><span class="n">ILdProtector</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdSessionRecordingReader</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">CreateRecordingCapture</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Reader</span><span class="o">:</span><span class="w"> </span><span class="n">ILdRecordingReader</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span>
+</code></pre></div>
+<h2 id="implementation-evidence">Implementation evidence<a class="anchor" aria-label="Link to section" href="#implementation-evidence">#</a></h2>
+<p>Direct status literals and explicit raises in matching implementation routines (including internal adapter implementations). This is a source inventory, <strong>not an exhaustive result/exception list</strong>: delegated calls, dependencies, allocations and I/O can return other statuses or raise. Line numbers refer to the full source linked above.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Implementation</th>
+  <th style="text-align:right">Line</th>
+  <th>Direct status literals</th>
+  <th>Explicit raises</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>TLdWriter.Create</code></td>
+  <td style="text-align:right">305</td>
+  <td>—</td>
+  <td>ELazDesk: Encrypted recording requires unique 16-byte context</td>
+</tr>
+<tr>
+  <td><code>TLdWriter.WriteEvent</code></td>
+  <td style="text-align:right">377</td>
+  <td>lsClosed, lsDenied, lsInvalid, lsUnsupported</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdWriter.Finish</code></td>
+  <td style="text-align:right">441</td>
+  <td>lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdReader.Create</code></td>
+  <td style="text-align:right">461</td>
+  <td>—</td>
+  <td>ELazDesk: Encrypted recording requires a protector; ELazDesk: Invalid recording protection mode; ELazDesk: Recording is not encrypted; ELazDesk: Truncated recording header (expected 25 bytes); ELazDesk: Unknown recording signature (expected LDREC001 or LDREC002)</td>
+</tr>
+<tr>
+  <td><code>TLdReader.NextEvent</code></td>
+  <td style="text-align:right">555</td>
+  <td>lsClosed, lsInvalid, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdReader.Next</code></td>
+  <td style="text-align:right">628</td>
+  <td>lsUnsupported</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdReader.BuildIndex</code></td>
+  <td style="text-align:right">662</td>
+  <td>lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdReader.SeekFrame</code></td>
+  <td style="text-align:right">753</td>
+  <td>lsInvalid, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdRecordingPlayback.Create</code></td>
+  <td style="text-align:right">807</td>
+  <td>—</td>
+  <td>ELazDesk: Missing recording reader</td>
+</tr>
+<tr>
+  <td><code>TLdRecordingPlayback.AdvanceTo</code></td>
+  <td style="text-align:right">917</td>
+  <td>lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdPlayer.Create</code></td>
+  <td style="text-align:right">955</td>
+  <td>—</td>
+  <td>ELazDesk: Missing recording</td>
+</tr>
+<tr>
+  <td><code>TLdPlayer.Next</code></td>
+  <td style="text-align:right">973</td>
+  <td>lsClosed, lsOk</td>
+  <td>—</td>
+</tr>
+</tbody>
+</table></div>
+<div class="page-next"><a href="../reference/session.html">← Remote sessions — server and client</a><a href="../reference/recording.capture.html">Next: Record an authorized capture</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#writer" class="level2">Writer</a><a href="#reader-and-playback" class="level2">Reader and playback</a><a href="#exact-interface-declarations" class="level2">Exact interface declarations</a><a href="#implementation-evidence" class="level2">Implementation evidence</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

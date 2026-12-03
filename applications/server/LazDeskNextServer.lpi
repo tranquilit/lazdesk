@@ -1,0 +1,37 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CONFIG>
+  <ProjectOptions>
+    <Version Value="12" />
+    <General>
+      <Title Value="LazDeskNextServer" />
+      <UseAppBundle Value="False" />
+      <SessionStorage Value="InProjectDir" />
+      <Flags>
+        <MainUnitHasCreateFormStatements Value="False" />
+      </Flags>
+    </General>
+    <BuildModes>
+      <Item Name="Default" Default="True" />
+    </BuildModes>
+    <RequiredPackages>
+      <Item>
+        <PackageName Value="LazDeskRuntime" />
+      </Item>
+    </RequiredPackages>
+    <Units>
+      <Unit>
+        <Filename Value="LazDeskNextServer.lpr" />
+        <IsPartOfProject Value="True" />
+      </Unit>
+    </Units>
+  </ProjectOptions>
+  <CompilerOptions>
+    <Version Value="11" />
+    <Target>
+      <Filename Value="LazDeskNextServer" />
+    </Target>
+    <SearchPaths>
+      <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
+    </SearchPaths>
+  </CompilerOptions>
+</CONFIG>

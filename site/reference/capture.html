@@ -1,0 +1,152 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Capture — source contracts and factories | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details open><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html" aria-current="page" class="current">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Core and capture / Capture — source contracts and factories</div><h1 id="capture--source-contracts-and-factories">Capture — source contracts and factories<a class="anchor" aria-label="Link to section" href="#capture--source-contracts-and-factories">#</a></h1>
+<p><code>lazdesk.capture</code></p>
+<p><code>ILdCapture.Next(out Frame)</code> returns <code>lsOk</code> and a frame, <code>lsAgain</code> for no frame, <code>lsClosed</code> after Close, or backend failure status. Call periodically; a source is not required to enforce FPS itself. <code>Backend</code> returns the name, <code>Capabilities</code> returns the declared features, <code>Close</code> releases the source; do not reuse it afterward.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Option (<code>TLdCaptureOptions</code>)</th>
+  <th>Default</th>
+  <th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Backend</td>
+  <td><code>auto</code></td>
+  <td>Registered name; native adapter registers auto/platform-specific names</td>
+</tr>
+<tr>
+  <td>Monitor</td>
+  <td>0</td>
+  <td>Backend-specific index (see platforms)</td>
+</tr>
+<tr>
+  <td>FPS</td>
+  <td>15</td>
+  <td>Requested cadence; native range 1–60</td>
+</tr>
+<tr>
+  <td>AllowInput</td>
+  <td>False</td>
+  <td>Allow creation of an associated injector, not remote rights</td>
+</tr>
+<tr>
+  <td>SeparateCursor</td>
+  <td>False</td>
+  <td>Request independent cursor if supported</td>
+</tr>
+<tr>
+  <td>DisableSessionGuard</td>
+  <td>False</td>
+  <td>Linux-only explicit logind override</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>CreateSyntheticCapture(W,H)</code> allocates a test source; invalid size raises through <code>NewFrame</code>. <code>CreateCapture(Options)</code> resolves case-insensitive factory names; unknown name raises <code>ELazDesk</code>. <code>RegisterCapture(Name,Factory)</code> rejects empty/nil/duplicate; call at startup only. <code>DefaultCaptureOptions</code> initializes all fields. Core registers <code>synthetic</code> (640×360) and <code>synthetic-dual</code> (1280×360).</p>
+<p>Optional interfaces (query via <code>Supports</code>):</p>
+<ul>
+<li><code>ILdCapturePending.Pending</code>: work in flight, not an available frame.</li>
+<li><code>ILdDisplayProvider.Displays</code>: enumerate available displays (<code>TLdDisplays</code>); native provider is separate from sharing.</li>
+<li><code>ILdCaptureLayout.DescribeLayout(Info, Layout)</code>: current <strong>authorized</strong> capture geometry; call immediately after successful Next on owner thread. <code>lsUnsupported</code> allows opaque layout fallback.</li>
+</ul>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="n">O</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">DefaultCaptureOptions</span><span class="o">;</span>
+<span class="n">O</span><span class="o">.</span><span class="n">Backend</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="s">&#39;synthetic-dual&#39;</span><span class="o">;</span>
+<span class="n">C</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">CreateCapture</span><span class="p">(</span><span class="n">O</span><span class="p">)</span><span class="o">;</span>
+<span class="k">try</span>
+<span class="w">  </span><span class="n">S</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">C</span><span class="o">.</span><span class="n">Next</span><span class="p">(</span><span class="n">F</span><span class="p">)</span><span class="o">;</span>
+<span class="k">finally</span>
+<span class="w">  </span><span class="n">C</span><span class="o">.</span><span class="n">Close</span><span class="o">;</span>
+<span class="k">end</span><span class="o">;</span>
+</code></pre></div>
+<p><strong>Compatibility:</strong> native backend units must be linked to run their registration. Synthetic is not a native input context. Use <a href="platform.native.html">native adapter</a> and <a href="desktop.html">guard</a> for a real desktop.</p>
+<h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
+<p><a href="../assets/source/lazdesk.capture.pas">Read the complete Pascal source</a> · interface ends before line 58.</p>
+<p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
+<span class="w">  </span><span class="n">SysUtils</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">core</span><span class="o">;</span>
+
+<span class="k">type</span>
+<span class="w">  </span><span class="n">ILdCapture</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{6B4C41F2-7FC8-4A96-AFD8-197F42A61A11}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Next</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Frame</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Backend</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Capabilities</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCapabilities</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Close</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">// Optional request-driven capture: lsAgain while a worker owns a request.</span>
+<span class="w">  </span><span class="c1">// An owner scheduler may poll earlier instead of waiting a full frame period.</span>
+<span class="w">  </span><span class="n">ILdCapturePending</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{678C1861-9CEE-40DC-8291-91671C59D6C2}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Pending</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">ILdDisplayProvider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{6B4C41F2-7FC8-4A96-AFD8-197F42A61A12}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Displays</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Items</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDisplays</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">// Describes ONLY the authorized source associated with the given frame.</span>
+<span class="w">  </span><span class="c1">// Called on the source owner thread immediately after a successful Next.</span>
+<span class="w">  </span><span class="n">ILdCaptureLayout</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{37CE156E-4F8E-4F08-A928-00C6F0A44981}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">DescribeLayout</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Info</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrameInfo</span><span class="o">;</span>
+<span class="w">      </span><span class="n">out</span><span class="w"> </span><span class="n">Layout</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDisplayLayout</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">TLdCaptureOptions</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Backend</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Monitor</span><span class="o">,</span><span class="w"> </span><span class="n">FPS</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">    </span><span class="n">AllowInput</span><span class="o">,</span><span class="w"> </span><span class="n">SeparateCursor</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">// Explicit Linux-only override of the logind session check. Defaults to</span>
+<span class="w">    </span><span class="c1">// False. Native permissions, connection lifetime and topology checks remain.</span>
+<span class="w">    </span><span class="n">DisableSessionGuard</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdCaptureFactory</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Options</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCaptureOptions</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span>
+
+<span class="k">function</span><span class="w"> </span><span class="nf">DefaultCaptureOptions</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCaptureOptions</span><span class="o">;</span>
+<span class="c1">// Registration is a startup-only operation. No global capture instance.</span>
+<span class="k">procedure</span><span class="w"> </span><span class="nf">RegisterCapture</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kp">Name</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span><span class="w"> </span><span class="n">Factory</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCaptureFactory</span><span class="p">)</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">CreateCapture</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Options</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCaptureOptions</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">CreateSyntheticCapture</span><span class="p">(</span><span class="n">W</span><span class="o">,</span><span class="w"> </span><span class="n">H</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span>
+</code></pre></div>
+<h2 id="implementation-evidence">Implementation evidence<a class="anchor" aria-label="Link to section" href="#implementation-evidence">#</a></h2>
+<p>Direct status literals and explicit raises in matching implementation routines (including internal adapter implementations). This is a source inventory, <strong>not an exhaustive result/exception list</strong>: delegated calls, dependencies, allocations and I/O can return other statuses or raise. Line numbers refer to the full source linked above.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Implementation</th>
+  <th style="text-align:right">Line</th>
+  <th>Direct status literals</th>
+  <th>Explicit raises</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>RegisterCapture</code></td>
+  <td style="text-align:right">91</td>
+  <td>—</td>
+  <td>ELazDesk: Duplicate capture: ; ELazDesk: Invalid factory</td>
+</tr>
+<tr>
+  <td><code>CreateCapture</code></td>
+  <td style="text-align:right">106</td>
+  <td>—</td>
+  <td>ELazDesk: Capture backend not registered:</td>
+</tr>
+<tr>
+  <td><code>TLdSynthetic.Next</code></td>
+  <td style="text-align:right">127</td>
+  <td>lsClosed, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSynthetic.DescribeLayout</code></td>
+  <td style="text-align:right">157</td>
+  <td>lsClosed, lsInvalid, lsOk</td>
+  <td>—</td>
+</tr>
+</tbody>
+</table></div>
+<div class="page-next"><a href="../reference/core.html">← Core — types, status and geometry</a><a href="../reference/capture.worker.html">Next: Threaded standalone capture</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#exact-interface-declarations" class="level2">Exact interface declarations</a><a href="#implementation-evidence" class="level2">Implementation evidence</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

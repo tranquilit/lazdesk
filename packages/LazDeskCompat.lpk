@@ -1,0 +1,44 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CONFIG>
+  <Package Version="5">
+    <Name Value="LazDeskCompat" />
+    <Type Value="RunTimeOnly" />
+    <AutoUpdate Value="AsNeeded" />
+    <Description Value="LazDesk Next runtime package" />
+    <Version Major="0" Minor="3" Release="9" />
+    <CompilerOptions>
+      <Version Value="11" />
+      <SearchPaths>
+        <OtherUnitFiles Value="../src;../vendor/lazdesk/shared" />
+        <UnitOutputDirectory Value="lib/LazDeskCompat/$(TargetCPU)-$(TargetOS)" />
+      </SearchPaths>
+    </CompilerOptions>
+    <Files>
+      <Item>
+        <Filename Value="../vendor/lazdesk/shared/kvm_frame.pas" />
+        <UnitName Value="kvm_frame" />
+      </Item>
+      <Item>
+        <Filename Value="../vendor/lazdesk/shared/kvm_surface.pas" />
+        <UnitName Value="kvm_surface" />
+      </Item>
+      <Item>
+        <Filename Value="../vendor/lazdesk/shared/kvm_wire.pas" />
+        <UnitName Value="kvm_wire" />
+      </Item>
+      <Item>
+        <Filename Value="../vendor/lazdesk/shared/kvm_extwire.pas" />
+        <UnitName Value="kvm_extwire" />
+      </Item>
+    </Files>
+    <RequiredPkgs>
+      <Item>
+        <PackageName Value="LazDeskCore" />
+      </Item>
+    </RequiredPkgs>
+    <UsageOptions>
+      <UnitPath Value="$(PkgOutDir)" />
+      <IncludePath Value="$(PkgIncPath)" />
+    </UsageOptions>
+  </Package>
+</CONFIG>

@@ -1,0 +1,4 @@
+PASS: 32 new units; 86 Pascal source/program files; 329 checked internal/external unit references; 8 packages.
+PASS: package/project paths, new-unit dependency graph, core isolation, Python syntax.
+NOT TESTED: Pascal syntax, compilation, runtime behaviour, native platforms, security and performance.
+NOT RUN: missing executable fpc

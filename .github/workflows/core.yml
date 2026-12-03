@@ -1,0 +1,24 @@
+name: Portable core
+on: [push, pull_request]
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install portable dependencies
+        run: sudo apt-get update && sudo apt-get install -y fp-compiler fp-units-fcl
+      - run: python3 tools/check_sources.py
+      - run: python3 tools/build.py test
+      - run: python3 tools/build.py jpeg-fallback
+      - run: python3 tools/build.py examples-smoke
+      - name: Install optional native JPEG library
+        run: sudo apt-get install -y libturbojpeg0
+      - run: python3 tools/build.py jpeg
+  x11:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install X11 test dependencies
+        run: sudo apt-get update && sudo apt-get install -y fp-compiler fp-units-fcl libx11-dev libxext-dev libxtst-dev libxrandr2 libxfixes3 xvfb xauth
+      - run: python3 tools/build.py x11
+      - run: python3 tools/build.py session

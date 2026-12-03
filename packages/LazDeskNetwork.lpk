@@ -1,0 +1,51 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CONFIG>
+  <Package Version="5">
+    <Name Value="LazDeskNetwork" />
+    <Type Value="RunTimeOnly" />
+    <AutoUpdate Value="AsNeeded" />
+    <Description Value="LazDesk Next runtime package" />
+    <Version Major="0" Minor="3" Release="9" />
+    <CompilerOptions>
+      <Version Value="11" />
+      <SearchPaths>
+        <OtherUnitFiles Value="../src;../vendor/lazdesk/shared;../vendor/lazdesk/server" />
+        <UnitOutputDirectory Value="lib/LazDeskNetwork/$(TargetCPU)-$(TargetOS)" />
+      </SearchPaths>
+    </CompilerOptions>
+    <Files>
+      <Item>
+        <Filename Value="../src/lazdesk.security.mormot.pas" />
+        <UnitName Value="lazdesk.security.mormot" />
+      </Item>
+      <Item>
+        <Filename Value="../src/lazdesk.transport.websocket.pas" />
+        <UnitName Value="lazdesk.transport.websocket" />
+      </Item>
+      <Item>
+        <Filename Value="../src/lazdesk.transport.direct.pas" />
+        <UnitName Value="lazdesk.transport.direct" />
+      </Item>
+      <Item>
+        <Filename Value="../src/lazdesk.tunnel.websocket.pas" />
+        <UnitName Value="lazdesk.tunnel.websocket" />
+      </Item>
+      <Item>
+        <Filename Value="../src/lazdesk.tunnel.relay.pas" />
+        <UnitName Value="lazdesk.tunnel.relay" />
+      </Item>
+    </Files>
+    <RequiredPkgs>
+      <Item>
+        <PackageName Value="LazDeskCore" />
+      </Item>
+      <Item>
+        <PackageName Value="mormot2" />
+      </Item>
+    </RequiredPkgs>
+    <UsageOptions>
+      <UnitPath Value="$(PkgOutDir)" />
+      <IncludePath Value="$(PkgIncPath)" />
+    </UsageOptions>
+  </Package>
+</CONFIG>

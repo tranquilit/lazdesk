@@ -1,0 +1,39 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CONFIG>
+  <Package Version="5">
+    <Name Value="LazDeskLCL" />
+    <Type Value="RunTimeOnly" />
+    <AutoUpdate Value="AsNeeded" />
+    <Description Value="LazDesk Next runtime package" />
+    <Version Major="0" Minor="3" Release="9" />
+    <CompilerOptions>
+      <Version Value="11" />
+      <SearchPaths>
+        <OtherUnitFiles Value="../src" />
+        <UnitOutputDirectory Value="lib/LazDeskLCL/$(TargetCPU)-$(TargetOS)" />
+      </SearchPaths>
+    </CompilerOptions>
+    <Files>
+      <Item>
+        <Filename Value="../src/lazdesk.renderer.lcl.pas" />
+        <UnitName Value="lazdesk.renderer.lcl" />
+      </Item>
+      <Item>
+        <Filename Value="../src/lazdesk.renderer.windows.pas" />
+        <UnitName Value="lazdesk.renderer.windows" />
+      </Item>
+    </Files>
+    <RequiredPkgs>
+      <Item>
+        <PackageName Value="LazDeskCore" />
+      </Item>
+      <Item>
+        <PackageName Value="LCL" />
+      </Item>
+    </RequiredPkgs>
+    <UsageOptions>
+      <UnitPath Value="$(PkgOutDir)" />
+      <IncludePath Value="$(PkgIncPath)" />
+    </UsageOptions>
+  </Package>
+</CONFIG>

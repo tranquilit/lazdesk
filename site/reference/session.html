@@ -1,0 +1,433 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Remote sessions — server and client | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details open><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html" aria-current="page" class="current">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Network and security / Remote sessions — server and client</div><h1 id="remote-sessions--server-and-client">Remote sessions — server and client<a class="anchor" aria-label="Link to section" href="#remote-sessions--server-and-client">#</a></h1>
+<p><code>lazdesk.session</code></p>
+<p>Owner-thread state machines. Transport callbacks only enqueue messages; <code>Step</code> and <code>Poll</code> must run regularly even when no new image is expected. Both endpoints must use protocol 7 and the same codec. No automatic reconnect.</p>
+<h2 id="server">Server<a class="anchor" aria-label="Link to section" href="#server">#</a></h2>
+<p><code>TLdRemoteServer.Create(Capture,Encoder,Auth,Policy,FPS,Input=nil,Clipboard=nil,AllowUnprotected=False)</code> requires non-nil source, codec and security contracts and FPS 1–60. Set guard and options before accepting peers. Native guard is discovered from capture. The server holds interfaces; free it before closing source. Constructor/reconfiguration may raise <code>ELazDesk</code>.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>API</th>
+  <th>Effect / limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>SetListener(Listener)</td>
+  <td>Optional listener; once, before stopped</td>
+</tr>
+<tr>
+  <td>AddPeer(Transport)</td>
+  <td>Host-supplied transport; nil ignored, rejected peer closed (policy/guard/8-session limit)</td>
+</tr>
+<tr>
+  <td>SetDesktopGuard(Guard,AllowUnverified=False)</td>
+  <td>Explicit host guard policy before peers</td>
+</tr>
+<tr>
+  <td>SetCursorProvider(Provider)</td>
+  <td>Separate cursor snapshots</td>
+</tr>
+<tr>
+  <td>EnableDamage(Enabled)</td>
+  <td>Full/delta mode, H264 always full; cannot reconfigure busy worker</td>
+</tr>
+<tr>
+  <td>EnableAsyncEncoding(TileSize=256)</td>
+  <td>Single worker; before peers</td>
+</tr>
+<tr>
+  <td>EnableTileCache</td>
+  <td>Requires async and non-H264, before peers</td>
+</tr>
+<tr>
+  <td>EnableAdaptive(MinFPS,MinQuality=0)</td>
+  <td>Global targets, 0 disables quality adaptation; needs quality interface otherwise</td>
+</tr>
+<tr>
+  <td>EnableSharedControl</td>
+  <td>Before peers; requires input; exclusive default</td>
+</tr>
+<tr>
+  <td>Step</td>
+  <td>Service listener, peers, guard, capture, encode, publish; handle <code>lsAgain</code>/<code>lsFull</code>, terminal failures</td>
+</tr>
+<tr>
+  <td>Stats / ClientCount / Stopped</td>
+  <td>Snapshot counters and target FPS/quality, tracked peer count, terminal stop flag</td>
+</tr>
+<tr>
+  <td>OnDiagnostic</td>
+  <td>Optional plain procedure; callback exceptions swallowed</td>
+</tr>
+<tr>
+  <td>RevokeAll / StopSharing</td>
+  <td>Close all sessions / permanently stop sharing, listener, worker; no automatic reopen</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>TLdServerSession</code> is the lower-level one-peer state machine; normal hosts use RemoteServer. Create takes transport, protocol, authenticator, policy, codec and optional input/clipboard/unprotected flag. Poll(ControlAvailable,ClipboardAvailable=True) services messages and timeouts. ReadyForFrame and LastAckSequence expose acknowledged video base; Publish(Encoded) and PublishCursor(Data) enqueue updates or report not ready/error; Controls reports enabled control; ResetGeometry / BeginDesktopEpoch invalidate input/video references; SetDesktopGuard binds guard; Revoke/Close terminate. Properties State, Permissions, LastError. Do not bypass server geometry or guard by calling Publish directly.</p>
+<h2 id="client">Client<a class="anchor" aria-label="Link to section" href="#client">#</a></h2>
+<p><code>TLdRemoteClient.Create(Transport,Protocol,Sink,Token,Codec,Requested,AllowUnprotected=False,StartControl=True)</code> initiates Hello. Decoder selected through factory; errors may raise. State = waiting, active or closed. Request keyboard/mouse even when starting view-only if later control is required; granted permissions cannot be enlarged during connection.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>API</th>
+  <th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Poll</td>
+  <td><code>lsOk</code> waiting/active, <code>lsClosed</code>, <code>lsInvalid</code> invalid message/receive failure, <code>lsFailed</code> caught exception</td>
+</tr>
+<tr>
+  <td>EnableAsyncDecoding</td>
+  <td>Before polling (ssWaiting); decoder moves to worker</td>
+</tr>
+<tr>
+  <td>EnableDeferredPresentation</td>
+  <td>Before polling (ssWaiting); ACK decoded snapshot; owner calls PresentPending separately</td>
+</tr>
+<tr>
+  <td>PresentPending / PresentationStats</td>
+  <td>Drain latest update/cursor, query counters</td>
+</tr>
+<tr>
+  <td>RequestControl(Enable)</td>
+  <td><code>lsOk</code> accepted/no change, <code>lsAgain</code> pending, <code>lsDenied</code> no permission/not active; transport failure possible</td>
+</tr>
+<tr>
+  <td>ControlEnabled / ControlPending</td>
+  <td>Effective granted state / outstanding request; does not guarantee fresh input base</td>
+</tr>
+<tr>
+  <td>SendInput(Event)</td>
+  <td>Permission/presentation/epoch gate; <code>lsDenied</code>, invalid data <code>lsInvalid</code>, <code>lsAgain</code> move under congestion; success = accepted</td>
+</tr>
+<tr>
+  <td>SendText(UTF8)</td>
+  <td>1–64 Unicode scalars, at most 64 outstanding receipts; <code>lsInvalid</code>, <code>lsDenied</code>, <code>lsFull</code> or send result</td>
+</tr>
+<tr>
+  <td>TakeTextReceipt(out Receipt)</td>
+  <td>True for next available receipt; consume all; no automatic replay</td>
+</tr>
+<tr>
+  <td>CursorSnapshot(out Cursor)</td>
+  <td>True if active and visibility known</td>
+</tr>
+<tr>
+  <td>DisplayLayout(out Layout)</td>
+  <td>True after matching frame (presented if deferred), copies layout items</td>
+</tr>
+<tr>
+  <td>DesktopPaused / DesktopEpoch</td>
+  <td>Resync state / sequence floor</td>
+</tr>
+<tr>
+  <td>RequestClipboardRead/Write</td>
+  <td>One transaction at a time; <code>lsDenied</code> no permission or paused, <code>lsAgain</code> pending/unconsumed, invalid text <code>lsInvalid</code></td>
+</tr>
+<tr>
+  <td>ClipboardReply(out Status,out Text)</td>
+  <td>True consumes reply; False initializes lsAgain and empty text</td>
+</tr>
+<tr>
+  <td>ResetInput / Close</td>
+  <td>Release remote held input / close session; call on focus loss and shutdown</td>
+</tr>
+<tr>
+  <td>State / Permissions / LastError</td>
+  <td>Inspect authentication state, rights and first failure reason</td>
+</tr>
+</tbody>
+</table></div>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="n">Server</span><span class="o">.</span><span class="n">EnableAsyncEncoding</span><span class="p">(</span><span class="mi">256</span><span class="p">)</span><span class="o">;</span>
+<span class="n">Server</span><span class="o">.</span><span class="n">EnableTileCache</span><span class="o">;</span>
+<span class="n">Server</span><span class="o">.</span><span class="n">AddPeer</span><span class="p">(</span><span class="n">A</span><span class="p">)</span><span class="o">;</span>
+<span class="n">Client</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">TLdRemoteClient</span><span class="o">.</span><span class="n">Create</span><span class="p">(</span><span class="n">B</span><span class="o">,</span><span class="w"> </span><span class="n">CreateProtocol</span><span class="o">,</span><span class="w"> </span><span class="n">Sink</span><span class="o">,</span><span class="w"> </span><span class="n">Token</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lcJpeg</span><span class="o">,</span><span class="w"> </span><span class="p">[</span><span class="n">lpView</span><span class="o">,</span><span class="w"> </span><span class="n">lpKeyboard</span><span class="o">,</span><span class="w"> </span><span class="n">lpMouse</span><span class="p">]</span><span class="o">,</span><span class="w"> </span><span class="k">False</span><span class="o">,</span><span class="w"> </span><span class="k">False</span><span class="p">)</span><span class="o">;</span>
+<span class="k">try</span>
+<span class="w">  </span><span class="n">Client</span><span class="o">.</span><span class="n">EnableAsyncDecoding</span><span class="o">;</span>
+<span class="w">  </span><span class="c1">// repeat Server.Step and Client.Poll from owner loop</span>
+<span class="k">finally</span>
+<span class="w">  </span><span class="n">Client</span><span class="o">.</span><span class="n">Close</span><span class="o">;</span>
+<span class="w">  </span><span class="n">Client</span><span class="o">.</span><span class="n">Free</span><span class="o">;</span>
+<span class="k">end</span><span class="o">;</span>
+</code></pre></div>
+<p><strong>Risks:</strong> authentication/heartbeat/frame timeout 10 s, server input freshness 3 s. Revoked guard is terminal. Changes within same authorized geometry use epochs and new full frame before control. Exclusive mode may deny or strip rights on competing initial control; request view-only with future rights. A shared physical keyboard/pointer is not a multi-user desktop. No automatic session recording or clipboard sync. See <a href="../guides/full-session.html">complete example</a>.</p>
+<h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
+<p><a href="../assets/source/lazdesk.session.pas">Read the complete Pascal source</a> · interface ends before line 257.</p>
+<p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
+<span class="w">  </span><span class="n">SysUtils</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">core</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">transport</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">protocol</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">security</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">input</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">input</span><span class="o">.</span><span class="n">shared</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">clipboard</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">capture</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">codec</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">pipeline</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">desktop</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">processing</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">compositor</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">cursor</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">flow</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">video</span><span class="o">.</span><span class="n">worker</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">video</span><span class="o">.</span><span class="n">fragments</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">presentation</span><span class="o">;</span>
+
+<span class="k">type</span>
+<span class="w">  </span><span class="n">TLdSessionState</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">ssWaiting</span><span class="o">,</span><span class="w"> </span><span class="n">ssActive</span><span class="o">,</span><span class="w"> </span><span class="n">ssClosed</span><span class="p">)</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdSessionDiagnostic</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">procedure</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Message</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="p">)</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdServerStats</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Captures</span><span class="o">,</span><span class="w"> </span><span class="n">FullFrames</span><span class="o">,</span><span class="w"> </span><span class="n">DeltaFrames</span><span class="o">,</span><span class="w"> </span><span class="n">CursorUpdates</span><span class="o">,</span><span class="w"> </span><span class="n">VideoBytes</span><span class="o">,</span><span class="w"> </span><span class="n">SkippedUnchanged</span><span class="o">,</span>
+<span class="w">      </span><span class="n">CongestedTicks</span><span class="o">,</span><span class="w"> </span><span class="n">DesktopEpochs</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="n">FPS</span><span class="o">,</span><span class="w"> </span><span class="n">Quality</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">TLdServerSession</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span>
+<span class="w">  </span><span class="c1">// Private implementation members omitted.</span>
+<span class="w">  </span><span class="kp">public</span>
+<span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Transport</span><span class="o">:</span><span class="w"> </span><span class="n">ILdTransport</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Protocol</span><span class="o">:</span><span class="w"> </span><span class="n">ILdProtocol</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">Auth</span><span class="o">:</span><span class="w"> </span><span class="n">ILdAuthenticator</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Policy</span><span class="o">:</span><span class="w"> </span><span class="n">ILdAuthorization</span><span class="o">;</span><span class="w"> </span><span class="n">Codec</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCodec</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">Input</span><span class="o">:</span><span class="w"> </span><span class="n">ILdInputInjector</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Clipboard</span><span class="o">:</span><span class="w"> </span><span class="n">ILdClipboard</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span>
+<span class="w">      </span><span class="n">AllowUnprotected</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">False</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">destructor</span><span class="w"> </span><span class="nf">Destroy</span><span class="o">;</span><span class="w"> </span><span class="kp">override</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Poll</span><span class="p">(</span><span class="n">ControlAvailable</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span><span class="w"> </span><span class="n">ClipboardAvailable</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">True</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ReadyForFrame</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">LastAckSequence</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FLastAckSeq</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">LastError</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FLastError</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Publish</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Encoded</span><span class="o">:</span><span class="w"> </span><span class="n">TLdEncoded</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">PublishCursor</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Data</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Controls</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">ResetGeometry</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">BeginDesktopEpoch</span><span class="p">(</span><span class="n">FirstSequence</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetDesktopGuard</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Guard</span><span class="o">:</span><span class="w"> </span><span class="n">ILdDesktopGuard</span><span class="o">;</span><span class="w"> </span><span class="n">AllowUnverified</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">False</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Revoke</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Close</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">State</span><span class="o">:</span><span class="w"> </span><span class="n">TLdSessionState</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FState</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">Permissions</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPermissions</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FPermissions</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+<span class="w">  </span><span class="c1">// All session logic is owner-thread only; the transport queues callbacks.</span>
+<span class="w">  </span><span class="n">TLdRemoteServer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span>
+<span class="w">  </span><span class="c1">// Private implementation members omitted.</span>
+<span class="w">  </span><span class="kp">public</span>
+<span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span>
+<span class="w">      </span><span class="n">Capture</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Encoder</span><span class="o">:</span><span class="w"> </span><span class="n">ILdEncoder</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Auth</span><span class="o">:</span><span class="w"> </span><span class="n">ILdAuthenticator</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">Policy</span><span class="o">:</span><span class="w"> </span><span class="n">ILdAuthorization</span><span class="o">;</span><span class="w"> </span><span class="n">FPS</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Input</span><span class="o">:</span><span class="w"> </span><span class="n">ILdInputInjector</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">Clipboard</span><span class="o">:</span><span class="w"> </span><span class="n">ILdClipboard</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span><span class="w"> </span><span class="n">AllowUnprotected</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">False</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">destructor</span><span class="w"> </span><span class="nf">Destroy</span><span class="o">;</span><span class="w"> </span><span class="kp">override</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetListener</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Listener</span><span class="o">:</span><span class="w"> </span><span class="n">ILdListener</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetDesktopGuard</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Guard</span><span class="o">:</span><span class="w"> </span><span class="n">ILdDesktopGuard</span><span class="o">;</span><span class="w"> </span><span class="n">AllowUnverified</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">False</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">StopSharing</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">EnableDamage</span><span class="p">(</span><span class="n">Enabled</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">// Opt in before accepting peers. Native injection remains owner-thread only.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">EnableSharedControl</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">// Explicit opt-in for codecs/detectors permitting exclusive worker use.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">EnableAsyncEncoding</span><span class="p">(</span><span class="n">TileSize</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">256</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">// Requires asynchronous encoding. Configure before accepting peers.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">EnableTileCache</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">EnableAdaptive</span><span class="p">(</span><span class="n">MinFPS</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span><span class="w"> </span><span class="n">MinQuality</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Stats</span><span class="o">:</span><span class="w"> </span><span class="n">TLdServerStats</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetCursorProvider</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Provider</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCursorProvider</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">Stopped</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FStopped</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">AddPeer</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Transport</span><span class="o">:</span><span class="w"> </span><span class="n">ILdTransport</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Step</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">RevokeAll</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ClientCount</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">OnDiagnostic</span><span class="o">:</span><span class="w"> </span><span class="n">TLdSessionDiagnostic</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FOnDiagnostic</span><span class="w"> </span><span class="kp">write</span><span class="w"> </span><span class="nf">FOnDiagnostic</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">TLdRemoteClient</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span>
+<span class="w">  </span><span class="c1">// Private implementation members omitted.</span>
+<span class="w">  </span><span class="kp">public</span>
+<span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Transport</span><span class="o">:</span><span class="w"> </span><span class="n">ILdTransport</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">Protocol</span><span class="o">:</span><span class="w"> </span><span class="n">ILdProtocol</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Sink</span><span class="o">:</span><span class="w"> </span><span class="n">ILdFrameSink</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Token</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="o">;</span>
+<span class="w">      </span><span class="n">Codec</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCodec</span><span class="o">;</span><span class="w"> </span><span class="n">Requested</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPermissions</span><span class="o">;</span><span class="w"> </span><span class="n">AllowUnprotected</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">False</span><span class="o">;</span>
+<span class="w">      </span><span class="n">StartControl</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">True</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">destructor</span><span class="w"> </span><span class="nf">Destroy</span><span class="o">;</span><span class="w"> </span><span class="kp">override</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Poll</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">// Decoder runs off-thread; FSink/FCursorSink still run on the owner thread.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">EnableAsyncDecoding</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">// ACK immutable decoded snapshots; present later on the owner thread.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">EnableDeferredPresentation</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">PresentPending</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">PresentationStats</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPresentationStats</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">SendInput</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">E</span><span class="o">:</span><span class="w"> </span><span class="n">TLdInputEvent</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">RequestControl</span><span class="p">(</span><span class="n">Enable</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ControlEnabled</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">ControlPending</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FControlPendingRequest</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">// Acceptance into the local FIFO, not confirmation of native injection.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">SendText</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">UTF8</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">TakeTextReceipt</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Receipt</span><span class="o">:</span><span class="w"> </span><span class="n">TLdTextReceipt</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">CursorSnapshot</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Cursor</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCursor</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">DisplayLayout</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Layout</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDisplayLayout</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">DesktopPaused</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">DesktopEpoch</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FResumeFloor</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">LastError</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FLastError</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">ResetInput</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">RequestClipboardRead</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">RequestClipboardWrite</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Text</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ClipboardReply</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Status</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">Text</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Close</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">State</span><span class="o">:</span><span class="w"> </span><span class="n">TLdSessionState</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FState</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">Permissions</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPermissions</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FPermissions</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+</code></pre></div>
+<h2 id="implementation-evidence">Implementation evidence<a class="anchor" aria-label="Link to section" href="#implementation-evidence">#</a></h2>
+<p>Direct status literals and explicit raises in matching implementation routines (including internal adapter implementations). This is a source inventory, <strong>not an exhaustive result/exception list</strong>: delegated calls, dependencies, allocations and I/O can return other statuses or raise. Line numbers refer to the full source linked above.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Implementation</th>
+  <th style="text-align:right">Line</th>
+  <th>Direct status literals</th>
+  <th>Explicit raises</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>TLdServerSession.Create</code></td>
+  <td style="text-align:right">291</td>
+  <td>—</td>
+  <td>ELazDesk: Session needs authenticated protected transport and policy</td>
+</tr>
+<tr>
+  <td><code>TLdServerSession.Publish</code></td>
+  <td style="text-align:right">1055</td>
+  <td>lsInvalid</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdServerSession.PublishCursor</code></td>
+  <td style="text-align:right">1062</td>
+  <td>lsAgain, lsDenied</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteServer.Create</code></td>
+  <td style="text-align:right">1081</td>
+  <td>—</td>
+  <td>ELazDesk: Invalid server configuration</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteServer.EnableSharedControl</code></td>
+  <td style="text-align:right">1118</td>
+  <td>—</td>
+  <td>ELazDesk: Configure shared control before accepting peers</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteServer.SetListener</code></td>
+  <td style="text-align:right">1126</td>
+  <td>—</td>
+  <td>ELazDesk: Listener already assigned or sharing stopped</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteServer.SetDesktopGuard</code></td>
+  <td style="text-align:right">1133</td>
+  <td>—</td>
+  <td>ELazDesk: Set guard before accepting sessions</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteServer.SetCursorProvider</code></td>
+  <td style="text-align:right">1197</td>
+  <td>—</td>
+  <td>ELazDesk: Set cursor provider before sessions</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteServer.EnableDamage</code></td>
+  <td style="text-align:right">1245</td>
+  <td>—</td>
+  <td>ELazDesk: Cannot reconfigure damage during encoding</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteServer.EnableAsyncEncoding</code></td>
+  <td style="text-align:right">1253</td>
+  <td>—</td>
+  <td>ELazDesk: Configure encoding worker before accepting peers</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteServer.EnableTileCache</code></td>
+  <td style="text-align:right">1260</td>
+  <td>—</td>
+  <td>ELazDesk: Configure tile cache and async encoding before accepting peers</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteServer.EnableAdaptive</code></td>
+  <td style="text-align:right">1269</td>
+  <td>—</td>
+  <td>ELazDesk: Configure adaptation before accepting peers; ELazDesk: Encoder does not support quality adjustment</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteServer.Step</code></td>
+  <td style="text-align:right">1380</td>
+  <td>lsAgain, lsClosed, lsDenied, lsInvalid</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteClient.Create</code></td>
+  <td style="text-align:right">1752</td>
+  <td>—</td>
+  <td>ELazDesk: Invalid client settings</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteClient.EnableAsyncDecoding</code></td>
+  <td style="text-align:right">1873</td>
+  <td>—</td>
+  <td>ELazDesk: Configure decoder worker before polling</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteClient.EnableDeferredPresentation</code></td>
+  <td style="text-align:right">1880</td>
+  <td>—</td>
+  <td>ELazDesk: Configure presentation before polling</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteClient.PresentPending</code></td>
+  <td style="text-align:right">1887</td>
+  <td>lsAgain, lsClosed, lsFailed</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteClient.Poll</code></td>
+  <td style="text-align:right">2210</td>
+  <td>lsClosed, lsFailed, lsInvalid, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteClient.RequestControl</code></td>
+  <td style="text-align:right">2298</td>
+  <td>lsAgain, lsDenied, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteClient.SendInput</code></td>
+  <td style="text-align:right">2311</td>
+  <td>lsAgain, lsDenied, lsInvalid</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteClient.SendText</code></td>
+  <td style="text-align:right">2333</td>
+  <td>lsDenied, lsFull, lsInvalid</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteClient.RequestClipboardRead</code></td>
+  <td style="text-align:right">2406</td>
+  <td>lsAgain, lsDenied</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteClient.RequestClipboardWrite</code></td>
+  <td style="text-align:right">2418</td>
+  <td>lsAgain, lsDenied, lsInvalid</td>
+  <td>—</td>
+</tr>
+</tbody>
+</table></div>
+<div class="page-next"><a href="../reference/serialization.html">← Portable little-endian serialization</a><a href="../reference/recording.html">Next: LDREC writer, reader and playback</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#server" class="level2">Server</a><a href="#client" class="level2">Client</a><a href="#exact-interface-declarations" class="level2">Exact interface declarations</a><a href="#implementation-evidence" class="level2">Implementation evidence</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

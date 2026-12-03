@@ -1,0 +1,86 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Troubleshooting | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details open><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html" aria-current="page" class="current">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">Technical reference / Troubleshooting</div><h1 id="troubleshooting">Troubleshooting<a class="anchor" aria-label="Link to section" href="#troubleshooting">#</a></h1>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Symptom</th>
+  <th>Check / action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Duplicate identifiers, missing members or old unit signatures</td>
+  <td>Clean stale <code>.ppu</code>/<code>.o</code>, register the packages from this archive, rebuild dependencies; do not mix earlier source paths</td>
+</tr>
+<tr>
+  <td>Missing FCL JPEG units</td>
+  <td>Install FPC FCL image units; JPEG Pascal still needs FPReadJPEG/FPWriteJPEG</td>
+</tr>
+<tr>
+  <td>TurboJPEG or H.264 missing</td>
+  <td>Use <code>--codec=jpeg --jpeg-backend=pascal</code> or RAW/RLE; H.264 registration alone is not bridge availability</td>
+</tr>
+<tr>
+  <td><code>Capture backend not registered</code></td>
+  <td>Link correct native unit; backend names are platform-conditional; default <code>auto</code> not provided by Core</td>
+</tr>
+<tr>
+  <td>Linux guard unsupported / incomplete metadata</td>
+  <td>Check bridge beside executable, loginctl session identity, XRDP PAM/logind; strict by default. See <a href="platforms.html">platforms</a></td>
+</tr>
+<tr>
+  <td>No capture or black preview</td>
+  <td>Check actual session/portal permission, monitor, display and backend; lsAgain is normal, use deadline. No native capture on secure desktop</td>
+</tr>
+<tr>
+  <td>TLS handshake failed</td>
+  <td>Verify certificate/CA, matching host, private key, libraries and endpoint port. Do not disable verification to make TLS pass</td>
+</tr>
+<tr>
+  <td>Transport accepted but auth fails</td>
+  <td>Same protocol v7, selected codec, token and required lpView; check server diagnostics and client LastError</td>
+</tr>
+<tr>
+  <td>Client disconnects</td>
+  <td>Poll continuously; check reason, bounded queues, 10 s timeouts, worker completion. Do not block GUI timers with unrelated long tasks</td>
+</tr>
+<tr>
+  <td>Control checkbox enabled but input denied</td>
+  <td>Check granted permissions, ControlPending, ControlEnabled, DesktopPaused, presented frame, 3 s ACK freshness; another exclusive controller may hold control</td>
+</tr>
+<tr>
+  <td>Unicode punctuation missing / partial</td>
+  <td>Local Unicode mode vs remote key mode; SendText receipt, native keyboard backend/AltGr. Do not automatically replay partial text</td>
+</tr>
+<tr>
+  <td>Stuck key or button</td>
+  <td>ResetInput on focus loss; inspect shared input retries, reconnect only with local approval; verify native backend</td>
+</tr>
+<tr>
+  <td>Clipboard pending</td>
+  <td>Poll and consume ClipboardReply before next request; native busy retry bounded; manual sync only</td>
+</tr>
+<tr>
+  <td>Wrong monitor coordinates</td>
+  <td>Wait for matching DisplayLayout, MapPoint using current viewport; do not reuse old geometry after epoch</td>
+</tr>
+<tr>
+  <td><code>validate/index recording: invalid</code></td>
+  <td>Query ILdRecordingDiagnostics.LastError; inspect cleartext with <code>python tools/inspect_recording.py FILE</code>; check final end marker, timestamps, sequence/payload, protection mode</td>
+</tr>
+<tr>
+  <td>Recording <code>.part</code> remains</td>
+  <td>Interrupted or failed finalization; not a valid complete recording. Preserve for diagnosis; no automatic recovery</td>
+</tr>
+<tr>
+  <td>Slow JPEG or recording viewer</td>
+  <td>Lower FPS/quality, try TurboJPEG; index/encode/decode in examples may block owner LCL thread; avoid live mirror</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="useful-diagnostics">Useful diagnostics<a class="anchor" aria-label="Link to section" href="#useful-diagnostics">#</a></h2>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">if</span><span class="w"> </span><span class="n">Client</span><span class="o">.</span><span class="n">Poll</span><span class="w"> </span><span class="o">&lt;&gt;</span><span class="w"> </span><span class="n">lsOk</span><span class="w"> </span><span class="k">then</span><span class="w"> </span><span class="nb">WriteLn</span><span class="p">(</span><span class="n">Client</span><span class="o">.</span><span class="n">LastError</span><span class="p">)</span><span class="o">;</span>
+<span class="k">if</span><span class="w"> </span><span class="nb">Supports</span><span class="p">(</span><span class="n">Reader</span><span class="o">,</span><span class="w"> </span><span class="n">ILdRecordingDiagnostics</span><span class="o">,</span><span class="w"> </span><span class="n">D</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">  </span><span class="nb">WriteLn</span><span class="p">(</span><span class="n">D</span><span class="o">.</span><span class="n">LastError</span><span class="p">)</span><span class="o">;</span>
+</code></pre></div>
+<p><code>Server.OnDiagnostic</code> receives messages without raw credentials. Use <code>Server.Stats</code>, <code>Client.PresentationStats</code> and transport disconnect reasons to isolate capture, encoding, queues and rendering. <code>LAZDESK_RAW_IMAGE=0</code> and <code>LAZDESK_DEFER_PRESENTATION=0</code> compare rendering paths. Use synthetic/memory examples to isolate native/transport failures. Report OS, Lazarus/FPC, exact revision and sanitized diagnostics; do not include tokens, session recordings or key material.</p>
+<div class="page-next"><a href="../technical/ldrec.html">← LDREC format</a><a href="../technical/validation.html">Next: Validation</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#useful-diagnostics" class="level2">Useful diagnostics</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

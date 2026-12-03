@@ -1,0 +1,104 @@
+site_name: LazDesk Next | Developer Documentation
+site_description: LazDesk Next v0.3.9 developer guides and API reference
+docs_dir: developer-docs
+site_dir: site
+use_directory_urls: false
+strict: true
+theme:
+  name: material
+  language: en
+  features:
+  - navigation.sections
+  - navigation.top
+  - content.code.copy
+  - search.suggest
+  palette:
+  - scheme: default
+    primary: indigo
+    toggle:
+      icon: material/weather-night
+      name: Dark mode
+  - scheme: slate
+    primary: indigo
+    toggle:
+      icon: material/weather-sunny
+      name: Light mode
+plugins:
+- search
+markdown_extensions:
+- admonition
+- tables
+- toc:
+    permalink: true
+- pymdownx.highlight
+- pymdownx.superfences
+nav:
+- Home: index.md
+- Getting started:
+  - Installation: start/install.md
+  - Quick start: start/quick-start.md
+- Guides:
+  - Complete remote session: guides/full-session.md
+  - Configuration and options: guides/configuration.md
+  - Transports: guides/transports.md
+  - Rendering and multi-display: guides/rendering.md
+  - Recording and playback: guides/recording.md
+  - Example projects: guides/examples.md
+- API reference:
+  - Overview: reference/index.md
+  - Core and capture:
+    - Core — types, status and geometry: reference/core.md
+    - Capture — source contracts and factories: reference/capture.md
+    - Threaded standalone capture: reference/capture.worker.md
+    - Desktop context, guard and revision: reference/desktop.md
+    - Native capture, input, cursor and clipboard: reference/platform.native.md
+  - Media and pipelines:
+    - Image processing and damage detection: reference/processing.md
+    - Codec contracts, RAW and RLE: reference/codec.md
+    - JPEG — Pascal and TurboJPEG: reference/codec.jpeg.md
+    - H.264 — optional native bridge: reference/codec.h264.md
+    - Differential updates: reference/delta.md
+    - Versioned tile cache: reference/tiles.md
+    - Compositor — decoded reconstruction: reference/compositor.md
+    - Reusable immutable surfaces: reference/surface.pool.md
+    - Pipelines and branch sinks: reference/pipeline.md
+    - Pipeline worker: reference/worker.md
+    - Adaptive rate policy: reference/flow.md
+    - Asynchronous media jobs: reference/video.worker.md
+    - Bounded logical video fragmentation: reference/video.fragments.md
+  - Presentation and input:
+    - Deferred presentation queue: reference/presentation.md
+    - LCL renderer and shared viewports: reference/renderer.lcl.md
+    - Windows persistent DIB: reference/renderer.windows.md
+    - PPM image output: reference/renderer.ppm.md
+    - Cursor snapshots and compositing: reference/cursor.md
+    - Input events, Unicode and AltGr: reference/input.md
+    - Shared physical input arbiter: reference/input.shared.md
+    - Clipboard (text only): reference/clipboard.md
+  - Network and security:
+    - Transport and bounded mailboxes: reference/transport.md
+    - In-process memory transport: reference/transport.memory.md
+    - WebSocket client and listener: reference/transport.websocket.md
+    - Host-owned OpenDirect transport: reference/transport.direct.md
+    - Demonstration rendezvous relay: reference/tunnel.relay.md
+    - WebSocket tunnel rendezvous: reference/tunnel.websocket.md
+    - Authentication, authorization and protection contracts: reference/security.md
+    - AES-GCM storage protection and random tokens: reference/security.mormot.md
+    - Protocol envelope v7: reference/protocol.md
+    - Portable little-endian serialization: reference/serialization.md
+    - Remote sessions — server and client: reference/session.md
+  - Recording:
+    - LDREC writer, reader and playback: reference/recording.md
+    - Record an authorized capture: reference/recording.capture.md
+    - Event timeline and track classification: reference/recording.timeline.md
+  - Convenience:
+    - Runtime registration aggregator: reference/runtime.md
+    - Full library aggregator: reference/full.md
+- Technical reference:
+  - Platform support: technical/platforms.md
+  - Threading and ownership: technical/threading.md
+  - Protocol v7: technical/protocol.md
+  - LDREC format: technical/ldrec.md
+  - Troubleshooting: technical/troubleshooting.md
+  - Validation: technical/validation.md
+  - Roadmap: technical/roadmap.md

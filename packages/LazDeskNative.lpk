@@ -1,0 +1,35 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CONFIG>
+  <Package Version="5">
+    <Name Value="LazDeskNative" />
+    <Type Value="RunTimeOnly" />
+    <AutoUpdate Value="AsNeeded" />
+    <Description Value="LazDesk Next runtime package" />
+    <Version Major="0" Minor="3" Release="9" />
+    <CompilerOptions>
+      <Version Value="11" />
+      <SearchPaths>
+        <OtherUnitFiles Value="../src;../vendor/lazdesk/shared;../vendor/lazdesk/server" />
+        <UnitOutputDirectory Value="lib/LazDeskNative/$(TargetCPU)-$(TargetOS)" />
+      </SearchPaths>
+    </CompilerOptions>
+    <Files>
+      <Item>
+        <Filename Value="../src/lazdesk.platform.native.pas" />
+        <UnitName Value="lazdesk.platform.native" />
+      </Item>
+    </Files>
+    <RequiredPkgs>
+      <Item>
+        <PackageName Value="LazDeskCore" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskCompat" />
+      </Item>
+    </RequiredPkgs>
+    <UsageOptions>
+      <UnitPath Value="$(PkgOutDir)" />
+      <IncludePath Value="$(PkgIncPath)" />
+    </UsageOptions>
+  </Package>
+</CONFIG>

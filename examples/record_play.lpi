@@ -1,0 +1,37 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CONFIG>
+  <ProjectOptions>
+    <Version Value="12" />
+    <General>
+      <Title Value="record_play" />
+      <UseAppBundle Value="False" />
+      <SessionStorage Value="InProjectDir" />
+      <Flags>
+        <MainUnitHasCreateFormStatements Value="False" />
+      </Flags>
+    </General>
+    <BuildModes>
+      <Item Name="Default" Default="True" />
+    </BuildModes>
+    <RequiredPackages>
+      <Item>
+        <PackageName Value="LazDeskCore" />
+      </Item>
+    </RequiredPackages>
+    <Units>
+      <Unit>
+        <Filename Value="record_play.lpr" />
+        <IsPartOfProject Value="True" />
+      </Unit>
+    </Units>
+  </ProjectOptions>
+  <CompilerOptions>
+    <Version Value="11" />
+    <Target>
+      <Filename Value="record_play" />
+    </Target>
+    <SearchPaths>
+      <UnitOutputDirectory Value="lib/record_play/$(TargetCPU)-$(TargetOS)" />
+    </SearchPaths>
+  </CompilerOptions>
+</CONFIG>

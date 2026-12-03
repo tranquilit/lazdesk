@@ -1,0 +1,184 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Asynchronous media jobs | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details open><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html" aria-current="page" class="current">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Media and pipelines / Asynchronous media jobs</div><h1 id="asynchronous-media-jobs">Asynchronous media jobs<a class="anchor" aria-label="Link to section" href="#asynchronous-media-jobs">#</a></h1>
+<p><code>lazdesk.video.worker</code></p>
+<p>Use these helpers for CPU work only. <code>TLdEncodeJob</code> supplies immutable Current/Previous, full-frame flags, delta byte limit, tile-cache flag and acknowledged Bases/RefreshBases. <code>TLdPreparedVideo</code> holds frame metadata/snapshot plus serialized full/delta data or per-base Variants. <code>TLdDecodeJob</code> selects Full or Delta + Base with IsDelta.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>API</th>
+  <th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>PrepareVideo</code></td>
+  <td>Full/delta serialization; <code>lsAgain</code> if unchanged and no required full; propagates codec errors</td>
+</tr>
+<tr>
+  <td><code>PrepareCachedVideo</code></td>
+  <td>Update cache, create variants for up to 8 requested bases (duplicates coalesced); uses full fallback where necessary</td>
+</tr>
+<tr>
+  <td><code>DecodeVideo</code></td>
+  <td>Full decode or transactional delta; validates frame/sequence, resets decoder on failure; <code>lsFailed</code> for caught exceptions</td>
+</tr>
+<tr>
+  <td><code>TLdEncodeWorker.Create(Encoder,Detector,TileSize=256)</code></td>
+  <td>Starts single-job worker with optional tile cache</td>
+</tr>
+<tr>
+  <td><code>TLdDecodeWorker.Create(Decoder)</code></td>
+  <td>Starts single-job decoder with persistent pooled compositor</td>
+</tr>
+<tr>
+  <td><code>Submit(Job)</code> / <code>Take(Status,Result)</code></td>
+  <td>Boolean accepted/available; one job until result taken</td>
+</tr>
+<tr>
+  <td><code>Busy</code></td>
+  <td>True for queued/running/completed but not consumed job</td>
+</tr>
+</tbody>
+</table></div>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">if</span><span class="w"> </span><span class="k">not</span><span class="w"> </span><span class="n">W</span><span class="o">.</span><span class="n">Busy</span><span class="w"> </span><span class="k">then</span><span class="w"> </span><span class="n">W</span><span class="o">.</span><span class="n">Submit</span><span class="p">(</span><span class="n">Job</span><span class="p">)</span><span class="o">;</span>
+<span class="k">if</span><span class="w"> </span><span class="n">W</span><span class="o">.</span><span class="n">Take</span><span class="p">(</span><span class="n">S</span><span class="o">,</span><span class="w"> </span><span class="n">Prepared</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="n">S</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">lsOk</span><span class="w"> </span><span class="k">then</span>
+<span class="w">    </span><span class="n">Body</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">Prepared</span><span class="o">.</span><span class="n">FullData</span><span class="o">;</span>
+</code></pre></div>
+<p>Free workers before releasing dependencies. Do not access encoder/decoder/cache concurrently. Jobs share reference-counted snapshots: no mutation through pointers. A prepared result is not a protocol envelope; an epoch change may require discarding it. See <a href="session.html">session</a>.</p>
+<h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
+<p><a href="../assets/source/lazdesk.video.worker.pas">Read the complete Pascal source</a> · interface ends before line 114.</p>
+<p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
+<span class="w">  </span><span class="n">Classes</span><span class="o">,</span>
+<span class="w">  </span><span class="n">SysUtils</span><span class="o">,</span>
+<span class="w">  </span><span class="n">SyncObjs</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">core</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">codec</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">processing</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">tiles</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">compositor</span><span class="o">;</span>
+
+<span class="k">type</span>
+<span class="w">  </span><span class="n">TLdEncodeJob</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Current</span><span class="o">,</span><span class="w"> </span><span class="n">Previous</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="o">;</span>
+<span class="w">    </span><span class="n">ForceFull</span><span class="o">,</span><span class="w"> </span><span class="n">NeedFull</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="n">MaxDeltaBytes</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">    </span><span class="n">UseTileCache</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Bases</span><span class="o">,</span><span class="w"> </span><span class="n">RefreshBases</span><span class="o">:</span><span class="w"> </span><span class="k">array</span><span class="w"> </span><span class="k">of</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">TLdVideoVariant</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">BaseSequence</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Status</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Data</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdVideoVariants</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">array</span><span class="w"> </span><span class="k">of</span><span class="w"> </span><span class="n">TLdVideoVariant</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">// Media serialization only: no session, socket or protocol envelope.</span>
+<span class="w">  </span><span class="n">TLdPreparedVideo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Frame</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="o">;</span>
+<span class="w">    </span><span class="n">BaseSequence</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="n">ForceFull</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="n">FullData</span><span class="o">,</span><span class="w"> </span><span class="n">DeltaData</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="o">;</span>
+<span class="w">    </span><span class="n">TileMode</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Variants</span><span class="o">:</span><span class="w"> </span><span class="n">TLdVideoVariants</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">TLdDecodeJob</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Base</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Full</span><span class="o">:</span><span class="w"> </span><span class="n">TLdEncoded</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Delta</span><span class="o">:</span><span class="w"> </span><span class="n">TLdEncodedUpdate</span><span class="o">;</span>
+<span class="w">    </span><span class="n">IsDelta</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">TLdVideoJobState</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">vjsIdle</span><span class="o">,</span><span class="w"> </span><span class="n">vjsQueued</span><span class="o">,</span><span class="w"> </span><span class="n">vjsRunning</span><span class="o">,</span><span class="w"> </span><span class="n">vjsDone</span><span class="p">)</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">// A bounded single-job worker. The owner submits an immutable snapshot</span>
+<span class="w">  </span><span class="c1">// and retrieves the result. No native desktop, LCL or transport calls.</span>
+<span class="w">  </span><span class="c1">// Codec/detector implementations must support exclusive use on a worker</span>
+<span class="w">  </span><span class="c1">// thread; their owner must not call them between Submit and Take.</span>
+<span class="w">  </span><span class="n">TLdVideoJobThread</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span><span class="p">(</span><span class="n">TThread</span><span class="p">)</span>
+<span class="w">  </span><span class="kp">protected</span>
+<span class="w">    </span><span class="n">fJobLock</span><span class="o">:</span><span class="w"> </span><span class="n">TRTLCriticalSection</span><span class="o">;</span>
+<span class="w">    </span><span class="n">fJobWake</span><span class="o">:</span><span class="w"> </span><span class="n">TEvent</span><span class="o">;</span>
+<span class="w">    </span><span class="n">fJobState</span><span class="o">:</span><span class="w"> </span><span class="n">TLdVideoJobState</span><span class="o">;</span>
+<span class="w">    </span><span class="n">fWorkStatus</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="n">fWorkerStarted</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">StartWorker</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">StopWorker</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Execute</span><span class="o">;</span><span class="w"> </span><span class="kp">override</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Work</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span><span class="w"> </span><span class="kp">virtual</span><span class="o">;</span><span class="w"> </span><span class="kp">abstract</span><span class="o">;</span>
+<span class="w">  </span><span class="kp">public</span>
+<span class="w">    </span><span class="k">destructor</span><span class="w"> </span><span class="nf">Destroy</span><span class="o">;</span><span class="w"> </span><span class="kp">override</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Busy</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">TLdEncodeWorker</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span><span class="p">(</span><span class="n">TLdVideoJobThread</span><span class="p">)</span>
+<span class="w">  </span><span class="c1">// Private implementation members omitted.</span>
+<span class="w">  </span><span class="kp">protected</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Work</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span><span class="w"> </span><span class="kp">override</span><span class="o">;</span>
+<span class="w">  </span><span class="kp">public</span>
+<span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Encoder</span><span class="o">:</span><span class="w"> </span><span class="n">ILdEncoder</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Detector</span><span class="o">:</span><span class="w"> </span><span class="n">ILdDamageDetector</span><span class="o">;</span>
+<span class="w">      </span><span class="n">TileSize</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">256</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">destructor</span><span class="w"> </span><span class="nf">Destroy</span><span class="o">;</span><span class="w"> </span><span class="kp">override</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Submit</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Job</span><span class="o">:</span><span class="w"> </span><span class="n">TLdEncodeJob</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Take</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Status</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">Video</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPreparedVideo</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">TLdDecodeWorker</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span><span class="p">(</span><span class="n">TLdVideoJobThread</span><span class="p">)</span>
+<span class="w">  </span><span class="c1">// Private implementation members omitted.</span>
+<span class="w">  </span><span class="kp">protected</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Work</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span><span class="w"> </span><span class="kp">override</span><span class="o">;</span>
+<span class="w">  </span><span class="kp">public</span>
+<span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Decoder</span><span class="o">:</span><span class="w"> </span><span class="n">ILdDecoder</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Submit</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Job</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDecodeJob</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Take</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Status</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">Frame</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="k">function</span><span class="w"> </span><span class="nf">PrepareVideo</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Job</span><span class="o">:</span><span class="w"> </span><span class="n">TLdEncodeJob</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Encoder</span><span class="o">:</span><span class="w"> </span><span class="n">ILdEncoder</span><span class="o">;</span>
+<span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="n">Detector</span><span class="o">:</span><span class="w"> </span><span class="n">ILdDamageDetector</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">Video</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPreparedVideo</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">PrepareCachedVideo</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Job</span><span class="o">:</span><span class="w"> </span><span class="n">TLdEncodeJob</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Encoder</span><span class="o">:</span><span class="w"> </span><span class="n">ILdEncoder</span><span class="o">;</span>
+<span class="w">  </span><span class="n">Cache</span><span class="o">:</span><span class="w"> </span><span class="n">TLdTileCache</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">Video</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPreparedVideo</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">DecodeVideo</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Job</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDecodeJob</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Decoder</span><span class="o">:</span><span class="w"> </span><span class="n">ILdDecoder</span><span class="o">;</span>
+<span class="w">  </span><span class="n">out</span><span class="w"> </span><span class="n">Frame</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+</code></pre></div>
+<h2 id="implementation-evidence">Implementation evidence<a class="anchor" aria-label="Link to section" href="#implementation-evidence">#</a></h2>
+<p>Direct status literals and explicit raises in matching implementation routines (including internal adapter implementations). This is a source inventory, <strong>not an exhaustive result/exception list</strong>: delegated calls, dependencies, allocations and I/O can return other statuses or raise. Line numbers refer to the full source linked above.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Implementation</th>
+  <th style="text-align:right">Line</th>
+  <th>Direct status literals</th>
+  <th>Explicit raises</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>PrepareVideo</code></td>
+  <td style="text-align:right">120</td>
+  <td>lsAgain, lsInvalid, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>PrepareCachedVideo</code></td>
+  <td style="text-align:right">169</td>
+  <td>lsAgain, lsInvalid, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdEncodeWorker.Create</code></td>
+  <td style="text-align:right">385</td>
+  <td>—</td>
+  <td>ELazDesk: Missing encode worker components</td>
+</tr>
+<tr>
+  <td><code>TLdDecodeWorker.Create</code></td>
+  <td style="text-align:right">456</td>
+  <td>—</td>
+  <td>ELazDesk: Missing decoder</td>
+</tr>
+</tbody>
+</table></div>
+<div class="page-next"><a href="../reference/flow.html">← Adaptive rate policy</a><a href="../reference/video.fragments.html">Next: Bounded logical video fragmentation</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#exact-interface-declarations" class="level2">Exact interface declarations</a><a href="#implementation-evidence" class="level2">Implementation evidence</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

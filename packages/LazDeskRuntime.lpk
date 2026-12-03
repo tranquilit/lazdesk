@@ -1,0 +1,41 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CONFIG>
+  <Package Version="5">
+    <Name Value="LazDeskRuntime" />
+    <Type Value="RunTimeOnly" />
+    <AutoUpdate Value="AsNeeded" />
+    <Description Value="LazDesk Next runtime package" />
+    <Version Major="0" Minor="3" Release="9" />
+    <CompilerOptions>
+      <Version Value="11" />
+      <SearchPaths>
+        <OtherUnitFiles Value="../src" />
+        <UnitOutputDirectory Value="lib/LazDeskRuntime/$(TargetCPU)-$(TargetOS)" />
+      </SearchPaths>
+    </CompilerOptions>
+    <Files>
+      <Item>
+        <Filename Value="../src/lazdesk.runtime.pas" />
+        <UnitName Value="lazdesk.runtime" />
+      </Item>
+    </Files>
+    <RequiredPkgs>
+      <Item>
+        <PackageName Value="LazDeskCore" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskNative" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskCodecs" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskNetwork" />
+      </Item>
+    </RequiredPkgs>
+    <UsageOptions>
+      <UnitPath Value="$(PkgOutDir)" />
+      <IncludePath Value="$(PkgIncPath)" />
+    </UsageOptions>
+  </Package>
+</CONFIG>

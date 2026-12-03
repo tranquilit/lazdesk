@@ -1,0 +1,112 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Input events, Unicode and AltGr | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details open><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html" aria-current="page" class="current">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Presentation and input / Input events, Unicode and AltGr</div><h1 id="input-events-unicode-and-altgr">Input events, Unicode and AltGr<a class="anchor" aria-label="Link to section" href="#input-events-unicode-and-altgr">#</a></h1>
+<p><code>lazdesk.input</code></p>
+<p><code>TLdInputEvent</code> describes requested input, not a captured OS hook. X/Y are <code>Word</code> coordinates normalized 0..65535 to the whole selected desktop. <code>ValidInput(E)</code> validates the kind-specific fields:</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Kind</th>
+  <th>Code / Down / Wheel</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>ikMove</code></td>
+  <td>Code=0, Down=False, Wheel=0</td>
+</tr>
+<tr>
+  <td><code>ikButton</code></td>
+  <td>Code=1..3, Down=True/False, Wheel=0</td>
+</tr>
+<tr>
+  <td><code>ikKey</code></td>
+  <td>Logical VK 1..255, Down=True/False, Wheel=0</td>
+</tr>
+<tr>
+  <td><code>ikWheel</code></td>
+  <td>Code=0, Down=False, nonzero signed Wheel -20..20</td>
+</tr>
+<tr>
+  <td><code>ikText</code></td>
+  <td>Unicode scalar &gt;=32 &lt;= U+10FFFF excluding surrogates, Down=False, Wheel=0</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>ILdInputInjector.Inject(E)</code> returns backend status; <code>ReleaseAll</code> releases held input; <code>ILdInputRecovery.RetryRelease</code> optional retry of failed release with guard retained. <code>ILdInputSource.Next(E)</code> is an extension contract, no built-in global keyboard hook. <code>DecodeInputText(UTF8,Events)</code> decodes 1..64 scalars, rejects empty/malformed/overlong/surrogate/control UTF-8 (including DEL/C1), returns no events on failure. <code>IsPrintableKey(Key)</code> classifies LCL/Win32 text keys; not physical scancodes. <code>TLdAltGrState.Apply(Key,Down,Action)</code> suppresses session-injected Ctrl while right AltGr held; <code>Reset</code> clears logical state, caller must release physical keys first.</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="n">E</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="kp">Default</span><span class="p">(</span><span class="n">TLdInputEvent</span><span class="p">)</span><span class="o">;</span>
+<span class="n">E</span><span class="o">.</span><span class="n">Kind</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">ikMove</span><span class="o">;</span>
+<span class="n">E</span><span class="o">.</span><span class="n">X</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="mi">32768</span><span class="o">;</span><span class="w"> </span><span class="n">E</span><span class="o">.</span><span class="n">Y</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="mi">32768</span><span class="o">;</span>
+<span class="n">S</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">Client</span><span class="o">.</span><span class="n">SendInput</span><span class="p">(</span><span class="n">E</span><span class="p">)</span><span class="o">;</span>
+<span class="c1">// For text prefer Client.SendText and TakeTextReceipt.</span>
+</code></pre></div>
+<p><code>TLdTextReceipt</code> contains request ID, requested/injected scalar counts and status. Confirmation is a prefix of native injection, not application acceptance. No automatic retry of failed suffix. Native modifier isolation and keyboard layout vary. Release on focus loss, disconnect and epoch. Never log passwords or capture global input.</p>
+<h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
+<p><a href="../assets/source/lazdesk.input.pas">Read the complete Pascal source</a> · interface ends before line 77.</p>
+<p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">core</span><span class="o">;</span>
+
+<span class="k">const</span>
+<span class="w">  </span><span class="c1">// A keyboard text commit, not bulk clipboard data.</span>
+<span class="w">  </span><span class="n">LDMaxInputText</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">64</span><span class="o">;</span>
+<span class="w">  </span><span class="n">LDMaxTextReceipts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">64</span><span class="o">;</span>
+
+<span class="k">type</span>
+<span class="w">  </span><span class="n">TLdInputKind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">ikMove</span><span class="o">,</span><span class="w"> </span><span class="n">ikButton</span><span class="o">,</span><span class="w"> </span><span class="n">ikKey</span><span class="o">,</span><span class="w"> </span><span class="n">ikWheel</span><span class="o">,</span><span class="w"> </span><span class="n">ikText</span><span class="p">)</span><span class="o">;</span>
+<span class="w">  </span><span class="c1">// V1 keys use documented logical VK codes, not physical scancodes.</span>
+<span class="w">  </span><span class="c1">// X/Y are normalized 0..65535 in the current source geometry.</span>
+<span class="w">  </span><span class="n">TLdInputEvent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Kind</span><span class="o">:</span><span class="w"> </span><span class="n">TLdInputKind</span><span class="o">;</span>
+<span class="w">    </span><span class="n">X</span><span class="o">,</span><span class="w"> </span><span class="n">Y</span><span class="o">:</span><span class="w"> </span><span class="kt">Word</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Code</span><span class="o">:</span><span class="w"> </span><span class="kt">Cardinal</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Down</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Wheel</span><span class="o">:</span><span class="w"> </span><span class="kt">SmallInt</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">TLdInputEvents</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">array</span><span class="w"> </span><span class="k">of</span><span class="w"> </span><span class="n">TLdInputEvent</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">// A receipt reports the confirmed prefix, not a promise that the</span>
+<span class="w">  </span><span class="c1">// application accepted the characters. Never replay a failed suffix</span>
+<span class="w">  </span><span class="c1">// automatically: the native API may have partially injected it.</span>
+<span class="w">  </span><span class="n">TLdTextReceipt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">RequestId</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Requested</span><span class="o">,</span><span class="w"> </span><span class="n">Injected</span><span class="o">:</span><span class="w"> </span><span class="kt">Word</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Status</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">ILdInputInjector</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{6B4C41F2-7FC8-4A96-AFD8-197F42A61A17}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Inject</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">E</span><span class="o">:</span><span class="w"> </span><span class="n">TLdInputEvent</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">ReleaseAll</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">// Optional recovery for a partially failed native release. The injector</span>
+<span class="w">  </span><span class="c1">// must never bypass desktop authorization while retrying.</span>
+<span class="w">  </span><span class="n">ILdInputRecovery</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{FFCC0E79-F043-40D8-9D2D-7BBEAD578524}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">RetryRelease</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">TLdKeyAction</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">procedure</span><span class="p">(</span><span class="n">Key</span><span class="o">:</span><span class="w"> </span><span class="kt">Word</span><span class="o">;</span><span class="w"> </span><span class="n">Down</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="p">)</span><span class="w"> </span><span class="k">of</span><span class="w"> </span><span class="k">object</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">// Windows right Alt may be accompanied by a synthetic Ctrl. Suppress</span>
+<span class="w">  </span><span class="c1">// session-injected Ctrl while AltGr is held on X11/Wayland. The caller</span>
+<span class="w">  </span><span class="c1">// tracks actual key downs, releases them on failure, then calls Reset.</span>
+<span class="w">  </span><span class="n">TLdAltGrState</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span>
+<span class="w">  </span><span class="c1">// Private implementation members omitted.</span>
+<span class="w">  </span><span class="kp">public</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Apply</span><span class="p">(</span><span class="n">Key</span><span class="o">:</span><span class="w"> </span><span class="kt">Word</span><span class="o">;</span><span class="w"> </span><span class="n">Down</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span><span class="w"> </span><span class="n">Action</span><span class="o">:</span><span class="w"> </span><span class="n">TLdKeyAction</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Reset</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">ILdInputSource</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{6B4C41F2-7FC8-4A96-AFD8-197F42A61A18}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Next</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">E</span><span class="o">:</span><span class="w"> </span><span class="n">TLdInputEvent</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="k">function</span><span class="w"> </span><span class="nf">ValidInput</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">E</span><span class="o">:</span><span class="w"> </span><span class="n">TLdInputEvent</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="c1">// Decode a complete UTF-8 keyboard commit to Unicode scalar events. Invalid</span>
+<span class="c1">// or control sequences produce no events; no locale/codepage conversion.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">DecodeInputText</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">UTF8</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">Events</span><span class="o">:</span><span class="w"> </span><span class="n">TLdInputEvents</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">IsPrintableKey</span><span class="p">(</span><span class="n">Key</span><span class="o">:</span><span class="w"> </span><span class="kt">Word</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+</code></pre></div>
+<div class="page-next"><a href="../reference/cursor.html">← Cursor snapshots and compositing</a><a href="../reference/input.shared.html">Next: Shared physical input arbiter</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#exact-interface-declarations" class="level2">Exact interface declarations</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

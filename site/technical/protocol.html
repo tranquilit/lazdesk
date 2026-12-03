@@ -1,0 +1,165 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Wire protocol — version 7 | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details open><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html" aria-current="page" class="current">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">Technical reference / Protocol v7</div><h1 id="wire-protocol--version-7">Wire protocol — version 7<a class="anchor" aria-label="Link to section" href="#wire-protocol--version-7">#</a></h1>
+<p>Reliable ordered binary messages, independent of transport. All integers little-endian. WebSocket route <code>/ldnext</code>, subprotocol <code>lazdesk-next-7</code>. No negotiation with older Next or original LazDesk. Source: <a href="../reference/protocol.html">protocol</a>, <a href="../reference/serialization.html">serialization</a>, <a href="../reference/video.fragments.html">fragmentation</a>, <a href="../reference/session.html">session</a>.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th style="text-align:right">Offset (zero-based)</th>
+  <th style="text-align:right">Size</th>
+  <th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td style="text-align:right">0</td>
+  <td style="text-align:right">2</td>
+  <td>ASCII LD</td>
+</tr>
+<tr>
+  <td style="text-align:right">2</td>
+  <td style="text-align:right">1</td>
+  <td>Version 7</td>
+</tr>
+<tr>
+  <td style="text-align:right">3</td>
+  <td style="text-align:right">1</td>
+  <td>Message kind</td>
+</tr>
+<tr>
+  <td style="text-align:right">4</td>
+  <td style="text-align:right">4</td>
+  <td>Body length</td>
+</tr>
+<tr>
+  <td style="text-align:right">8</td>
+  <td style="text-align:right">variable</td>
+  <td>Body, total message &lt;= 8 MiB</td>
+</tr>
+</tbody>
+</table></div>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th style="text-align:right">ID</th>
+  <th>Name</th>
+  <th>Body / semantics</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td style="text-align:right">0</td>
+  <td>Hello</td>
+  <td>Codec u8, requested permission bits u8 (bit7 starts view-only), credential</td>
+</tr>
+<tr>
+  <td style="text-align:right">1</td>
+  <td>Accepted</td>
+  <td>Codec and granted permission bits</td>
+</tr>
+<tr>
+  <td style="text-align:right">2</td>
+  <td>Frame</td>
+  <td>Serialized independent image</td>
+</tr>
+<tr>
+  <td style="text-align:right">3</td>
+  <td>Input</td>
+  <td>Acknowledged sequence u64 + 14-byte input</td>
+</tr>
+<tr>
+  <td style="text-align:right">4</td>
+  <td>ResetInput</td>
+  <td>Empty</td>
+</tr>
+<tr>
+  <td style="text-align:right">5</td>
+  <td>Heartbeat</td>
+  <td>Empty</td>
+</tr>
+<tr>
+  <td style="text-align:right">6</td>
+  <td>ClipboardRead</td>
+  <td>Empty</td>
+</tr>
+<tr>
+  <td style="text-align:right">7</td>
+  <td>ClipboardWrite</td>
+  <td>UTF-8 &lt;=64 KiB</td>
+</tr>
+<tr>
+  <td style="text-align:right">8</td>
+  <td>ClipboardReply</td>
+  <td>Status u8 + optional text</td>
+</tr>
+<tr>
+  <td style="text-align:right">9</td>
+  <td>FrameAck</td>
+  <td>Sequence u64, decoded snapshot accepted</td>
+</tr>
+<tr>
+  <td style="text-align:right">10</td>
+  <td>Close</td>
+  <td>Terminal close</td>
+</tr>
+<tr>
+  <td style="text-align:right">11</td>
+  <td>Delta</td>
+  <td>Base sequence, new sequence, time u64; count u32; patches</td>
+</tr>
+<tr>
+  <td style="text-align:right">12</td>
+  <td>Cursor</td>
+  <td>29-byte header + premultiplied BGRA shape</td>
+</tr>
+<tr>
+  <td style="text-align:right">13</td>
+  <td>TextRequest</td>
+  <td>Video seq u64, request ID u64, UTF-8 1–64 scalars</td>
+</tr>
+<tr>
+  <td style="text-align:right">14</td>
+  <td>TextReceipt</td>
+  <td>ID u64, requested/injected/status u8</td>
+</tr>
+<tr>
+  <td style="text-align:right">15</td>
+  <td>FrameNack</td>
+  <td>Sequence u64, require full reference</td>
+</tr>
+<tr>
+  <td style="text-align:right">16</td>
+  <td>VideoFragment</td>
+  <td>Kind u8, seq u64, total u32, offset u32, &lt;=512 KiB bytes</td>
+</tr>
+<tr>
+  <td style="text-align:right">17</td>
+  <td>VideoProgress</td>
+  <td>Seq u64, next offset u32; fragment credit</td>
+</tr>
+<tr>
+  <td style="text-align:right">18</td>
+  <td>DesktopEpoch</td>
+  <td>First valid sequence u64</td>
+</tr>
+<tr>
+  <td style="text-align:right">19</td>
+  <td>DisplayLayout</td>
+  <td>First valid seq u64 + serialized layout</td>
+</tr>
+<tr>
+  <td style="text-align:right">20</td>
+  <td>ControlRequest</td>
+  <td>Boolean byte (0/1)</td>
+</tr>
+<tr>
+  <td style="text-align:right">21</td>
+  <td>ControlState</td>
+  <td>Boolean byte (0/1), authoritative state</td>
+</tr>
+</tbody>
+</table></div>
+<p>Permissions bits 0..4: view, keyboard, mouse, clipboard read/write. Other bits reserved except Hello bit7. Input payload is kind u8, down u8, code u32, normalized X/Y u16, wheel i32. Text request IDs start at 1; receipt indicates actual accepted scalar prefix. Do not replay after failure. Session sequence/freshness checks are required.</p>
+<h2 id="media-header">Media header<a class="anchor" aria-label="Link to section" href="#media-header">#</a></h2>
+<p><code>PackEncoded</code> (35 bytes + data): codec u8, format u8, key flag u8, width/height/stride u32, sequence/time u64, data length u32. <code>PackDelta</code>: base/new sequence/time u64, count u32 (&lt;=128), then X/Y/W/H/encoded length u32 + encoded record per patch. All patches validated before application; base must match. Full serialized data may exceed wire size: fragment with at most three credits and one logical update in flight. ACK refers to decoded frame, not completion of GPU/window painting. Epoch invalidates old base/inputs; drain old fragments without restoring input rights.</p>
+<p>Cursor: flags u8, normalized X/Y, width/height, hotspot X/Y, revision u32; max 256² BGRA. XOR marker is reserved. Layout carries surface dimensions, signed desktop bounds and display IDs/names/geometries. See exact Pack/Unpack implementations in <a href="../assets/source/lazdesk.serialization.pas">serialization source</a>.</p>
+<p><strong>Risk:</strong> never treat syntactically valid messages as authorization. Enforce channel, credential, policy, control state, desktop identity and recent acknowledged frame. Timeout defaults: auth/alive/frame 10 s, input ACK freshness 3 s. Protect credentials with TLS or verified direct tunnel.</p>
+<div class="page-next"><a href="../technical/threading.html">← Threading and ownership</a><a href="../technical/ldrec.html">Next: LDREC format</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#media-header" class="level2">Media header</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

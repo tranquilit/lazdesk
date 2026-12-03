@@ -1,0 +1,81 @@
+
+:root {color-scheme:light;--bg:#fff;--fg:#202b3c;--muted:#59687d;--line:#dce4ec;--soft:#f4f7fb;--accent:#2459a6;--header:#20334d;--code:#f1f5fa;--shadow:0 12px 30px #172a401c}
+:root[data-theme=dark]{color-scheme:dark;--bg:#17212e;--fg:#e4e9f0;--muted:#b3c0d0;--line:#38495c;--soft:#202f41;--accent:#94bdf7;--header:#102031;--code:#f1f5fa;--shadow:0 12px 30px #0005}
+*{box-sizing:border-box}html{scroll-padding-top:76px}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}button,input{font:inherit}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #6aa9ff;outline-offset:3px}.skip{position:absolute;top:-100px;left:8px;z-index:10;background:var(--bg);padding:10px}.skip:focus{top:0}.topbar{position:sticky;top:0;z-index:5;height:64px;background:var(--header);color:white;display:flex;align-items:center;gap:14px;padding:0 24px}.brand{color:#fff;font-size:17px;font-weight:650;letter-spacing:-.3px;white-space:nowrap}.version{color:#c3d6eb;font:12px/1.2 ui-monospace,monospace}.search-wrap{position:relative;margin-left:auto;width:min(34vw,440px)}.search-wrap input{width:100%;border:1px solid #51637a;border-radius:6px;padding:8px 12px;background:#ffffff13;color:#fff}.search-wrap input::placeholder{color:#d5deeb}.results{position:absolute;right:0;top:48px;width:min(90vw,540px);max-height:70vh;overflow:auto;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:8px}.results[hidden]{display:none}.results a{display:block;padding:9px 10px;border-bottom:1px solid var(--line)}.results small{display:block;color:var(--muted);font-size:12px}.theme,.menu{border:1px solid #64748b;border-radius:5px;padding:5px 9px;background:transparent;color:#fff;white-space:nowrap}.menu{display:none}.layout{max-width:1600px;margin:auto;display:grid;grid-template-columns:270px minmax(0,1fr) 205px;gap:30px;padding:30px 24px 48px}.nav,.toc{position:sticky;top:84px;align-self:start;max-height:calc(100vh - 100px);overflow:auto;font-size:13px;scrollbar-width:thin}.nav{border-right:1px solid var(--line);padding-right:14px}.nav ul{list-style:none;padding-left:13px;margin:5px 0}.nav>ul{padding:0}.nav summary{font-weight:650;cursor:pointer;padding:7px 4px;color:var(--fg)}.nav a{display:block;padding:5px 7px;border-radius:5px;line-height:1.45;color:var(--muted)}.nav a.current{color:var(--accent);background:var(--soft);font-weight:650;border-left:3px solid var(--accent)}.nav small,.toc strong{color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-size:11px;display:block;margin:4px 0 12px}.toc{border-left:1px solid var(--line);padding-left:16px}.toc a{display:block;margin:6px 0;line-height:1.4;color:var(--muted)}.toc .level3{padding-left:12px}.crumb{font-size:12px;color:var(--muted);margin:0 0 14px;letter-spacing:.01em}.content{min-width:0;max-width:1000px}h1,h2,h3,h4{line-height:1.25;color:var(--fg);letter-spacing:-.025em;font-weight:650}h1{font-size:35px;margin:0 0 18px}h2{font-size:24px;margin:35px 0 14px;border-bottom:1px solid var(--line);padding-bottom:8px}h3{font-size:19px;margin:28px 0 10px}p{margin:10px 0 15px}p code,li code,td code{background:var(--soft);border:1px solid var(--line);padding:1px 4px;border-radius:4px;font-size:.88em;overflow-wrap:anywhere}code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}.anchor{color:var(--muted);opacity:0;margin-left:8px;font-size:.7em}h1:hover .anchor,h2:hover .anchor,h3:hover .anchor,.anchor:focus{opacity:1}.codebox{border:1px solid #d5dfec;border-radius:7px;overflow:hidden;margin:16px 0 22px;background:var(--code);color:#182438}.codebar{height:33px;padding:4px 12px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #d5dfec;color:#4b617c;font-size:12px;background:#e8eef6}.copy{border:1px solid #bbc9d9;background:#fff;color:#2d4662;border-radius:4px;font-size:12px;padding:2px 9px}.codebox pre{padding:14px 16px;margin:0;overflow:auto;font-size:13px;line-height:1.55;tab-size:2}.table-scroll{overflow:auto;margin:15px 0 20px;border:1px solid var(--line);border-radius:7px}table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.5}th{text-align:left;font-weight:650;background:var(--soft)}td,th{padding:10px 12px;vertical-align:top;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}tbody tr:hover{background:var(--soft)}blockquote{margin:18px 0;padding:12px 16px;border-left:3px solid #6388bb;background:var(--soft);border-radius:0 5px 5px 0}blockquote p:last-child{margin-bottom:0}footer{margin-top:42px;padding:18px 0 0;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}.page-next{display:flex;justify-content:space-between;gap:18px;margin-top:30px;padding-top:12px;border-top:1px solid var(--line);font-size:13px}.page-next a{max-width:48%}.meta{font-size:11px;margin:8px 0;color:var(--muted)}
+@media(max-width:1150px){.layout{grid-template-columns:235px minmax(0,1fr);gap:24px}.toc{display:none}}@media(max-width:760px){.topbar{padding:0 12px;gap:8px}.brand{font-size:15px}.version{display:none}.theme{font-size:12px}.search-wrap{width:auto;min-width:0;flex:1}.menu{display:inline-block;font-size:12px}.layout{display:block;padding:20px 16px}.nav{display:none;position:fixed;top:64px;left:0;bottom:0;z-index:4;width:min(88vw,320px);background:var(--bg);padding:16px;box-shadow:var(--shadow);max-height:none}.nav.open{display:block}h1{font-size:29px}h2{font-size:22px}table{min-width:420px}.search-wrap input{padding:6px;font-size:12px}.content{max-width:none}}@media print{.topbar,.nav,.toc,.copy,.page-next{display:none}.layout{display:block;padding:0}.content{max-width:none}.codebox pre{white-space:pre-wrap}a{color:inherit}}
+
+pre { line-height: 125%; }
+td.linenos .normal { color: inherit; background-color: transparent; padding-left: 5px; padding-right: 5px; }
+span.linenos { color: inherit; background-color: transparent; padding-left: 5px; padding-right: 5px; }
+td.linenos .special { color: #000000; background-color: #ffffc0; padding-left: 5px; padding-right: 5px; }
+span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 5px; padding-right: 5px; }
+.codebox .hll { background-color: #ffffcc }
+.codebox { background: #f8f8f8; }
+.codebox .c { color: #3D7B7B; font-style: italic } /* Comment */
+.codebox .err { border: 1px solid #F00 } /* Error */
+.codebox .k { color: #008000; font-weight: bold } /* Keyword */
+.codebox .o { color: #666 } /* Operator */
+.codebox .ch { color: #3D7B7B; font-style: italic } /* Comment.Hashbang */
+.codebox .cm { color: #3D7B7B; font-style: italic } /* Comment.Multiline */
+.codebox .cp { color: #9C6500 } /* Comment.Preproc */
+.codebox .cpf { color: #3D7B7B; font-style: italic } /* Comment.PreprocFile */
+.codebox .c1 { color: #3D7B7B; font-style: italic } /* Comment.Single */
+.codebox .cs { color: #3D7B7B; font-style: italic } /* Comment.Special */
+.codebox .gd { color: #A00000 } /* Generic.Deleted */
+.codebox .ge { font-style: italic } /* Generic.Emph */
+.codebox .ges { font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+.codebox .gr { color: #E40000 } /* Generic.Error */
+.codebox .gh { color: #000080; font-weight: bold } /* Generic.Heading */
+.codebox .gi { color: #008400 } /* Generic.Inserted */
+.codebox .go { color: #717171 } /* Generic.Output */
+.codebox .gp { color: #000080; font-weight: bold } /* Generic.Prompt */
+.codebox .gs { font-weight: bold } /* Generic.Strong */
+.codebox .gu { color: #800080; font-weight: bold } /* Generic.Subheading */
+.codebox .gt { color: #04D } /* Generic.Traceback */
+.codebox .kc { color: #008000; font-weight: bold } /* Keyword.Constant */
+.codebox .kd { color: #008000; font-weight: bold } /* Keyword.Declaration */
+.codebox .kn { color: #008000; font-weight: bold } /* Keyword.Namespace */
+.codebox .kp { color: #008000 } /* Keyword.Pseudo */
+.codebox .kr { color: #008000; font-weight: bold } /* Keyword.Reserved */
+.codebox .kt { color: #B00040 } /* Keyword.Type */
+.codebox .m { color: #666 } /* Literal.Number */
+.codebox .s { color: #BA2121 } /* Literal.String */
+.codebox .na { color: #687822 } /* Name.Attribute */
+.codebox .nb { color: #008000 } /* Name.Builtin */
+.codebox .nc { color: #00F; font-weight: bold } /* Name.Class */
+.codebox .no { color: #800 } /* Name.Constant */
+.codebox .nd { color: #A2F } /* Name.Decorator */
+.codebox .ni { color: #717171; font-weight: bold } /* Name.Entity */
+.codebox .ne { color: #CB3F38; font-weight: bold } /* Name.Exception */
+.codebox .nf { color: #00F } /* Name.Function */
+.codebox .nl { color: #767600 } /* Name.Label */
+.codebox .nn { color: #00F; font-weight: bold } /* Name.Namespace */
+.codebox .nt { color: #008000; font-weight: bold } /* Name.Tag */
+.codebox .nv { color: #19177C } /* Name.Variable */
+.codebox .ow { color: #A2F; font-weight: bold } /* Operator.Word */
+.codebox .w { color: #BBB } /* Text.Whitespace */
+.codebox .mb { color: #666 } /* Literal.Number.Bin */
+.codebox .mf { color: #666 } /* Literal.Number.Float */
+.codebox .mh { color: #666 } /* Literal.Number.Hex */
+.codebox .mi { color: #666 } /* Literal.Number.Integer */
+.codebox .mo { color: #666 } /* Literal.Number.Oct */
+.codebox .sa { color: #BA2121 } /* Literal.String.Affix */
+.codebox .sb { color: #BA2121 } /* Literal.String.Backtick */
+.codebox .sc { color: #BA2121 } /* Literal.String.Char */
+.codebox .dl { color: #BA2121 } /* Literal.String.Delimiter */
+.codebox .sd { color: #BA2121; font-style: italic } /* Literal.String.Doc */
+.codebox .s2 { color: #BA2121 } /* Literal.String.Double */
+.codebox .se { color: #AA5D1F; font-weight: bold } /* Literal.String.Escape */
+.codebox .sh { color: #BA2121 } /* Literal.String.Heredoc */
+.codebox .si { color: #A45A77; font-weight: bold } /* Literal.String.Interpol */
+.codebox .sx { color: #008000 } /* Literal.String.Other */
+.codebox .sr { color: #A45A77 } /* Literal.String.Regex */
+.codebox .s1 { color: #BA2121 } /* Literal.String.Single */
+.codebox .ss { color: #19177C } /* Literal.String.Symbol */
+.codebox .bp { color: #008000 } /* Name.Builtin.Pseudo */
+.codebox .fm { color: #00F } /* Name.Function.Magic */
+.codebox .vc { color: #19177C } /* Name.Variable.Class */
+.codebox .vg { color: #19177C } /* Name.Variable.Global */
+.codebox .vi { color: #19177C } /* Name.Variable.Instance */
+.codebox .vm { color: #19177C } /* Name.Variable.Magic */
+.codebox .il { color: #666 } /* Literal.Number.Integer.Long */

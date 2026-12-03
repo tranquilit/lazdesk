@@ -1,0 +1,151 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WebSocket tunnel rendezvous | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details open><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html" aria-current="page" class="current">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Network and security / WebSocket tunnel rendezvous</div><h1 id="websocket-tunnel-rendezvous">WebSocket tunnel rendezvous<a class="anchor" aria-label="Link to section" href="#websocket-tunnel-rendezvous">#</a></h1>
+<p><code>lazdesk.tunnel.websocket</code></p>
+<p><code>TLdWebSocketTunnel.Create(Host,Port,RelaySecret,Agent)</code> starts one outgoing SOA WebSocket connection. Agent=True for sharing side. One-shot instance; startup and handshake may raise. <code>RequireHexSecret(Value,Name)</code> validates exactly 64 hex characters; <code>RelayWebSocketKey</code> derives the WebSocket key from the relay secret. Generate independent random relay/tunnel secrets.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Method</th>
+  <th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>PrepareAgent</td>
+  <td>Register and return public routing session ID</td>
+</tr>
+<tr>
+  <td>WaitForPeer(TimeoutMS)</td>
+  <td>Bounded wait; True when console starts reciprocal handshake</td>
+</tr>
+<tr>
+  <td>OpenAgent(Secret)</td>
+  <td>Finish prepared agent handshake</td>
+</tr>
+<tr>
+  <td>OpenConsole(Session,Secret)</td>
+  <td>Initiate console handshake for existing ID</td>
+</tr>
+<tr>
+  <td>Alive / IsDirect</td>
+  <td>Connection health / no local forwarder (both ports zero, no forwarding thread)</td>
+</tr>
+<tr>
+  <td>Transport / Session</td>
+  <td>Opened transport / routing ID</td>
+</tr>
+<tr>
+  <td>Close / Free</td>
+  <td>Release transport, tunnel, service and connection; close application session first</td>
+</tr>
+</tbody>
+</table></div>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="n">Tunnel</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">TLdWebSocketTunnel</span><span class="o">.</span><span class="n">Create</span><span class="p">(</span><span class="n">Host</span><span class="o">,</span><span class="w"> </span><span class="s">&#39;8444&#39;</span><span class="o">,</span><span class="w"> </span><span class="n">RelaySecret</span><span class="o">,</span><span class="w"> </span><span class="k">True</span><span class="p">)</span><span class="o">;</span>
+<span class="k">try</span>
+<span class="w">  </span><span class="n">ID</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">Tunnel</span><span class="o">.</span><span class="n">PrepareAgent</span><span class="o">;</span>
+<span class="w">  </span><span class="c1">// communicate ID through an authorized channel</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="n">Tunnel</span><span class="o">.</span><span class="n">WaitForPeer</span><span class="p">(</span><span class="n">LD_TUNNEL_WAIT_MS</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">    </span><span class="n">Tunnel</span><span class="o">.</span><span class="n">OpenAgent</span><span class="p">(</span><span class="n">TunnelSecret</span><span class="p">)</span><span class="o">;</span>
+<span class="k">finally</span>
+<span class="w">  </span><span class="n">Tunnel</span><span class="o">.</span><span class="n">Free</span><span class="o">;</span>
+<span class="k">end</span><span class="o">;</span>
+</code></pre></div>
+<p>Use actual session while the tunnel object is alive. Defaults: rendezvous 120 s, handshake 10 s. No reauthorization/reconnect by reusing the object. See <a href="../guides/transports.html">transports</a>.</p>
+<h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
+<p><a href="../assets/source/lazdesk.tunnel.websocket.pas">Read the complete Pascal source</a> · interface ends before line 65.</p>
+<p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
+<span class="w">  </span><span class="n">SysUtils</span><span class="o">,</span>
+<span class="w">  </span><span class="n">mormot</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">base</span><span class="o">,</span>
+<span class="w">  </span><span class="n">mormot</span><span class="o">.</span><span class="n">net</span><span class="o">.</span><span class="n">tunnel</span><span class="o">,</span>
+<span class="w">  </span><span class="n">mormot</span><span class="o">.</span><span class="n">rest</span><span class="o">.</span><span class="n">http</span><span class="o">.</span><span class="n">client</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">transport</span><span class="o">;</span>
+
+<span class="k">const</span>
+<span class="w">  </span><span class="n">LD_TUNNEL_ROOT</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&#39;lazdesktunnel&#39;</span><span class="o">;</span>
+<span class="w">  </span><span class="n">LD_TUNNEL_PORT</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&#39;8444&#39;</span><span class="o">;</span>
+<span class="w">  </span><span class="n">LD_TUNNEL_WAIT_MS</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">120000</span><span class="o">;</span>
+<span class="w">  </span><span class="n">LD_TUNNEL_HANDSHAKE_MS</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">10000</span><span class="o">;</span>
+
+<span class="k">type</span>
+<span class="w">  </span><span class="c1">/// one outgoing WebSocket, one SOA callback, one OpenDirect tunnel</span>
+<span class="w">  </span><span class="c1">// - use from a single owner thread; only mORMot callbacks run elsewhere</span>
+<span class="w">  </span><span class="c1">// - no listener or local TCP forwarder is created</span>
+<span class="w">  </span><span class="c1">// - keep this object alive until the LazDesk session has been destroyed</span>
+<span class="w">  </span><span class="c1">// - one-shot: a new local authorization requires a new instance</span>
+<span class="w">  </span><span class="n">TLdWebSocketTunnel</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span>
+<span class="w">  </span><span class="c1">// Private implementation members omitted.</span>
+<span class="w">  </span><span class="kp">public</span>
+<span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Host</span><span class="o">,</span><span class="w"> </span><span class="n">Port</span><span class="o">,</span><span class="w"> </span><span class="n">RelaySecret</span><span class="o">:</span><span class="w"> </span><span class="n">RawUtf8</span><span class="o">;</span><span class="w"> </span><span class="n">Agent</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">destructor</span><span class="w"> </span><span class="nf">Destroy</span><span class="o">;</span><span class="w"> </span><span class="kp">override</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// agent: register a pending session and share its public routing ID</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">PrepareAgent</span><span class="o">:</span><span class="w"> </span><span class="n">TTunnelSession</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// agent: wait for the console to start its handshake (bounded wait)</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">WaitForPeer</span><span class="p">(</span><span class="n">TimeoutMS</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// agent: finish the reciprocal handshake after WaitForPeer succeeded</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">OpenAgent</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Secret</span><span class="o">:</span><span class="w"> </span><span class="n">RawUtf8</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// console: accept a previously prepared session and initiate handshake</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">OpenConsole</span><span class="p">(</span><span class="n">Session</span><span class="o">:</span><span class="w"> </span><span class="n">TTunnelSession</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Secret</span><span class="o">:</span><span class="w"> </span><span class="n">RawUtf8</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Alive</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// ports must both be zero and there must be no forwarding thread</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">IsDirect</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Close</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">Session</span><span class="o">:</span><span class="w"> </span><span class="n">TTunnelSession</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FSession</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">Transport</span><span class="o">:</span><span class="w"> </span><span class="n">ILdTransport</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FTransport</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="c1">/// example credentials are independent 256-bit random values, hex encoded</span>
+<span class="c1">// - checking format does not establish entropy: generate with a CSPRNG</span>
+<span class="k">procedure</span><span class="w"> </span><span class="nf">RequireHexSecret</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Value</span><span class="o">:</span><span class="w"> </span><span class="n">RawUtf8</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kp">Name</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="p">)</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">RelayWebSocketKey</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Secret</span><span class="o">:</span><span class="w"> </span><span class="n">RawUtf8</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">RawUtf8</span><span class="o">;</span>
+</code></pre></div>
+<h2 id="implementation-evidence">Implementation evidence<a class="anchor" aria-label="Link to section" href="#implementation-evidence">#</a></h2>
+<p>Direct status literals and explicit raises in matching implementation routines (including internal adapter implementations). This is a source inventory, <strong>not an exhaustive result/exception list</strong>: delegated calls, dependencies, allocations and I/O can return other statuses or raise. Line numbers refer to the full source linked above.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Implementation</th>
+  <th style="text-align:right">Line</th>
+  <th>Direct status literals</th>
+  <th>Explicit raises</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>RequireHexSecret</code></td>
+  <td style="text-align:right">75</td>
+  <td>—</td>
+  <td>ELazDesk</td>
+</tr>
+<tr>
+  <td><code>TLdWebSocketTunnel.Create</code></td>
+  <td style="text-align:right">93</td>
+  <td>—</td>
+  <td>ELazDesk: Invalid relay host or port; ELazDesk: Relay ITunnelAgent unavailable; ELazDesk: Relay ITunnelConsole unavailable; ELazDesk: Relay WebSocket upgrade failed: ; ELazDesk: Relay authentication failed</td>
+</tr>
+<tr>
+  <td><code>TLdWebSocketTunnel.PrepareAgent</code></td>
+  <td style="text-align:right">165</td>
+  <td>—</td>
+  <td>ELazDesk: Agent tunnel is not available for preparation; ELazDesk: Relay refused to prepare session</td>
+</tr>
+<tr>
+  <td><code>TLdWebSocketTunnel.WaitForPeer</code></td>
+  <td style="text-align:right">175</td>
+  <td>—</td>
+  <td>ELazDesk: Invalid agent wait</td>
+</tr>
+<tr>
+  <td><code>TLdWebSocketTunnel.OpenAgent</code></td>
+  <td style="text-align:right">201</td>
+  <td>—</td>
+  <td>ELazDesk: No pending console handshake</td>
+</tr>
+<tr>
+  <td><code>TLdWebSocketTunnel.OpenConsole</code></td>
+  <td style="text-align:right">208</td>
+  <td>—</td>
+  <td>ELazDesk: Invalid console tunnel session; ELazDesk: Relay refused session ID (unknown or expired)</td>
+</tr>
+</tbody>
+</table></div>
+<div class="page-next"><a href="../reference/tunnel.relay.html">← Demonstration rendezvous relay</a><a href="../reference/security.html">Next: Authentication, authorization and protection contracts</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#exact-interface-declarations" class="level2">Exact interface declarations</a><a href="#implementation-evidence" class="level2">Implementation evidence</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

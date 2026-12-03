@@ -1,0 +1,9 @@
+PASS: 30 new units; 82 Pascal source/program files; 281 checked internal/external unit references; 8 packages.
+PASS: package/project paths, new-unit dependency graph, core isolation, Python syntax.
+NOT TESTED: Pascal syntax, compilation, runtime behaviour, native platforms, security and performance.
+PASS: 82 pre-existing Pascal source/include files compared after functional corrections; tokens, comments, directives, and literals unchanged by formatting.
+PASS: 11 pre-existing native C/C++/Objective-C source/header files compared; non-comment tokens unchanged by formatting.
+PASS: native reproducer XRandR early dlclose -> SIGSEGV (139), XCloseDisplay before dlclose -> exit 0.
+PASS: native C reproducer, 10 Xvfb open/close cycles keeping RandR and XFixes loaded.
+PASS: session bridge builds with warnings treated as errors, ABI verified, three open/poll/close cycles (state 0 = unknown in container).
+NOT RUN: FPC/Lazarus and Pascal test suite (compiler unavailable).

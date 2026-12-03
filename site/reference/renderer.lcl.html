@@ -1,0 +1,142 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>LCL renderer and shared viewports | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details open><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html" aria-current="page" class="current">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Presentation and input / LCL renderer and shared viewports</div><h1 id="lcl-renderer-and-shared-viewports">LCL renderer and shared viewports<a class="anchor" aria-label="Link to section" href="#lcl-renderer-and-shared-viewports">#</a></h1>
+<p><code>lazdesk.renderer.lcl</code></p>
+<p><code>TLdView.Create(AOwner)</code> is a <code>TCustomControl</code>; set Parent/Align. <code>CreateLclRenderer(View)</code> returns an <code>ILdFrameSink</code> supporting update and cursor capabilities. All operations run on the LCL main thread. The form owns the view; sinks reference it but do not own it.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>API</th>
+  <th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>Present(F)</code> / <code>PresentUpdate(F,BaseSequence,Areas)</code></td>
+  <td><code>TLdStatus</code>; full snapshot or damage hint; invalid base falls back to full where supported</td>
+</tr>
+<tr>
+  <td><code>PresentCursor(ACursor)</code></td>
+  <td>Overlay separate cursor (including XOR); validate geometry/payload</td>
+</tr>
+<tr>
+  <td><code>Clear</code></td>
+  <td>Clear source frame and invalidate</td>
+</tr>
+<tr>
+  <td><code>SetSource(Source)</code></td>
+  <td>Secondary mirror shares original bitmap/DIB and frame; <code>nil</code> detaches source</td>
+</tr>
+<tr>
+  <td><code>SetViewport(Area,AEnabled)</code></td>
+  <td>Single captured-pixel region or disable viewport</td>
+</tr>
+<tr>
+  <td><code>SetViewports(Areas)</code></td>
+  <td>Combine selected rects, leave gaps black; empty/invalid array leaves an empty enabled viewport; call SetViewport with AEnabled=False to restore whole view</td>
+</tr>
+<tr>
+  <td><code>FrameSequence</code> / <code>FrameDimensions(W,H)</code></td>
+  <td>Current displayed sequence (0 before frame) / dimensions if available</td>
+</tr>
+<tr>
+  <td><code>MapPoint(X,Y,Clamp,NX,NY)</code></td>
+  <td>True and normalized whole-frame coordinates for valid viewport point; clamp for drag only</td>
+</tr>
+</tbody>
+</table></div>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="n">View</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">TLdView</span><span class="o">.</span><span class="n">Create</span><span class="p">(</span><span class="k">Self</span><span class="p">)</span><span class="o">;</span>
+<span class="n">View</span><span class="o">.</span><span class="n">Parent</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="k">Self</span><span class="o">;</span>
+<span class="n">View</span><span class="o">.</span><span class="n">Align</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">alClient</span><span class="o">;</span>
+<span class="n">Sink</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">CreateLclRenderer</span><span class="p">(</span><span class="n">View</span><span class="p">)</span><span class="o">;</span>
+</code></pre></div>
+<p>LCL events published include OnMouseMove/Down/Up, OnMouseWheel, OnExit; viewer handles keyboard on form. Main view may be mirrored into detached windows; use <code>DisplayArea</code> to obtain areas. <code>LAZDESK_RAW_IMAGE=0</code> disables optimized import/DIB for diagnosis. See <a href="../guides/rendering.html">rendering guide</a>.</p>
+<p><strong>Risk:</strong> stop timers and release sinks before destroying form; don't present into a mirror. Recheck layout after epoch. Window-system paint/invalidation and focus are platform-sensitive. No automatic native cursor replacement or server-side display selection.</p>
+<h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
+<p><a href="../assets/source/lazdesk.renderer.lcl.pas">Read the complete Pascal source</a> · interface ends before line 77.</p>
+<p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
+<span class="w">  </span><span class="n">Classes</span><span class="o">,</span>
+<span class="w">  </span><span class="n">Controls</span><span class="o">,</span>
+<span class="w">  </span><span class="n">Graphics</span><span class="o">,</span>
+<span class="w">  </span><span class="n">Types</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">core</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">pipeline</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">cursor</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">presentation</span>
+<span class="w">  </span><span class="cm">{$IFDEF WINDOWS}</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">renderer</span><span class="o">.</span><span class="n">windows</span>
+<span class="w">  </span><span class="cm">{$ENDIF}</span><span class="o">;</span>
+
+<span class="k">type</span>
+<span class="w">  </span><span class="c1">// All calls must run on LCL main thread. The form owns TLdView. Release</span>
+<span class="w">  </span><span class="c1">// every sink referring to it before destroying it.</span>
+<span class="w">  </span><span class="n">TLdView</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span><span class="p">(</span><span class="n">TCustomControl</span><span class="p">)</span>
+<span class="w">  </span><span class="c1">// Private implementation members omitted.</span>
+<span class="w">  </span><span class="kp">protected</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Paint</span><span class="o">;</span><span class="w"> </span><span class="kp">override</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Notification</span><span class="p">(</span><span class="n">AComponent</span><span class="o">:</span><span class="w"> </span><span class="n">TComponent</span><span class="o">;</span><span class="w"> </span><span class="n">Operation</span><span class="o">:</span><span class="w"> </span><span class="n">TOperation</span><span class="p">)</span><span class="o">;</span><span class="w"> </span><span class="kp">override</span><span class="o">;</span>
+<span class="w">  </span><span class="kp">public</span>
+<span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="n">AOwner</span><span class="o">:</span><span class="w"> </span><span class="n">TComponent</span><span class="p">)</span><span class="o">;</span><span class="w"> </span><span class="kp">override</span><span class="o">;</span>
+<span class="w">    </span><span class="k">destructor</span><span class="w"> </span><span class="nf">Destroy</span><span class="o">;</span><span class="w"> </span><span class="kp">override</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Present</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">F</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">PresentUpdate</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">F</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="o">;</span><span class="w"> </span><span class="n">BaseSequence</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">Areas</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRects</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">PresentCursor</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">ACursor</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCursor</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Clear</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">// Secondary views share the source&#39;s immutable frame and persistent</span>
+<span class="w">    </span><span class="c1">// bitmap/DIB. They never decode, allocate a full bitmap, or own a sink.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetSource</span><span class="p">(</span><span class="n">Source</span><span class="o">:</span><span class="w"> </span><span class="n">TLdView</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetViewport</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Area</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRect</span><span class="o">;</span><span class="w"> </span><span class="n">AEnabled</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">// Fuse selected captured-pixel rectangles; unselected pixels remain black.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetViewports</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Areas</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRects</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">FrameSequence</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">FrameDimensions</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">W</span><span class="o">,</span><span class="w"> </span><span class="n">H</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">MapPoint</span><span class="p">(</span><span class="n">X</span><span class="o">,</span><span class="w"> </span><span class="n">Y</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span><span class="w"> </span><span class="n">Clamp</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">NX</span><span class="o">,</span><span class="w"> </span><span class="n">NY</span><span class="o">:</span><span class="w"> </span><span class="kt">Word</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">  </span><span class="kp">published</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">OnMouseMove</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">OnMouseDown</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">OnMouseUp</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">OnMouseWheel</span><span class="o">;</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">OnExit</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="k">function</span><span class="w"> </span><span class="nf">CreateLclRenderer</span><span class="p">(</span><span class="n">View</span><span class="o">:</span><span class="w"> </span><span class="n">TLdView</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdFrameSink</span><span class="o">;</span>
+</code></pre></div>
+<h2 id="implementation-evidence">Implementation evidence<a class="anchor" aria-label="Link to section" href="#implementation-evidence">#</a></h2>
+<p>Direct status literals and explicit raises in matching implementation routines (including internal adapter implementations). This is a source inventory, <strong>not an exhaustive result/exception list</strong>: delegated calls, dependencies, allocations and I/O can return other statuses or raise. Line numbers refer to the full source linked above.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Implementation</th>
+  <th style="text-align:right">Line</th>
+  <th>Direct status literals</th>
+  <th>Explicit raises</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>TLdView.SetSource</code></td>
+  <td style="text-align:right">147</td>
+  <td>—</td>
+  <td>ELazDesk: A mirror requires a root presentation view</td>
+</tr>
+<tr>
+  <td><code>TLdView.PresentUpdate</code></td>
+  <td style="text-align:right">480</td>
+  <td>lsFailed, lsInvalid, lsOk, lsUnsupported</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdView.PresentCursor</code></td>
+  <td style="text-align:right">562</td>
+  <td>lsInvalid, lsOk, lsUnsupported</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdLclRenderer.Create</code></td>
+  <td style="text-align:right">613</td>
+  <td>—</td>
+  <td>ELazDesk: Missing LCL view</td>
+</tr>
+</tbody>
+</table></div>
+<div class="page-next"><a href="../reference/presentation.html">← Deferred presentation queue</a><a href="../reference/renderer.windows.html">Next: Windows persistent DIB</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#exact-interface-declarations" class="level2">Exact interface declarations</a><a href="#implementation-evidence" class="level2">Implementation evidence</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

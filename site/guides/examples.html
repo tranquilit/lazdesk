@@ -1,0 +1,142 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Example projects | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details open><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html" aria-current="page" class="current">Example projects</a></li></ul></details></li><li><details><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">Guides / Example projects</div><h1 id="example-projects">Example projects<a class="anchor" aria-label="Link to section" href="#example-projects">#</a></h1>
+<p>All 17 examples have matching Lazarus <code>.lpi</code> and <code>.lpr</code> files in <code>examples/</code>. Compile required runtime packages first (see <a href="../start/install.html">installation</a>). The links provide the exact project and Pascal files; extract the full project archive to compile them with their package dependencies. Run arguments are optional where marked. See the <a href="full-session.html">complete tutorial</a> and <a href="configuration.html">configuration</a> for all network and native settings.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Example</th>
+  <th>Purpose</th>
+  <th>Direct packages</th>
+  <th>Run parameters / outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><strong>quick_start</strong> (<a href="../assets/examples/quick_start.lpi">LPI</a> · <a href="../assets/examples/quick_start.lpr">LPR</a>)</td>
+  <td>Synthetic image → PPM</td>
+  <td>LazDeskCore</td>
+  <td><code>none</code> — quick-start.ppm; Core only</td>
+</tr>
+<tr>
+  <td><strong>capture_ppm</strong> (<a href="../assets/examples/capture_ppm.lpi">LPI</a> · <a href="../assets/examples/capture_ppm.lpr">LPR</a>)</td>
+  <td>One native/synthetic capture</td>
+  <td>LazDeskCore, LazDeskNative</td>
+  <td><code>auto 0 capture.ppm</code> — capture.ppm; default synthetic</td>
+</tr>
+<tr>
+  <td><strong>processing_demo</strong> (<a href="../assets/examples/processing_demo.lpi">LPI</a> · <a href="../assets/examples/processing_demo.lpr">LPR</a>)</td>
+  <td>Crop, resize and pixel conversion</td>
+  <td>LazDeskCore</td>
+  <td><code>none</code> — Three PPM images</td>
+</tr>
+<tr>
+  <td><strong>codec_roundtrip</strong> (<a href="../assets/examples/codec_roundtrip.lpi">LPI</a> · <a href="../assets/examples/codec_roundtrip.lpr">LPR</a>)</td>
+  <td>RAW, RLE, JPEG encode/decode</td>
+  <td>LazDeskCore, LazDeskCodecs</td>
+  <td><code>pascal (or auto / turbojpeg)</code> — Metrics, PPM and JPEG</td>
+</tr>
+<tr>
+  <td><strong>delta_roundtrip</strong> (<a href="../assets/examples/delta_roundtrip.lpi">LPI</a> · <a href="../assets/examples/delta_roundtrip.lpr">LPR</a>)</td>
+  <td>Tile cache and two compositors</td>
+  <td>LazDeskCore</td>
+  <td><code>none</code> — Two matching reconstructed surfaces</td>
+</tr>
+<tr>
+  <td><strong>record_play</strong> (<a href="../assets/examples/record_play.lpi">LPI</a> · <a href="../assets/examples/record_play.lpr">LPR</a>)</td>
+  <td>Write/read RLE recording</td>
+  <td>LazDeskCore</td>
+  <td><code>demo.ldrec</code> — 30 frames, first-frame.ppm</td>
+</tr>
+<tr>
+  <td><strong>local_preview</strong> (<a href="../assets/examples/local_preview.lpi">LPI</a> · <a href="../assets/examples/local_preview.lpr">LPR</a>)</td>
+  <td>Capture and LCL preview</td>
+  <td>LazDeskCore, LazDeskNative, LazDeskLCL, LCL</td>
+  <td><code>auto 0 (optional; default synthetic)</code> — Live image</td>
+</tr>
+<tr>
+  <td><strong>preview_record</strong> (<a href="../assets/examples/preview_record.lpi">LPI</a> · <a href="../assets/examples/preview_record.lpr">LPR</a>)</td>
+  <td>One source, preview + resized JPEG recording</td>
+  <td>LazDeskCore, LazDeskCodecs, LazDeskLCL, LCL</td>
+  <td><code>preview.ldrec (optional)</code> — Start/Stop recording GUI</td>
+</tr>
+<tr>
+  <td><strong>session_capture</strong> (<a href="../assets/examples/session_capture.lpi">LPI</a> · <a href="../assets/examples/session_capture.lpr">LPR</a>)</td>
+  <td>Actual desktop capture → LDREC002</td>
+  <td>LazDeskCore, LazDeskNative, LazDeskCodecs, LazDeskLCL, LCL</td>
+  <td><code>desktop.ldrec (optional)</code> — Choose backend, monitor, codec, FPS, delay and auto-stop in GUI</td>
+</tr>
+<tr>
+  <td><strong>session_capture_cli</strong> (<a href="../assets/examples/session_capture_cli.lpi">LPI</a> · <a href="../assets/examples/session_capture_cli.lpr">LPR</a>)</td>
+  <td>Console real or synthetic recorder</td>
+  <td>LazDeskCore, LazDeskNative, LazDeskCodecs</td>
+  <td><code>session.ldrec synthetic-dual 0 10 5 demo-events delta</code> — LDREC002, fictional events only on synthetic</td>
+</tr>
+<tr>
+  <td><strong>recording_viewer</strong> (<a href="../assets/examples/recording_viewer.lpi">LPI</a> · <a href="../assets/examples/recording_viewer.lpr">LPR</a>)</td>
+  <td>Multitrack LDREC playback</td>
+  <td>LazDeskCore, LazDeskCodecs, LazDeskLCL, LCL</td>
+  <td><code>session.ldrec (optional)</code> — Timeline, journal, seek, speed</td>
+</tr>
+<tr>
+  <td><strong>multiview</strong> (<a href="../assets/examples/multiview.lpi">LPI</a> · <a href="../assets/examples/multiview.lpr">LPR</a>)</td>
+  <td>Multiple viewports from one surface</td>
+  <td>LazDeskCore, LazDeskLCL, LCL</td>
+  <td><code>none</code> — Three views, mapped coordinates</td>
+</tr>
+<tr>
+  <td><strong>memory_session</strong> (<a href="../assets/examples/memory_session.lpi">LPI</a> · <a href="../assets/examples/memory_session.lpr">LPR</a>)</td>
+  <td>Two clients and exclusive rights, mock input</td>
+  <td>LazDeskCore</td>
+  <td><code>none</code> — Auth, receipts, clipboard</td>
+</tr>
+<tr>
+  <td><strong>encrypted_recording</strong> (<a href="../assets/examples/encrypted_recording.lpi">LPI</a> · <a href="../assets/examples/encrypted_recording.lpr">LPR</a>)</td>
+  <td>AES-GCM file, no sockets</td>
+  <td>LazDeskCore, LazDeskNetwork</td>
+  <td><code>roundtrip encrypted.ldrec</code> — Set LAZDESK_RECORD_KEY; see --generate-key</td>
+</tr>
+<tr>
+  <td><strong>synthetic_share</strong> (<a href="../assets/examples/synthetic_share.lpi">LPI</a> · <a href="../assets/examples/synthetic_share.lpr">LPR</a>)</td>
+  <td>Read-only network sharing</td>
+  <td>LazDeskCore, LazDeskCodecs, LazDeskNetwork, mormot2</td>
+  <td><code>ws 127.0.0.1 18443</code> — Token and synthetic video</td>
+</tr>
+<tr>
+  <td><strong>remote_snapshot</strong> (<a href="../assets/examples/remote_snapshot.lpi">LPI</a> · <a href="../assets/examples/remote_snapshot.lpr">LPR</a>)</td>
+  <td>Receive one remote frame</td>
+  <td>LazDeskCore, LazDeskCodecs, LazDeskNetwork, mormot2</td>
+  <td><code>ws 127.0.0.1 18443 jpeg</code> — Set LAZDESK_DEMO_TOKEN, PPM output</td>
+</tr>
+<tr>
+  <td><strong>tutorial_session</strong> (<a href="../assets/examples/tutorial_session.lpi">LPI</a> · <a href="../assets/examples/tutorial_session.lpr">LPR</a>)</td>
+  <td>Complete configurable in-memory session</td>
+  <td>LazDeskCore, LazDeskCodecs</td>
+  <td><code>--codec=jpeg --shared-control</code> — Mock inputs, adaptive/cache/deferred, snapshot</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="reference-applications">Reference applications<a class="anchor" aria-label="Link to section" href="#reference-applications">#</a></h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Application</th>
+  <th>Sources</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>LazDeskNextClient</td>
+  <td><a href="../assets/applications/client/LazDeskNextClient.lpi">LPI</a> · <a href="../assets/applications/client/LazDeskNextClient.lpr">LPR</a></td>
+</tr>
+<tr>
+  <td>LazDeskNextRelay</td>
+  <td><a href="../assets/applications/relay/LazDeskNextRelay.lpi">LPI</a> · <a href="../assets/applications/relay/LazDeskNextRelay.lpr">LPR</a></td>
+</tr>
+<tr>
+  <td>LazDeskNextServer</td>
+  <td><a href="../assets/applications/server/LazDeskNextServer.lpi">LPI</a> · <a href="../assets/applications/server/LazDeskNextServer.lpr">LPR</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>For host-owned tunnels, <a href="../assets/examples/direct_embedding.pas">direct_embedding.pas</a> is a helper unit, not an independent executable. None of the examples inject native global input; real remote control is in the reference apps with explicit consent.</p>
+<p>The examples were checked structurally, not compiled here.</p>
+<div class="page-next"><a href="../guides/recording.html">← Recording and playback</a><a href="../reference/index.html">Next: Overview</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#reference-applications" class="level2">Reference applications</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

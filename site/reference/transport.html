@@ -1,0 +1,113 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Transport and bounded mailboxes | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details open><summary>Network and security</summary><ul><li><a href="../reference/transport.html" aria-current="page" class="current">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Network and security / Transport and bounded mailboxes</div><h1 id="transport-and-bounded-mailboxes">Transport and bounded mailboxes<a class="anchor" aria-label="Link to section" href="#transport-and-bounded-mailboxes">#</a></h1>
+<p><code>lazdesk.transport</code></p>
+<p><code>ILdTransport</code> carries reliable ordered <strong>messages</strong>, not a byte stream. <code>Send(Data)</code> returns acceptance (<code>lsOk</code>), full/closed/invalid or failure; may block. <code>Receive(out Data)</code> is nonblocking (<code>lsAgain</code> empty). <code>Connected</code>, <code>MaxMessage</code>, <code>Security</code>, <code>Close</code> describe lifetime/limits; <code>ILdListener.Accept(out Peer)</code> is nonblocking. Optional <code>ILdTransportDiagnostics.DisconnectReason</code> gives a local failure reason; <code>TransportFailure(T,Fallback)</code> combines it with context.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Security value</th>
+  <th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>csLocalMemory</td>
+  <td>In-process pair</td>
+</tr>
+<tr>
+  <td>csUnprotected</td>
+  <td>Explicit cleartext</td>
+</tr>
+<tr>
+  <td>csTLS</td>
+  <td>Verified TLS</td>
+</tr>
+<tr>
+  <td>csHostVerified</td>
+  <td>Trusted host-verified encrypted channel</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>SecureChannel</code> accepts all except cleartext/nil. <code>ChannelAllowed</code> also accepts explicit <code>AllowUnprotected=True</code> with csUnprotected.</p>
+<p><code>CreateMailbox(MaxItems=16,MaxBytes=16*1024*1024)</code> returns thread-safe bounded FIFO; limits 1–1024 items and 1–128 MiB; invalid bounds raise <code>ELazDesk</code>. Push accepts nonempty &lt;=8 MiB message, copies its data; returns <code>lsFull</code> for capacity. Pop returns <code>lsAgain</code> empty; Close/CloseWithReason discard pending messages; closed Push/Pop return <code>lsClosed</code>.</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="n">Q</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">CreateMailbox</span><span class="p">(</span><span class="mi">16</span><span class="o">,</span><span class="w"> </span><span class="mi">1024</span><span class="o">*</span><span class="mi">1024</span><span class="p">)</span><span class="o">;</span>
+<span class="n">Require</span><span class="p">(</span><span class="n">Q</span><span class="o">.</span><span class="n">Push</span><span class="p">(</span><span class="s">&#39;hello&#39;</span><span class="p">)</span><span class="o">,</span><span class="w"> </span><span class="s">&#39;queue&#39;</span><span class="p">)</span><span class="o">;</span>
+<span class="n">Require</span><span class="p">(</span><span class="n">Q</span><span class="o">.</span><span class="n">Pop</span><span class="p">(</span><span class="n">Data</span><span class="p">)</span><span class="o">,</span><span class="w"> </span><span class="s">&#39;pop&#39;</span><span class="p">)</span><span class="o">;</span>
+<span class="n">Q</span><span class="o">.</span><span class="n">Close</span><span class="o">;</span>
+</code></pre></div>
+<p><strong>Risk:</strong> no silent dropping of arbitrary protocol messages. Keep order, retry only where the caller contract permits, and use backpressure. Security enum is a trust assertion by the adapter, not cryptographic verification by Core.</p>
+<h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
+<p><a href="../assets/source/lazdesk.transport.pas">Read the complete Pascal source</a> · interface ends before line 55.</p>
+<p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
+<span class="w">  </span><span class="n">SysUtils</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">core</span><span class="o">;</span>
+
+<span class="k">type</span>
+<span class="w">  </span><span class="n">TLdChannelSecurity</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">csLocalMemory</span><span class="o">,</span><span class="w"> </span><span class="n">csUnprotected</span><span class="o">,</span><span class="w"> </span><span class="n">csTLS</span><span class="o">,</span><span class="w"> </span><span class="n">csHostVerified</span><span class="p">)</span><span class="o">;</span>
+<span class="w">  </span><span class="c1">// Reliable, ordered messages. Receive is nonblocking; Send may block on</span>
+<span class="w">  </span><span class="c1">// an adapter&#39;s documented I/O timeout. lsOk = accepted, not delivered.</span>
+<span class="w">  </span><span class="n">ILdTransport</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{6B4C41F2-7FC8-4A96-AFD8-197F42A61A1C}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Send</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Data</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Receive</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Data</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Connected</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Security</span><span class="o">:</span><span class="w"> </span><span class="n">TLdChannelSecurity</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">MaxMessage</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Close</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">// Optional, local diagnostics. Never include application payloads.</span>
+<span class="w">  </span><span class="n">ILdTransportDiagnostics</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{A2F41913-859A-42E8-AED4-0F45A4FD1051}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">DisconnectReason</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="n">ILdListener</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{6B4C41F2-7FC8-4A96-AFD8-197F42A61A1D}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Accept</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Peer</span><span class="o">:</span><span class="w"> </span><span class="n">ILdTransport</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Close</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+<span class="w">  </span><span class="c1">// Shared bounded FIFO, safe for a producer callback and owner consumer.</span>
+<span class="w">  </span><span class="c1">// Closing discards pending data: this is a fail-closed transport queue.</span>
+<span class="w">  </span><span class="n">ILdMailbox</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{A2F41913-859A-42E8-AED4-0F45A4FD1052}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Push</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Data</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Pop</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Data</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Open</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Close</span><span class="o">;</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">CloseWithReason</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Reason</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">DisconnectReason</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="k">function</span><span class="w"> </span><span class="nf">CreateMailbox</span><span class="p">(</span><span class="n">MaxItems</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">16</span><span class="o">;</span><span class="w"> </span><span class="n">MaxBytes</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">16</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">1024</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mi">1024</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdMailbox</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">TransportFailure</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">T</span><span class="o">:</span><span class="w"> </span><span class="n">ILdTransport</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Fallback</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">SecureChannel</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">T</span><span class="o">:</span><span class="w"> </span><span class="n">ILdTransport</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">ChannelAllowed</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">T</span><span class="o">:</span><span class="w"> </span><span class="n">ILdTransport</span><span class="o">;</span><span class="w"> </span><span class="n">AllowUnprotected</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+</code></pre></div>
+<h2 id="implementation-evidence">Implementation evidence<a class="anchor" aria-label="Link to section" href="#implementation-evidence">#</a></h2>
+<p>Direct status literals and explicit raises in matching implementation routines (including internal adapter implementations). This is a source inventory, <strong>not an exhaustive result/exception list</strong>: delegated calls, dependencies, allocations and I/O can return other statuses or raise. Line numbers refer to the full source linked above.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Implementation</th>
+  <th style="text-align:right">Line</th>
+  <th>Direct status literals</th>
+  <th>Explicit raises</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>TLdMailbox.Push</code></td>
+  <td style="text-align:right">93</td>
+  <td>lsClosed, lsFull, lsInvalid, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdMailbox.Pop</code></td>
+  <td style="text-align:right">117</td>
+  <td>lsAgain, lsClosed, lsOk</td>
+  <td>—</td>
+</tr>
+</tbody>
+</table></div>
+<div class="page-next"><a href="../reference/clipboard.html">← Clipboard (text only)</a><a href="../reference/transport.memory.html">Next: In-process memory transport</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#exact-interface-declarations" class="level2">Exact interface declarations</a><a href="#implementation-evidence" class="level2">Implementation evidence</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

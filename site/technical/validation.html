@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Validation and known limitations | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details open><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html" aria-current="page" class="current">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">Technical reference / Validation</div><h1 id="validation-and-known-limitations">Validation and known limitations<a class="anchor" aria-label="Link to section" href="#validation-and-known-limitations">#</a></h1>
+<p>Documentation revision of the v0.3.9 snapshot. No production Pascal source changes. The example projects <code>quick_start</code> and <code>tutorial_session</code> are new; build scripts generate their <code>.lpi</code> and smoke-test targets.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Check</th>
+  <th>Result in delivery environment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Source interfaces</td>
+  <td>42 unit excerpts extracted; original source bytes preserved, checksums in <a href="../assets/source-manifest.json">manifest</a></td>
+</tr>
+<tr>
+  <td>Project and unit paths</td>
+  <td>Pass: 8 packages, 17 example pairs, 516 internal/external unit references and Core isolation (source-level)</td>
+</tr>
+<tr>
+  <td>Python regression tests</td>
+  <td>14 pass</td>
+</tr>
+<tr>
+  <td>Native Linux logind test</td>
+  <td>23 assertions pass using C test harness</td>
+</tr>
+<tr>
+  <td>Pascal unit syntax/compile and smoke examples</td>
+  <td>Not run: FPC unavailable</td>
+</tr>
+<tr>
+  <td>Lazarus GUI/native/network execution</td>
+  <td>Not run: Lazarus unavailable; no Windows/desktop recipe executed</td>
+</tr>
+<tr>
+  <td>MkDocs Material</td>
+  <td>Configuration supplied; actual build not run, packages unavailable</td>
+</tr>
+<tr>
+  <td>Offline HTML export</td>
+  <td>59 pages; local links/anchors and JavaScript syntax checked; Chromium navigation blocked by environment policy, so browser interaction and visual layout not verified</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="known-limitations-in-v039">Known limitations in v0.3.9<a class="anchor" aria-label="Link to section" href="#known-limitations-in-v039">#</a></h2>
+<ul>
+<li>One logical video update in flight per peer (three fragment credits, not three frames). FPS and JPEG quality are global, not per-client. No automatic codec negotiation.</li>
+<li>Native capture remains on its owner thread; worker wrapper has no guard/input/cursor proxy. Reauthorization after real identity change requires a new share; secure Windows desktop is not supported.</li>
+<li>Native control and multi-screen routing need OS validation. Shared controllers share one physical keyboard/pointer, including modifiers.</li>
+<li>Clipboard synchronization is manual. Remote session recording is not automatically connected to input or transport. Local capture records actual pixels and cursor, not global input events.</li>
+<li>LDREC indexing/GUI playback are synchronous and in memory; encrypted playback in console/API only. No MP4/AVI muxer. Cleartext storage has no integrity MAC.</li>
+<li>The relay is a trusted-group demonstration, not production access control. Review transport, authentication, native permission and retention policy before deployment.</li>
+</ul>
+<p>The reference pages distinguish direct status/exception evidence from propagated dependency errors. Exact public signatures are not a guarantee of implementation correctness; test under your actual OS, widgetset, compiler and mORMot2 snapshot.</p>
+<div class="page-next"><a href="../technical/troubleshooting.html">← Troubleshooting</a><a href="../technical/roadmap.html">Next: Roadmap</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#known-limitations-in-v039" class="level2">Known limitations in v0.3.9</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>
