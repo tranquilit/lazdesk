@@ -2,7 +2,7 @@
 
 Le conteneur reste indépendant du transport, de LCL et des backends natifs.
 La version 0.3.5 écrit LDREC002 par défaut ; le lecteur reconnaît également
-LDREC001. Le protocole réseau reste en version 7. Les types de fichier ne sont
+LDREC001. Le protocole réseau est en version 8. Les types de fichier ne sont
 pas les identifiants de messages réseau. Aucun struct Pascal n'est écrit
 brut : tous les champs numériques sont little-endian.
 
@@ -306,3 +306,7 @@ le curseur. L'alpha du fond est conservé. Le conteneur LDREC002 et sa
 sérialisation restent identiques. Les lecteurs antérieurs à 0.3.9 peuvent
 afficher ce pixel comme transparent. Les anciens enregistrements restent
 lisibles ; un curseur historique déjà converti en noir ne peut être restauré.
+
+## Enregistrement des sessions (0.4.1)
+
+`CreateAsyncSessionRecorder` déporte encodage et écritures vers un worker FIFO borné (256 jobs, 128 Mio par défaut, incluant le job actif). Horodatages lors de la soumission ; `ILdRecordingFinishAt` permet de finaliser à l'instant de l'arrêt. En cas de saturation : `lsFull` persistant, fichier `.part` non finalisé, aucun succès trompeur. `SetRecorder` accepte un nouvel observateur en cours de session ; détacher (`nil`) avant Finish. Le viewer propose ces commandes à chaud. Le serveur CLI démarre l'enregistrement avant partage ; la bibliothèque autorise le rattachement dynamique. Les fichiers restent LDREC002, attribution des participants par marqueurs, pistes sensibles opt-in. Les receipts de raccourcis groupés sont des marqueurs de résultat. L'index et le lecteur graphique ne changent pas.

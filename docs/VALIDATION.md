@@ -1,4 +1,13 @@
-# Validation et priorités - version 0.3.9
+# Validation et priorités - version 0.4.1
+
+## Tranche 0.4.1 : recorder asynchrone, contexte natif et raccourcis
+
+- Contrôle structurel : 46 unités, 116 fichiers Pascal, 564 références, 8 paquets, 18 paires LPI/LPR. 14 tests Python et 23 assertions C logind réussis. FPC et lazbuild absents ; tests Pascal et recettes natives non exécutés.
+- `TestP1RemoteRecordingAndClipboard` vérifie maintenant attachement/détachement à chaud des deux recorders ; `TestAsyncRecorderOverflow` vérifie le refus de finaliser après saturation. `TestDesktopWorker` vérifie les threads propriétaires, le changement de révision et les durées. `TestSharedSession` ajoute les raccourcis invalides, refus sur touche maintenue, résultat complet et partiel.
+- Recompiler les paquets et applications en v8. Tester `recorded_session.lpi` en répertoire vide, ouvrir les deux LDREC dans `recording_viewer` et vérifier les événements, les marqueurs et la durée. Tester ensuite `Demarrer REC`/`Arreter REC` sur une session active ; la connexion doit rester utilisable.
+- Windows/X11 : tester le serveur `--async-capture --backend=auto --control --clipboard --stats`, avec consentement local. Vérifier capture, curseur, entrées, changement de résolution, déconnexion, révocation, comparaison des durées worker/poll. Ne pas traiter la latence native comme garantie ; les RPC peuvent bloquer.
+- Avec deux contrôleurs, envoyer un raccourci groupé après libération des entrées. Maintenir une touche sur le second client : le premier doit recevoir `lsAgain` et zéro action appliquée. En cas d'échec partiel ne pas rejouer le raccourci. Vérifier qu'un token lecture seule ne peut pas envoyer de raccourcis.
+- LDREC002 inchangé, protocole v8 incompatible avec v7. Wayland/macOS non raccordés au worker. Curseur système, hotplug et attribution structurée des participants restent ouverts.
 
 ## Tranche 0.3.9 : portage amont
 

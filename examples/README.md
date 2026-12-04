@@ -325,3 +325,9 @@ n'est nécessaire pour compiler depuis l'IDE. Le générateur `gen_projects.py`
 permet de régénérer les `.lpi` et `.lpk` ; attention, il écrase leur configuration
 locale personnalisée. La compilation Pascal et les recettes d'exécution
 ci-dessus restent à valider sur une installation réelle de Lazarus/FPC.
+
+## recorded_session
+
+Open `recorded_session.lpi` and run in an empty directory. In-process synthetic server and viewer, fake input and grouped shortcut receipt, automatic text clipboard, hot attach/detach and two independent asynchronous LDREC002 recordings (`server-demo.ldrec`, `viewer-demo.ldrec`). No native libraries or network. Open both with `recording_viewer.lpi`.
+
+For native desktop owner-worker testing, use the reference server with `--async-capture --backend=auto` on Windows/X11, explicit consent and compatible viewer v8; add `--stats`. Wayland/macOS use the normal synchronous path. The standalone preview capture worker is unchanged.

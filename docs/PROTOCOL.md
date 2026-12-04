@@ -1,18 +1,18 @@
-# Protocole LazDesk Next v7
+# Protocole LazDesk Next v8
 
-Incompatible avec les versions réseau précédentes. Nouveau protocole : sous-protocole WSS `lazdesk-next-7`, route `/ldnext`. Toutes les valeurs entières multioctets sont little-endian, sans alignement Pascal implicite. Le transport doit fournir des messages fiables et ordonnés. Il ne connaît ni les types d'images ni les permissions. Limite par message : 8 Mio.
+Incompatible avec les versions réseau précédentes. Nouveau protocole : sous-protocole WSS `lazdesk-next-8`, route `/ldnext`. Toutes les valeurs entières multioctets sont little-endian, sans alignement Pascal implicite. Le transport doit fournir des messages fiables et ordonnés. Il ne connaît ni les types d'images ni les permissions. Limite par message : 8 Mio.
 
 ## Enveloppe
 
 | Offset (base 0) | Taille | Signification |
 |---:|---:|---|
 | 0 | 2 | ASCII LD |
-| 2 | 1 | Version 7 |
+| 2 | 1 | Version 8 |
 | 3 | 1 | Type de message |
 | 4 | 4 | Longueur du corps |
 | 8 | N | Corps |
 
-Types (ordinals conservés de v6 et extension v7) : 0 Hello, 1 Accepted, 2 Frame, 3 Input, 4 ResetInput, 5 Heartbeat, 6 ClipboardRead, 7 ClipboardWrite, 8 ClipboardReply, 9 FrameAck, 10 Close, 11 Delta, 12 Cursor, 13 TextRequest, 14 TextReceipt, 15 FrameNack, 16 VideoFragment, 17 VideoProgress, 18 DesktopEpoch, 19 DisplayLayout, 20 ControlRequest, 21 ControlState.
+Types (ordinals conservés de v7 et extension v8) : 0 Hello, 1 Accepted, 2 Frame, 3 Input, 4 ResetInput, 5 Heartbeat, 6 ClipboardRead, 7 ClipboardWrite, 8 ClipboardReply, 9 FrameAck, 10 Close, 11 Delta, 12 Cursor, 13 TextRequest, 14 TextReceipt, 15 FrameNack, 16 VideoFragment, 17 VideoProgress, 18 DesktopEpoch, 19 DisplayLayout, 20 ControlRequest, 21 ControlState, 22 ShortcutRequest, 23 ShortcutReceipt.
 
 Hello : codec (1), droits demandés (1), token (32 à 256 octets côté client ; serveur vérifie l'authentificateur). Accepted : codec (1), droits accordés (1). Droits : bit 0 vue, bit 1 clavier, bit 2 souris, bit 3 lecture presse-papiers, bit 4 écriture presse-papiers. Dans Hello, le bit 7 indique un démarrage sans contrôle ; les bits 5 et 6 sont réservés et rejetés. Dans Accepted, les bits 5 à 7 restent réservés et rejetés. Le codec est fixé côté serveur et doit être accepté par le client. Heartbeat, ResetInput et ClipboardRead : corps vide. ClipboardWrite : UTF-8 valide, maximum 64 Kio. ClipboardReply : statut sur 1 octet puis texte éventuel. FrameAck : séquence sur 8 octets, doit correspondre à l'image attendue. Depuis 0.3.1, en mode de présentation différée, il confirme le décodage et la conservation du snapshot complet par le client, pas le rendu effectif à l'écran. Le format et la séquence restent identiques.
 
@@ -128,3 +128,7 @@ Le pixel de curseur BGRA `(255,255,255,0)` est réservé à l'inversion XOR du
 fond (inverser les trois canaux couleur, préserver alpha/padding). Les autres
 pixels conservent leurs sémantiques prémultipliées. Ce marqueur ne change pas
 la taille du bloc. Un ancien lecteur LDREC peut l'interpréter comme transparent.
+
+## Raccourcis groupés (v8)
+
+`ShortcutRequest` (22) : séquence vidéo u64, identifiant indépendant u64 (1, 2, ...), puis 1 à 8 codes VK distincts u8 (1..255). Appuis dans l'ordre et relâchements dans l'ordre inverse, sans entrelacement de commandes serveur. Le contrôle doit être actif et frais ; toutes les entrées logiques doivent être relâchées (y compris les autres contrôleurs). Le budget d'entrée compte les appuis et relâchements. `ShortcutReceipt` (23), 11 octets : ID u64, demandé u8, appliqué u8, statut u8. Demande = deux fois le nombre de touches ; `lsOk` seulement si tout est appliqué. Un échec partiel ne doit jamais être rejoué automatiquement. La dernière demande identique peut être répétée sans réinjection. Maximum 16 receipts en attente côté client. Le groupe n'est pas atomique au niveau OS. LDREC002 conserve les entrées individuelles et un marqueur de résultat.

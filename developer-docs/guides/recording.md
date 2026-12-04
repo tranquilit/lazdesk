@@ -68,7 +68,13 @@ Event.Input.Y := 32768;
 Require(Writer.WriteEvent(Event), 'event');
 ```
 
-`rtMouse`, `rtKeyboard`, `rtText` are opt-in. Mouse events are different from cursor snapshots. `rkTextReceipt` also requires `rtText`. No automatic hook into remote sessions in v0.3.9. Only explicitly authorized application events should be supplied. Avoid sensitive data; pixels and marker text can also expose secrets.
+`rtMouse`, `rtKeyboard`, `rtText` are opt-in. Mouse events are different from cursor snapshots. `rkTextReceipt` also requires `rtText`. Remote sessions can opt in to an observer (see below). Only explicitly authorized application events should be supplied. Avoid sensitive data; pixels and marker text can also expose secrets.
+
+## Record a remote session (v0.4.1)
+
+Server: add `--record=server.ldrec` before typing SHARE. Optional `--record-mouse`, `--record-keys`, `--record-text` enable sensitive event tracks. Viewer: select `REC a la connexion` before connecting, choose a new path and optionally enable input tracks. Both finalise on shutdown/disconnection. Each file has an independent reference chain. Server markers identify its connection-local participants; viewer input means a queued request. Do not confuse logical input success with physical injection in shared-control mode. Neither observer records clipboard contents as metadata. No global input interception. Open both files in the existing player; show marker details to inspect attribution.
+
+Use [remote session recorder](../reference/recording.session.md) with a separate encoder and writer, attach `Server.SetRecorder` or `Client.SetRecorder` before or during a session. Detach with `SetRecorder(nil)` before `Finish`. The reference apps use a bounded async queue; overflow fails the recording and leaves `.part`. `recorded_session.lpi` runs both observers and clipboard sync in memory without native dependencies.
 
 ## Read and seek
 
@@ -98,3 +104,5 @@ Open `recording_viewer.lpi` for 12 tracks, 512 time bins, paginated list, speed 
 ## Encryption
 
 Use `CreateAesGcmProtector(Key)` with a random **raw 32-byte** key, plus a unique 16-byte context (`FileContext`) for the file. The writer requires both when protected. The `encrypted_recording` example handles hex decoding and random context generation; never pass a password or hex string directly as raw key. Keep keys separate from files and retain them for reading. A new file/context is needed; no append or recovery API. Cleartext files have no authentication. MP4/AVI muxers are not present in this version.
+
+While connected, use `Demarrer REC` / `Arreter REC`; the viewer remains connected. `recorded_session.lpi` demonstrates late attachment, grouped shortcuts, receipts and detachment. Finish drains the worker and can wait; this is not asynchronous shutdown. Local capture and playback remain synchronous.

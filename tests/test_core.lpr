@@ -37,7 +37,11 @@ uses
   lazdesk.video.fragments,
   lazdesk.surface.pool,
   lazdesk.presentation,
-  lazdesk.capture.worker;
+  lazdesk.capture.worker,
+  lazdesk.desktop.worker,
+  lazdesk.recording.session,
+  lazdesk.clipboard.sync,
+  lazdesk.metrics;
 
 const
   Token = '01234567890123456789012345678901'; // deterministic test fixture only
@@ -222,7 +226,10 @@ var
   Input: ILdInputInjector;
   S1, S2, S3: ILdFrameSink;
   Ev: TLdInputEvent;
-  I: Integer;
+  I, Before, Releases: Integer;
+  Shortcut: TLdShortcutReceipt;
+  Keys: TLdShortcutKeys;
+  Events: TLdInputEvents;
   procedure Pump;
   begin
     Server.Step;
@@ -260,6 +267,12 @@ begin
     Check(C1.ControlEnabled and not C2.ControlEnabled, 'initial independent intent');
     Check(lpKeyboard in C2.Permissions, 'view intent retains capability');
     Check(ReadOnlyClient.RequestControl(True) = lsDenied, 'no permission no control');
+    Check(ReadOnlyClient.SendShortcut([$11, $43]) = lsDenied, 'readonly shortcut denied');
+    Check(not BuildShortcut([$11, $11], Events) and
+      not BuildShortcut([256], Events), 'invalid shortcut keys');
+    Check(UnpackShortcutKeys(PackShortcutKeys([$11, $43]), Keys) and
+      (Length(Keys) = 2) and (Keys[1] = $43), 'shortcut wire body');
+    Check(not UnpackShortcutKeys(#17#17, Keys), 'duplicate wire key rejected');
     Ev := Default(TLdInputEvent);
     Ev.Kind := ikKey;
     Ev.Code := $11;
@@ -274,6 +287,11 @@ begin
     Require(C2.SendInput(Ev), 'second logical key');
     Pump;
     Check(Mock.Count = 1, 'one native down');
+    Require(C1.SendShortcut([$11, $43]), 'queue shortcut while held');
+    Pump;
+    Pump;
+    Check(C1.TakeShortcutReceipt(Shortcut) and (Shortcut.Status = lsAgain) and
+      (Shortcut.Applied = 0) and (Mock.Count = 1), 'shared shortcut refuses held input');
     Require(C1.RequestControl(False), 'first relinquish');
     Pump;
     Pump;
@@ -286,6 +304,29 @@ begin
     Pump;
     Pump;
     Check(C1.ControlEnabled and (C1.State = ssActive), 'reacquired without reconnect');
+    for I := 1 to 5 do
+    begin
+      Server.Step;
+      C1.Poll;
+      Sleep(20);
+    end;
+    Before := Mock.Count;
+    Require(C1.SendShortcut([$11, $43]), 'queue shortcut');
+    Server.Step;
+    C1.Poll;
+    Check(C1.TakeShortcutReceipt(Shortcut) and (Shortcut.Status = lsOk) and
+      (Shortcut.Requested = 4) and (Shortcut.Applied = 4) and
+      (Mock.Count = Before + 4) and (Mock.Last.Code = $11) and not Mock.Last.Down,
+      'shortcut balanced press and reverse release');
+    Check(not C1.TakeShortcutReceipt(Shortcut), 'receipt consumed once');
+    Mock.FailCode := $43;
+    Releases := Mock.Released;
+    Require(C1.SendShortcut([$11, $43]), 'queue partial shortcut');
+    Server.Step;
+    C1.Poll;
+    Check(C1.TakeShortcutReceipt(Shortcut) and (Shortcut.Status <> lsOk) and
+      (Shortcut.Applied = 1) and (Mock.Released > Releases), 'partial shortcut releases held input');
+    Mock.FailCode := 0;
   finally
     ReadOnlyClient.Free;
     C2.Free;
@@ -2314,6 +2355,201 @@ begin
 end;
 
 
+type
+  TDesktopProbe = class(TInterfacedObject, ILdCapture, ILdDesktopGuard,
+    ILdDesktopRevision, ILdInputInjector)
+  private
+    fOwner: TThreadID;
+    fRevision, fSequence: QWord;
+    procedure CheckOwner;
+  public
+    constructor Create;
+    function Next(out Frame: TLdFrame): TLdStatus;
+    function Backend: string;
+    function Capabilities: TLdCapabilities;
+    procedure Close;
+    function CheckAccess: TLdStatus;
+    function Revision: QWord;
+    function Inject(const E: TLdInputEvent): TLdStatus;
+    procedure ReleaseAll;
+  end;
+
+constructor TDesktopProbe.Create;
+begin
+  inherited Create;
+  fOwner := GetCurrentThreadID;
+  CaptureCreatedOn := fOwner;
+  fRevision := 1;
+end;
+
+procedure TDesktopProbe.CheckOwner;
+begin
+  Check(GetCurrentThreadID = fOwner, 'desktop services must stay on owner thread');
+end;
+
+function TDesktopProbe.Next(out Frame: TLdFrame): TLdStatus;
+begin
+  CheckOwner;
+  CaptureReadOn := GetCurrentThreadID;
+  Inc(fSequence);
+  if fSequence = 2 then Inc(fRevision); // revision crossing during acquisition
+  Frame := NewFrame(8, 8, pfRGB24, fSequence, fSequence);
+  Result := lsOk;
+end;
+
+function TDesktopProbe.Backend: string;
+begin
+  CheckOwner;
+  Result := 'desktop-probe';
+end;
+
+function TDesktopProbe.Capabilities: TLdCapabilities;
+begin
+  CheckOwner;
+  Result := [capCapture, capKeyboard];
+end;
+
+procedure TDesktopProbe.Close;
+begin
+  CheckOwner;
+  CaptureClosedOn := GetCurrentThreadID;
+end;
+
+function TDesktopProbe.CheckAccess: TLdStatus;
+begin
+  CheckOwner;
+  Result := lsOk;
+end;
+
+function TDesktopProbe.Revision: QWord;
+begin
+  CheckOwner;
+  Result := fRevision;
+end;
+
+function TDesktopProbe.Inject(const E: TLdInputEvent): TLdStatus;
+begin
+  CheckOwner;
+  Result := lsOk;
+end;
+
+procedure TDesktopProbe.ReleaseAll;
+begin
+  CheckOwner;
+end;
+
+procedure DesktopProbeFactory(const Options: TLdCaptureOptions;
+  NeedClipboard: Boolean; out Services: TLdDesktopServices);
+var
+  Probe: TDesktopProbe;
+begin
+  Services := Default(TLdDesktopServices);
+  Probe := TDesktopProbe.Create;
+  Services.Capture := Probe;
+  Services.Input := Probe;
+end;
+
+procedure TestDesktopWorker;
+var
+  Options: TLdCaptureOptions;
+  Source: ILdCapture;
+  Pending: ILdCapturePending;
+  Guard: ILdDesktopGuard;
+  RevisionProvider: ILdDesktopRevision;
+  Input: ILdInputInjector;
+  LayoutProvider: ILdCaptureLayout;
+  Layout: TLdDisplayLayout;
+  Metrics: ILdDesktopWorkerMetrics;
+  WorkerStats: TLdDesktopWorkerStats;
+  Frame: TLdFrame;
+  E: TLdInputEvent;
+  S: TLdStatus;
+  Deadline: QWord;
+
+  function TakeFrame: TLdStatus;
+  begin
+    Check(Source.Next(Frame) = lsAgain, 'desktop request starts nonblocking');
+    Deadline := GetTickCount64 + 3000;
+    repeat
+      Result := Source.Next(Frame);
+      if Pending.Pending then Sleep(1);
+    until not Pending.Pending or (GetTickCount64 >= Deadline);
+    Check(not Pending.Pending, 'desktop acquisition completed');
+  end;
+
+begin
+  Options := DefaultCaptureOptions;
+  Options.AllowInput := True;
+  Source := CreateDesktopWorker(Options, @DesktopProbeFactory, False, False);
+  try
+    Check(Supports(Source, ILdCapturePending, Pending) and
+      Supports(Source, ILdDesktopGuard, Guard) and
+      Supports(Source, ILdDesktopRevision, RevisionProvider) and
+      Supports(Source, ILdInputInjector, Input) and
+      Supports(Source, ILdCaptureLayout, LayoutProvider), 'desktop worker contracts');
+    Require(Guard.CheckAccess, 'worker guard');
+    Check(RevisionProvider.Revision = 1, 'initial revision');
+    Require(TakeFrame, 'first native snapshot');
+    Require(LayoutProvider.DescribeLayout(Frame.Info, Layout), 'snapshot layout');
+    Check((Layout.Width = 8) and (Layout.Height = 8), 'surface fallback');
+    E := Default(TLdInputEvent);
+    E.Kind := ikKey; E.Code := 65; E.Down := True;
+    Require(Input.Inject(E), 'worker input');
+    Input.ReleaseAll;
+    S := TakeFrame;
+    Check((S = lsAgain) and not ValidFrame(Frame), 'discard revision-crossing capture');
+    Check(Input.Inject(E) = lsAgain, 'stale revision refuses input');
+    Require(Guard.CheckAccess, 'refresh revision');
+    Check(RevisionProvider.Revision = 2, 'new revision observed');
+    Require(TakeFrame, 'new revision snapshot');
+    Require(Input.Inject(E), 'new revision input');
+    Input.ReleaseAll;
+    Check(Supports(Source, ILdDesktopWorkerMetrics, Metrics), 'worker metrics available');
+    WorkerStats := Metrics.WorkerStats;
+    Check((WorkerStats.CaptureTime.Count = 3) and
+      (WorkerStats.CommandTime.Count > 0) and not WorkerStats.CapturePending,
+      'worker execution timings, not Next poll timings');
+    Source.Close;
+    Check(Source.Next(Frame) = lsClosed, 'worker closed');
+    Check((CaptureCreatedOn <> GetCurrentThreadID) and
+      (CaptureReadOn = CaptureCreatedOn) and (CaptureClosedOn = CaptureCreatedOn),
+      'desktop factory, acquisition, injection and cleanup thread affinity');
+  finally
+    Source.Close;
+  end;
+end;
+
+procedure TestAsyncRecorderOverflow;
+var
+  Recorder: ILdSessionRecorder;
+  Queue: ILdRecorderQueue;
+  Reader: ILdSessionRecordingReader;
+  Name: string;
+  Stats: TLdRecorderQueueStats;
+begin
+  Name := GetTempFileName(GetTempDir(False), 'ldo');
+  try
+    Recorder := CreateAsyncSessionRecorder(CreateSessionRecordingWriter(Name),
+      CreateEncoder(lcRaw), [], True, 1, 1);
+    Check(Supports(Recorder, ILdRecorderQueue, Queue), 'queue diagnostics');
+    Recorder.Notice(0, 'too large'); // even a single job exceeds 1 byte
+    Check(Recorder.LastStatus = lsFull, 'overflow latches');
+    Check(Recorder.Finish = lsFull, 'overflow cannot publish');
+    Stats := Queue.QueueStats;
+    Check((Stats.PendingJobs = 0) and (Stats.ProcessedJobs = 0), 'overflow queue drained');
+    Queue := nil;
+    Recorder := nil;
+    Reader := OpenSessionRecording(Name);
+    Check(Reader.BuildIndex <> lsOk, 'overflow leaves unfinalized LDREC');
+    Reader := nil;
+  finally
+    Queue := nil;
+    Recorder := nil;
+    Reader := nil;
+    DeleteFile(Name);
+  end;
+end;
+
 procedure TestDesktopEpochTransfer;
 var
   A, B: ILdTransport;
@@ -2896,8 +3132,181 @@ begin
   end;
 end;
 
+procedure TestP1RemoteRecordingAndClipboard;
+const
+  P: TLdPermissions = [lpView, lpKeyboard, lpMouse, lpClipboardRead, lpClipboardWrite];
+var
+  Server: TLdRemoteServer;
+  Client: TLdRemoteClient;
+  Sync: TLdClipboardSync;
+  A, B: ILdTransport;
+  Input: ILdInputInjector;
+  Mock: TMockInput;
+  Local, Remote: ILdClipboard;
+  Sink: ILdFrameSink;
+  Latest: TLdLatestFrame;
+  ServerRecorder, ClientRecorder: ILdSessionRecorder;
+  ServerFile, ClientFile: string;
+  F: TLdFrame;
+  E: TLdInputEvent;
+  Receipt: TLdTextReceipt;
+  Deadline: QWord;
+  Value: RawByteString;
+  ServerStats: TLdServerStats;
+  ClientStats: TLdClientStats;
+  SyncStats: TLdClipboardSyncStats;
+
+  procedure Pump(Ms: Cardinal);
+  var
+    UntilMs: QWord;
+  begin
+    UntilMs := GetTickCount64 + Ms;
+    repeat
+      Server.Step;
+      Require(Client.Poll, 'P1 client poll');
+      Sync.Step;
+      Sleep(5);
+    until GetTickCount64 >= UntilMs;
+  end;
+
+  procedure Inspect(const Name: string; Peer: QWord);
+  var
+    Reader: ILdSessionRecordingReader;
+    Event: TLdRecordEvent;
+    Status: TLdStatus;
+    Video, Keys, Texts, Receipts, Attribution: Integer;
+    LastMarker: RawByteString;
+  begin
+    Reader := OpenSessionRecording(Name);
+    Require(Reader.BuildIndex, 'P1 index recording');
+    Video := 0; Keys := 0; Texts := 0; Receipts := 0; Attribution := 0;
+    repeat
+      Status := Reader.NextEvent(Event);
+      if Status <> lsOk then Break;
+      case Event.Kind of
+        rkFrame, rkDelta: Inc(Video);
+        rkMarker: LastMarker := Event.Marker;
+        rkInput:
+          begin
+            if Event.Input.Kind = ikKey then Inc(Keys);
+            if Event.Input.Kind = ikText then Inc(Texts);
+            if Pos('peer=' + UIntToStr(Peer) + ' ', string(LastMarker)) = 1 then
+              Inc(Attribution);
+          end;
+        rkTextReceipt: Inc(Receipts);
+      end;
+    until False;
+    Check(Status = lsClosed, 'P1 recording closed');
+    Check((Video > 0) and (Keys = 0) and (Texts = 1) and (Receipts = 1) and
+      (Attribution = 1), 'P1 recordings and opt-in tracks');
+  end;
+
+begin
+  Server := nil; Client := nil; Sync := nil;
+  ServerFile := GetTempFileName(GetTempDir(False), 'lds');
+  ClientFile := GetTempFileName(GetTempDir(False), 'ldc');
+  try
+    Mock := TMockInput.Create;
+    Input := Mock;
+    Local := CreateMemoryClipboard;
+    Remote := CreateMemoryClipboard;
+    Require(Local.WriteText('initial local'), 'local seed');
+    Require(Remote.WriteText('initial remote'), 'remote seed');
+    Latest := TLdLatestFrame.Create;
+    Sink := Latest;
+    CreateMemoryPair(A, B);
+    ServerRecorder := CreateAsyncSessionRecorder(CreateSessionRecordingWriter(ServerFile, [rtText]),
+      CreateEncoder(lcRaw), [rtText]);
+    ClientRecorder := CreateAsyncSessionRecorder(CreateSessionRecordingWriter(ClientFile, [rtText]),
+      CreateEncoder(lcRaw), [rtText]);
+    Server := TLdRemoteServer.Create(CreateSyntheticCapture(32, 24), CreateEncoder(lcRaw),
+      CreateTokenAuthenticator(Token, P), CreateFixedAuthorization(P), 10, Input, Remote);
+    Server.AddPeer(A);
+    Client := TLdRemoteClient.Create(B, CreateProtocol, Sink, Token, lcRaw, P);
+    Sync := TLdClipboardSync.Create(Client, Local, [csToRemote, csFromRemote], 250);
+    Deadline := GetTickCount64 + 5000;
+    repeat
+      Pump(25);
+      SyncStats := Sync.Stats;
+      if Latest.Snapshot(F) and (SyncStats.Reads > 0) then Break;
+    until GetTickCount64 >= Deadline;
+    Check(Latest.Snapshot(F) and (SyncStats.Reads > 0), 'P1 initial baseline');
+    Require(Local.ReadText(Value), 'local initial read');
+    Check(Value = 'initial local', 'initial remote clipboard is not applied');
+    Require(Remote.ReadText(Value), 'remote initial read');
+    Check(Value = 'initial remote', 'initial local clipboard is not sent');
+    Server.SetRecorder(ServerRecorder);
+    Client.SetRecorder(ClientRecorder);
+    E := Default(TLdInputEvent);
+    E.Kind := ikKey; E.Code := 65; E.Down := True;
+    Require(Client.SendInput(E), 'P1 key down');
+    E.Down := False;
+    Require(Client.SendInput(E), 'P1 key up');
+    Require(Client.SendText('@'), 'P1 Unicode');
+    Pump(100);
+    Check(Client.TakeTextReceipt(Receipt) and (Receipt.Status = lsOk), 'P1 receipt');
+    Check(Mock.Count >= 3, 'P1 injection');
+    Require(Local.WriteText('local change'), 'local change');
+    Pump(1200);
+    Require(Remote.ReadText(Value), 'remote after local change');
+    Check(Value = 'local change', 'automatic send');
+    Require(Remote.WriteText('remote change'), 'remote change');
+    Pump(1200);
+    Require(Local.ReadText(Value), 'local after remote change');
+    Check(Value = 'remote change', 'automatic receive');
+    SyncStats := Sync.Stats;
+    Check((SyncStats.Writes = 1) and (SyncStats.Applied = 1), 'no clipboard echo');
+    ServerStats := Server.Stats;
+    ClientStats := Client.Stats;
+    Check((ServerStats.CaptureTime.Count > 0) and (ServerStats.EncodeTime.Count > 0) and
+      (ServerStats.AckTime.Count > 0) and (ClientStats.DecodedFrames > 0) and
+      (ClientStats.DecodeTime.Count > 0), 'P1 timing counters');
+    Server.SetRecorder(nil);
+    Client.SetRecorder(nil);
+    Require(ServerRecorder.Finish, 'server recording finish');
+    Require(ClientRecorder.Finish, 'viewer recording finish');
+    Pump(50);
+    Check(Client.State = ssActive, 'recording detach preserves session');
+    FreeAndNil(Sync);
+    FreeAndNil(Client);
+    FreeAndNil(Server);
+    Inspect(ServerFile, 1);
+    Inspect(ClientFile, 0);
+  finally
+    Sync.Free;
+    Client.Free;
+    Server.Free;
+    ServerRecorder := nil;
+    ClientRecorder := nil;
+    DeleteFile(ServerFile);
+    DeleteFile(ClientFile);
+  end;
+end;
+
+procedure TestGroupedDamage;
+var
+  A, B: TLdFrame;
+  D: ILdDamageDetector;
+  Regions: TLdRects;
+  I: Integer;
+begin
+  A := NewFrame(64, 32, pfRGB24, 1, 0);
+  B := A;
+  UniqueString(B.Pixels);
+  B.Info.Sequence := 2;
+  for I := 0 to 31 do
+    FillChar(B.Pixels[I * B.Info.Stride + 1], 32 * 3, 42);
+  D := CreateDamageDetector(16);
+  Require(D.Compare(B, A, Regions), 'group damage');
+  Check((Length(Regions) = 2) and (Regions[0].W = 32) and
+    (Regions[1].W = 32), 'horizontal grouping exact area');
+end;
+
+
 begin
   TestFrames;
+  TestGroupedDamage;
+  TestP1RemoteRecordingAndClipboard;
   TestSurfacePool;
   TestPooledCompositor;
   TestPresentationQueue;
@@ -2908,6 +3317,8 @@ begin
   TestDisplaySession;
   TestDisplayMismatch;
   TestCaptureWorker;
+  TestDesktopWorker;
+  TestAsyncRecorderOverflow;
   TestWire;
   TestUnicodeInput;
   TestMemory;

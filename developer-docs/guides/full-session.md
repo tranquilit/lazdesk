@@ -97,7 +97,7 @@ Client.EnableAsyncDecoding;
 Client.EnableDeferredPresentation;
 ```
 
-The constructor sends Hello and enters `ssWaiting`. `StartControl=False` requests capabilities but starts without control. In exclusive mode a second client asking for immediate control while another controls loses keyboard/mouse permissions for that session; start view-only to retain the capability for a later request. The server may still deny. For a GUI, `Sink := CreateLclRenderer(View)`; LCL calls remain on the main thread. The protocol is fixed v7, no codec negotiation.
+The constructor sends Hello and enters `ssWaiting`. `StartControl=False` requests capabilities but starts without control. In exclusive mode a second client asking for immediate control while another controls loses keyboard/mouse permissions for that session; start view-only to retain the capability for a later request. The server may still deny. For a GUI, `Sink := CreateLclRenderer(View)`; LCL calls remain on the main thread. The protocol is fixed v8, no codec negotiation.
 
 ## 7. Drive the owner-thread loops
 
@@ -136,7 +136,7 @@ Input acceptance into the FIFO is not native injection success. A receipt can co
 
 ## 9. Record, inspect and close
 
-There is no automatic session-event recorder in 0.3.9. A custom frame sink can record decoded snapshots, or use `TLdCaptureRecorder` for local capture; see [recording tutorial](recording.md). Do not create a second native capture on the same legacy lease. The GUI `recording_viewer` reads finalized cleartext LDREC001/002; it never reinjects events.
+For optional remote-session recording, attach `CreateAsyncSessionRecorder` to the server/client (also during an active session). Use `TLdCaptureRecorder` for local capture; see [recording tutorial](recording.md). Do not create a second native capture on the same legacy lease. The GUI `recording_viewer` reads finalized cleartext LDREC001/002; it never reinjects events.
 
 ```pascal
 Stats := Server.Stats;
@@ -151,3 +151,17 @@ Release remaining native interface references on their owner thread. `StopSharin
 ## Next: full native/network configuration
 
 The complete existing reference applications `applications/server/LazDeskNextServer.lpi`, `applications/client/LazDeskNextClient.lpi` and `applications/relay/LazDeskNextRelay.lpi` demonstrate every actual CLI/GUI option. Their exact option matrix is [here](configuration.md), and the [transport guide](transports.md) gives working launch sequences. The tutorial is intentionally smaller and never performs native injection.
+
+## Optional native worker and grouped keyboard requests
+
+Use `CreateNativeDesktopWorker(O, NeedClipboard, AllowUnverified)` and query the optional interfaces instead of creating independent input or cursor contexts. See [worker API](../reference/desktop.worker.md). It is opt-in (`--async-capture`); do not use it as an authorization override.
+
+After receiving a current frame and control, submit one grouped shortcut and continue polling:
+
+```pascal
+Require(Client.SendShortcut([$11, $43]), 'queue Ctrl+C');
+// Poll until Client.TakeShortcutReceipt(ShortcutReceipt) returns True.
+Require(ShortcutReceipt.Status, 'logical shortcut result');
+```
+
+On partial injection do not retry automatically. A shared controller holding a key/button causes `lsAgain`. The logical group does not guarantee OS-level atomicity.

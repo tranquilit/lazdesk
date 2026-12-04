@@ -1,6 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Remote sessions — server and client | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details open><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html" aria-current="page" class="current">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Network and security / Remote sessions — server and client</div><h1 id="remote-sessions--server-and-client">Remote sessions — server and client<a class="anchor" aria-label="Link to section" href="#remote-sessions--server-and-client">#</a></h1>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Remote sessions — server and client | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/desktop.worker.html">Desktop services worker</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li><li><a href="../reference/metrics.html">Timing counters</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li><li><a href="../reference/clipboard.sync.html">Automatic clipboard synchronization</a></li></ul></details></li><li><details open><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v8</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html" aria-current="page" class="current">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.session.html">Remote session recording</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v8</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Network and security / Remote sessions — server and client</div><h1 id="remote-sessions--server-and-client">Remote sessions — server and client<a class="anchor" aria-label="Link to section" href="#remote-sessions--server-and-client">#</a></h1>
 <p><code>lazdesk.session</code></p>
-<p>Owner-thread state machines. Transport callbacks only enqueue messages; <code>Step</code> and <code>Poll</code> must run regularly even when no new image is expected. Both endpoints must use protocol 7 and the same codec. No automatic reconnect.</p>
+<p>Owner-thread state machines. Transport callbacks only enqueue messages; <code>Step</code> and <code>Poll</code> must run regularly even when no new image is expected. Both endpoints must use protocol 8 and the same codec. No automatic reconnect.</p>
 <h2 id="server">Server<a class="anchor" aria-label="Link to section" href="#server">#</a></h2>
 <p><code>TLdRemoteServer.Create(Capture,Encoder,Auth,Policy,FPS,Input=nil,Clipboard=nil,AllowUnprotected=False)</code> requires non-nil source, codec and security contracts and FPS 1–60. Set guard and options before accepting peers. Native guard is discovered from capture. The server holds interfaces; free it before closing source. Constructor/reconfiguration may raise <code>ELazDesk</code>.</p>
 <div class="table-scroll"><table>
@@ -53,7 +53,11 @@
 </tr>
 <tr>
   <td>Stats / ClientCount / Stopped</td>
-  <td>Snapshot counters and target FPS/quality, tracked peer count, terminal stop flag</td>
+  <td>Counters, timing, active/pending peers, target FPS/quality, terminal stop flag</td>
+</tr>
+<tr>
+  <td>SetRecorder(Recorder)</td>
+  <td>Optional caller-finalized observer; attach/detach on owner thread, including active peers</td>
 </tr>
 <tr>
   <td>OnDiagnostic</td>
@@ -93,6 +97,14 @@
   <td>Drain latest update/cursor, query counters</td>
 </tr>
 <tr>
+  <td>Stats</td>
+  <td>Decode, delivery/drain timings, decoded/rejected frames, queue snapshot</td>
+</tr>
+<tr>
+  <td>SetRecorder(Recorder)</td>
+  <td>Optional observer; attach/detach on owner thread, caller finalizes after detach</td>
+</tr>
+<tr>
   <td>RequestControl(Enable)</td>
   <td><code>lsOk</code> accepted/no change, <code>lsAgain</code> pending, <code>lsDenied</code> no permission/not active; transport failure possible</td>
 </tr>
@@ -111,6 +123,14 @@
 <tr>
   <td>TakeTextReceipt(out Receipt)</td>
   <td>True for next available receipt; consume all; no automatic replay</td>
+</tr>
+<tr>
+  <td>SendShortcut(Keys)</td>
+  <td>1–8 distinct logical VKs, current control and fresh frame; <code>lsInvalid</code>, <code>lsDenied</code>, <code>lsFull</code> or send result</td>
+</tr>
+<tr>
+  <td>TakeShortcutReceipt(out Receipt)</td>
+  <td>Consume one grouped-request receipt; up to 16 outstanding; no automatic replay</td>
 </tr>
 <tr>
   <td>CursorSnapshot(out Cursor)</td>
@@ -155,9 +175,9 @@
 <span class="w">  </span><span class="n">Client</span><span class="o">.</span><span class="n">Free</span><span class="o">;</span>
 <span class="k">end</span><span class="o">;</span>
 </code></pre></div>
-<p><strong>Risks:</strong> authentication/heartbeat/frame timeout 10 s, server input freshness 3 s. Revoked guard is terminal. Changes within same authorized geometry use epochs and new full frame before control. Exclusive mode may deny or strip rights on competing initial control; request view-only with future rights. A shared physical keyboard/pointer is not a multi-user desktop. No automatic session recording or clipboard sync. See <a href="../guides/full-session.html">complete example</a>.</p>
+<p><strong>Risks:</strong> authentication/heartbeat/frame timeout 10 s, server input freshness 3 s. Revoked guard is terminal. Changes within same authorized geometry use epochs and new full frame before control. Exclusive mode may deny or strip rights on competing initial control; request view-only with future rights. A shared physical keyboard/pointer is not a multi-user desktop. Optional <a href="recording.session.html">recording</a> and <a href="clipboard.sync.html">clipboard sync</a> are disabled by default; reference applications use bounded asynchronous recording. See <a href="../guides/full-session.html">complete example</a>.</p>
 <h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
-<p><a href="../assets/source/lazdesk.session.pas">Read the complete Pascal source</a> · interface ends before line 257.</p>
+<p><a href="../assets/source/lazdesk.session.pas">Read the complete Pascal source</a> · interface ends before line 293.</p>
 <p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
 <div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
 <span class="w">  </span><span class="n">SysUtils</span><span class="o">,</span>
@@ -178,7 +198,9 @@
 <span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">flow</span><span class="o">,</span>
 <span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">video</span><span class="o">.</span><span class="n">worker</span><span class="o">,</span>
 <span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">video</span><span class="o">.</span><span class="n">fragments</span><span class="o">,</span>
-<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">presentation</span><span class="o">;</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">presentation</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">recording</span><span class="o">.</span><span class="n">session</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">metrics</span><span class="o">;</span>
 
 <span class="k">type</span>
 <span class="w">  </span><span class="n">TLdSessionState</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">ssWaiting</span><span class="o">,</span><span class="w"> </span><span class="n">ssActive</span><span class="o">,</span><span class="w"> </span><span class="n">ssClosed</span><span class="p">)</span><span class="o">;</span>
@@ -187,6 +209,13 @@
 <span class="w">    </span><span class="n">Captures</span><span class="o">,</span><span class="w"> </span><span class="n">FullFrames</span><span class="o">,</span><span class="w"> </span><span class="n">DeltaFrames</span><span class="o">,</span><span class="w"> </span><span class="n">CursorUpdates</span><span class="o">,</span><span class="w"> </span><span class="n">VideoBytes</span><span class="o">,</span><span class="w"> </span><span class="n">SkippedUnchanged</span><span class="o">,</span>
 <span class="w">      </span><span class="n">CongestedTicks</span><span class="o">,</span><span class="w"> </span><span class="n">DesktopEpochs</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
 <span class="w">    </span><span class="n">FPS</span><span class="o">,</span><span class="w"> </span><span class="n">Quality</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">    </span><span class="n">CaptureTime</span><span class="o">,</span><span class="w"> </span><span class="nb">EncodeTime</span><span class="o">,</span><span class="w"> </span><span class="n">AckTime</span><span class="o">:</span><span class="w"> </span><span class="n">TLdTiming</span><span class="o">;</span>
+<span class="w">    </span><span class="n">ActivePeers</span><span class="o">,</span><span class="w"> </span><span class="n">OutstandingFrames</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+<span class="w">  </span><span class="n">TLdClientStats</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">DecodedFrames</span><span class="o">,</span><span class="w"> </span><span class="n">RejectedFrames</span><span class="o">,</span><span class="w"> </span><span class="n">VideoBytes</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="nb">DecodeTime</span><span class="o">,</span><span class="w"> </span><span class="n">PresentTime</span><span class="o">:</span><span class="w"> </span><span class="n">TLdTiming</span><span class="o">;</span>
+<span class="w">    </span><span class="n">QueuedMessages</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
 <span class="w">  </span><span class="k">end</span><span class="o">;</span>
 
 <span class="w">  </span><span class="n">TLdServerSession</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span>
@@ -233,6 +262,9 @@
 <span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">EnableTileCache</span><span class="o">;</span>
 <span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">EnableAdaptive</span><span class="p">(</span><span class="n">MinFPS</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span><span class="w"> </span><span class="n">MinQuality</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="o">;</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Stats</span><span class="o">:</span><span class="w"> </span><span class="n">TLdServerStats</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">// Attach/detach on the session owner thread, including active peers.</span>
+<span class="w">    </span><span class="c1">// Detach before caller finalizes. A new recorder gets a current base.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetRecorder</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Recorder</span><span class="o">:</span><span class="w"> </span><span class="n">ILdSessionRecorder</span><span class="p">)</span><span class="o">;</span>
 <span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetCursorProvider</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Provider</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCursorProvider</span><span class="p">)</span><span class="o">;</span>
 <span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">Stopped</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FStopped</span><span class="o">;</span>
 <span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">AddPeer</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Transport</span><span class="o">:</span><span class="w"> </span><span class="n">ILdTransport</span><span class="p">)</span><span class="o">;</span>
@@ -257,6 +289,9 @@
 <span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">EnableDeferredPresentation</span><span class="o">;</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">PresentPending</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">PresentationStats</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPresentationStats</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Stats</span><span class="o">:</span><span class="w"> </span><span class="n">TLdClientStats</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">// Attach/detach on the owner thread; caller finalizes after detaching.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetRecorder</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Recorder</span><span class="o">:</span><span class="w"> </span><span class="n">ILdSessionRecorder</span><span class="p">)</span><span class="o">;</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">SendInput</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">E</span><span class="o">:</span><span class="w"> </span><span class="n">TLdInputEvent</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">RequestControl</span><span class="p">(</span><span class="n">Enable</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ControlEnabled</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
@@ -264,6 +299,10 @@
 <span class="w">    </span><span class="c1">// Acceptance into the local FIFO, not confirmation of native injection.</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">SendText</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">UTF8</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">TakeTextReceipt</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Receipt</span><span class="o">:</span><span class="w"> </span><span class="n">TLdTextReceipt</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">// One ordered request, contiguous press/reverse release on the server.</span>
+<span class="w">    </span><span class="c1">// The logical keyboard/mouse must be idle. Native failure may be partial.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">SendShortcut</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Keys</span><span class="o">:</span><span class="w"> </span><span class="k">array</span><span class="w"> </span><span class="k">of</span><span class="w"> </span><span class="kt">Word</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">TakeShortcutReceipt</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Receipt</span><span class="o">:</span><span class="w"> </span><span class="n">TLdShortcutReceipt</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">CursorSnapshot</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Cursor</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCursor</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">DisplayLayout</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Layout</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDisplayLayout</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">DesktopPaused</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
@@ -292,139 +331,157 @@
 <tbody>
 <tr>
   <td><code>TLdServerSession.Create</code></td>
-  <td style="text-align:right">291</td>
+  <td style="text-align:right">327</td>
   <td>—</td>
   <td>ELazDesk: Session needs authenticated protected transport and policy</td>
 </tr>
 <tr>
   <td><code>TLdServerSession.Publish</code></td>
-  <td style="text-align:right">1055</td>
+  <td style="text-align:right">1205</td>
   <td>lsInvalid</td>
   <td>—</td>
 </tr>
 <tr>
   <td><code>TLdServerSession.PublishCursor</code></td>
-  <td style="text-align:right">1062</td>
+  <td style="text-align:right">1212</td>
   <td>lsAgain, lsDenied</td>
   <td>—</td>
 </tr>
 <tr>
   <td><code>TLdRemoteServer.Create</code></td>
-  <td style="text-align:right">1081</td>
+  <td style="text-align:right">1231</td>
   <td>—</td>
   <td>ELazDesk: Invalid server configuration</td>
 </tr>
 <tr>
   <td><code>TLdRemoteServer.EnableSharedControl</code></td>
-  <td style="text-align:right">1118</td>
+  <td style="text-align:right">1268</td>
   <td>—</td>
   <td>ELazDesk: Configure shared control before accepting peers</td>
 </tr>
 <tr>
   <td><code>TLdRemoteServer.SetListener</code></td>
-  <td style="text-align:right">1126</td>
+  <td style="text-align:right">1276</td>
   <td>—</td>
   <td>ELazDesk: Listener already assigned or sharing stopped</td>
 </tr>
 <tr>
   <td><code>TLdRemoteServer.SetDesktopGuard</code></td>
-  <td style="text-align:right">1133</td>
+  <td style="text-align:right">1283</td>
   <td>—</td>
   <td>ELazDesk: Set guard before accepting sessions</td>
 </tr>
 <tr>
   <td><code>TLdRemoteServer.SetCursorProvider</code></td>
-  <td style="text-align:right">1197</td>
+  <td style="text-align:right">1352</td>
   <td>—</td>
   <td>ELazDesk: Set cursor provider before sessions</td>
 </tr>
 <tr>
   <td><code>TLdRemoteServer.EnableDamage</code></td>
-  <td style="text-align:right">1245</td>
+  <td style="text-align:right">1409</td>
   <td>—</td>
   <td>ELazDesk: Cannot reconfigure damage during encoding</td>
 </tr>
 <tr>
   <td><code>TLdRemoteServer.EnableAsyncEncoding</code></td>
-  <td style="text-align:right">1253</td>
+  <td style="text-align:right">1417</td>
   <td>—</td>
   <td>ELazDesk: Configure encoding worker before accepting peers</td>
 </tr>
 <tr>
   <td><code>TLdRemoteServer.EnableTileCache</code></td>
-  <td style="text-align:right">1260</td>
+  <td style="text-align:right">1424</td>
   <td>—</td>
   <td>ELazDesk: Configure tile cache and async encoding before accepting peers</td>
 </tr>
 <tr>
   <td><code>TLdRemoteServer.EnableAdaptive</code></td>
-  <td style="text-align:right">1269</td>
+  <td style="text-align:right">1433</td>
   <td>—</td>
   <td>ELazDesk: Configure adaptation before accepting peers; ELazDesk: Encoder does not support quality adjustment</td>
 </tr>
 <tr>
+  <td><code>TLdRemoteServer.SetRecorder</code></td>
+  <td style="text-align:right">1466</td>
+  <td>—</td>
+  <td>ELazDesk: Cannot record a stopped or unauthorized desktop</td>
+</tr>
+<tr>
   <td><code>TLdRemoteServer.Step</code></td>
-  <td style="text-align:right">1380</td>
+  <td style="text-align:right">1578</td>
   <td>lsAgain, lsClosed, lsDenied, lsInvalid</td>
   <td>—</td>
 </tr>
 <tr>
   <td><code>TLdRemoteClient.Create</code></td>
-  <td style="text-align:right">1752</td>
+  <td style="text-align:right">1969</td>
   <td>—</td>
   <td>ELazDesk: Invalid client settings</td>
 </tr>
 <tr>
   <td><code>TLdRemoteClient.EnableAsyncDecoding</code></td>
-  <td style="text-align:right">1873</td>
+  <td style="text-align:right">2091</td>
   <td>—</td>
   <td>ELazDesk: Configure decoder worker before polling</td>
 </tr>
 <tr>
   <td><code>TLdRemoteClient.EnableDeferredPresentation</code></td>
-  <td style="text-align:right">1880</td>
+  <td style="text-align:right">2098</td>
   <td>—</td>
   <td>ELazDesk: Configure presentation before polling</td>
 </tr>
 <tr>
   <td><code>TLdRemoteClient.PresentPending</code></td>
-  <td style="text-align:right">1887</td>
+  <td style="text-align:right">2105</td>
   <td>lsAgain, lsClosed, lsFailed</td>
   <td>—</td>
 </tr>
 <tr>
+  <td><code>TLdRemoteClient.SetRecorder</code></td>
+  <td style="text-align:right">2140</td>
+  <td>—</td>
+  <td>ELazDesk: Cannot record a closed session</td>
+</tr>
+<tr>
   <td><code>TLdRemoteClient.Poll</code></td>
-  <td style="text-align:right">2210</td>
+  <td style="text-align:right">2510</td>
   <td>lsClosed, lsFailed, lsInvalid, lsOk</td>
   <td>—</td>
 </tr>
 <tr>
   <td><code>TLdRemoteClient.RequestControl</code></td>
-  <td style="text-align:right">2298</td>
+  <td style="text-align:right">2598</td>
   <td>lsAgain, lsDenied, lsOk</td>
   <td>—</td>
 </tr>
 <tr>
   <td><code>TLdRemoteClient.SendInput</code></td>
-  <td style="text-align:right">2311</td>
+  <td style="text-align:right">2611</td>
   <td>lsAgain, lsDenied, lsInvalid</td>
   <td>—</td>
 </tr>
 <tr>
   <td><code>TLdRemoteClient.SendText</code></td>
-  <td style="text-align:right">2333</td>
+  <td style="text-align:right">2635</td>
+  <td>lsDenied, lsFull, lsInvalid</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdRemoteClient.SendShortcut</code></td>
+  <td style="text-align:right">2675</td>
   <td>lsDenied, lsFull, lsInvalid</td>
   <td>—</td>
 </tr>
 <tr>
   <td><code>TLdRemoteClient.RequestClipboardRead</code></td>
-  <td style="text-align:right">2406</td>
+  <td style="text-align:right">2750</td>
   <td>lsAgain, lsDenied</td>
   <td>—</td>
 </tr>
 <tr>
   <td><code>TLdRemoteClient.RequestClipboardWrite</code></td>
-  <td style="text-align:right">2418</td>
+  <td style="text-align:right">2762</td>
   <td>lsAgain, lsDenied, lsInvalid</td>
   <td>—</td>
 </tr>

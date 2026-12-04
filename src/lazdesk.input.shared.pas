@@ -43,7 +43,7 @@ type
     function RetryRelease: TLdStatus;
   end;
 
-  TLdInputPeer = class(TInterfacedObject, ILdInputInjector, ILdInputRecovery)
+  TLdInputPeer = class(TInterfacedObject, ILdInputInjector, ILdInputRecovery, ILdInputShortcutGate)
   private
     FHub: TLdInputHub;
     FKeep: ILdSharedInput;
@@ -57,6 +57,7 @@ type
     function Inject(const E: TLdInputEvent): TLdStatus;
     procedure ReleaseAll;
     function RetryRelease: TLdStatus;
+    function ShortcutReady: TLdStatus;
   end;
 
 constructor TLdInputHub.Create(const Native: ILdInputInjector);
@@ -157,6 +158,18 @@ function TLdInputPeer.RetryRelease: TLdStatus;
 begin
   Result := FHub.RetryRelease;
   SyncGeneration;
+end;
+
+function TLdInputPeer.ShortcutReady: TLdStatus;
+var
+  I: Integer;
+begin
+  if RetryRelease <> lsOk then Exit(lsAgain);
+  for I := Low(FHub.FKeys) to High(FHub.FKeys) do
+    if FHub.FKeys[I] <> 0 then Exit(lsAgain);
+  for I := Low(FHub.FButtons) to High(FHub.FButtons) do
+    if FHub.FButtons[I] <> 0 then Exit(lsAgain);
+  Result := lsOk;
 end;
 
 function TLdInputPeer.Inject(const E: TLdInputEvent): TLdStatus;

@@ -47,6 +47,12 @@ type
     function WriteEvent(const Event: TLdRecordEvent): TLdStatus;
   end;
 
+  // Optional exact stop timestamp for asynchronous writers.
+  ILdRecordingFinishAt = interface
+    ['{55158706-B73D-4C5F-9D91-0A16BA919110}']
+    function FinishAt(TimeMs: QWord): TLdStatus;
+  end;
+
   ILdRecordingReader = interface
     ['{6B4C41F2-7FC8-4A96-AFD8-197F42A61A24}']
     // Encoded-frame compatibility API. Rejects differential recordings.
@@ -143,7 +149,7 @@ type
     TimeMs: QWord;
   end;
   TLdWriter = class(TInterfacedObject, ILdRecordingWriter, ILdEncodedSink,
-    ILdSessionRecordingWriter, ILdCursorSink)
+    ILdSessionRecordingWriter, ILdCursorSink, ILdRecordingFinishAt)
   private
     fStream: TFileStream;
     fProtector: ILdProtector;
@@ -162,6 +168,7 @@ type
     function ConsumeEncoded(const Encoded: TLdEncoded): TLdStatus;
     function ConsumeCursor(const Cursor: TLdCursor): TLdStatus;
     function Finish: TLdStatus;
+    function FinishAt(TimeMs: QWord): TLdStatus;
   end;
 
   TLdReader = class(TInterfacedObject, ILdRecordingReader, ILdSessionRecordingReader,
@@ -439,6 +446,11 @@ begin
 end;
 
 function TLdWriter.Finish: TLdStatus;
+begin
+  Result := FinishAt(ElapsedMs);
+end;
+
+function TLdWriter.FinishAt(TimeMs: QWord): TLdStatus;
 var
   E: TLdRecordEvent;
 begin
@@ -449,7 +461,7 @@ begin
   else
   begin
     E := Default(TLdRecordEvent);
-    E.TimeMs := ElapsedMs;
+    E.TimeMs := TimeMs;
     if E.TimeMs < fLastTime then
       E.TimeMs := fLastTime;
     Result := WriteBlock(PackEvent(E));

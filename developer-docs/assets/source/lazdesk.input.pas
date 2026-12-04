@@ -12,6 +12,8 @@ const
   // A keyboard text commit, not bulk clipboard data.
   LDMaxInputText = 64;
   LDMaxTextReceipts = 64;
+  LDMaxShortcutKeys = 8;
+  LDMaxShortcutReceipts = 16;
 
 type
   TLdInputKind = (ikMove, ikButton, ikKey, ikWheel, ikText);
@@ -26,6 +28,14 @@ type
   end;
 
   TLdInputEvents = array of TLdInputEvent;
+  TLdShortcutKeys = array of Word;
+  // Applied counts logical press/release events, NOT a guarantee that the
+  // target application executed the shortcut. No automatic replay.
+  TLdShortcutReceipt = record
+    RequestId: QWord;
+    Requested, Applied: Word;
+    Status: TLdStatus;
+  end;
 
   // A receipt reports the confirmed prefix, not a promise that the
   // application accepted the characters. Never replay a failed suffix
@@ -49,6 +59,13 @@ type
     function RetryRelease: TLdStatus;
   end;
 
+  // Optional gate for arbiters with multiple input owners. Shortcut requests
+  // require an idle logical keyboard and mouse across all peers.
+  ILdInputShortcutGate = interface
+    ['{50306E8C-1C8A-42BD-B54B-041310D62100}']
+    function ShortcutReady: TLdStatus;
+  end;
+
   TLdKeyAction = procedure(Key: Word; Down: Boolean) of object;
 
   // Windows right Alt may be accompanied by a synthetic Ctrl. Suppress
@@ -69,6 +86,7 @@ type
   end;
 
 function ValidInput(const E: TLdInputEvent): Boolean;
+function BuildShortcut(const Keys: array of Word; out Events: TLdInputEvents): Boolean;
 // Decode a complete UTF-8 keyboard commit to Unicode scalar events. Invalid
 // or control sequences produce no events; no locale/codepage conversion.
 function DecodeInputText(const UTF8: RawByteString; out Events: TLdInputEvents): Boolean;
@@ -138,6 +156,32 @@ begin
   else
     Result := False;
   end;
+end;
+
+function BuildShortcut(const Keys: array of Word; out Events: TLdInputEvents): Boolean;
+var
+  I, J, N: Integer;
+begin
+  Events := nil;
+  N := Length(Keys);
+  Result := False;
+  if (N < 1) or (N > LDMaxShortcutKeys) then Exit;
+  for I := 0 to N - 1 do
+  begin
+    if (Keys[I] < 1) or (Keys[I] > 255) then Exit;
+    for J := 0 to I - 1 do
+      if Keys[I] = Keys[J] then Exit;
+  end;
+  SetLength(Events, 2 * N);
+  for I := 0 to N - 1 do
+  begin
+    Events[I].Kind := ikKey;
+    Events[I].Code := Keys[I];
+    Events[I].Down := True;
+    Events[2 * N - 1 - I] := Events[I];
+    Events[2 * N - 1 - I].Down := False;
+  end;
+  Result := True;
 end;
 
 function IsPrintableKey(Key: Word): Boolean;

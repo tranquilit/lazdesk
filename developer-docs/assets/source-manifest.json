@@ -18,6 +18,12 @@
     "evidence_rows": 2
   },
   {
+    "unit": "lazdesk.clipboard.sync",
+    "sha256": "b6022a3c80641d5056d2bfb366996bc514847f0f3cfba1e350fd3e287a3b0494",
+    "lines": 239,
+    "evidence_rows": 2
+  },
+  {
     "unit": "lazdesk.codec.h264",
     "sha256": "adfb9bcc5bbb79c512ebd86ac94ed01d5a884fabe388b3b95d5bc564d05c4177",
     "lines": 179,
@@ -43,7 +49,7 @@
   },
   {
     "unit": "lazdesk.core",
-    "sha256": "50824218ebae7f556047577ed881a290b106c678b3f3a4fd62a7360095d0fb6b",
+    "sha256": "27c49bb3dc0da232d38f0ec22054ff3ac10059430ce8779205a7c3d8ab1641c5",
     "lines": 318,
     "evidence_rows": 2
   },
@@ -66,6 +72,12 @@
     "evidence_rows": 0
   },
   {
+    "unit": "lazdesk.desktop.worker",
+    "sha256": "3f158a5f159ccc1b303fdf17257f04ad6a4a508970971ba32aaa779ac3ef6fb0",
+    "lines": 743,
+    "evidence_rows": 0
+  },
+  {
     "unit": "lazdesk.flow",
     "sha256": "15e6a43714bd79cf385e2b43c60283fc2634f526f839d22430216dec7c84cc4f",
     "lines": 110,
@@ -79,15 +91,21 @@
   },
   {
     "unit": "lazdesk.input",
-    "sha256": "1db082225b4215f64011c2699324db8892af6ba7a99af0fd7c50f5598426701b",
-    "lines": 226,
+    "sha256": "21e9cba97b6b4dd680401fdc423f497ec789da7a25fb3d4f2d5d5e62b31b8022",
+    "lines": 270,
     "evidence_rows": 0
   },
   {
     "unit": "lazdesk.input.shared",
-    "sha256": "53f95fd86d80a569572522f54c5189e53a23ed292190f148e60f35ff9add78be",
-    "lines": 265,
+    "sha256": "65ac79b50d59ddd94589490f80eccfe3af58dc17e06920d773bb65e18327d227",
+    "lines": 278,
     "evidence_rows": 1
+  },
+  {
+    "unit": "lazdesk.metrics",
+    "sha256": "de6b26e319e630d5065037ded5a0ce24195bb19c06b7c8644054c6decc4ecf15",
+    "lines": 35,
+    "evidence_rows": 0
   },
   {
     "unit": "lazdesk.pipeline",
@@ -97,9 +115,9 @@
   },
   {
     "unit": "lazdesk.platform.native",
-    "sha256": "96d78bb585f7b8b7960fe78b5f8e41b459ec526f719e31c5e8273a913362307a",
-    "lines": 1409,
-    "evidence_rows": 2
+    "sha256": "2035adecacc1516de0c6286bf3099c44549ef2b58456c0c897d45f226d4e8031",
+    "lines": 1452,
+    "evidence_rows": 3
   },
   {
     "unit": "lazdesk.presentation",
@@ -109,14 +127,14 @@
   },
   {
     "unit": "lazdesk.processing",
-    "sha256": "66ba6a6a259d032905fa8c30483a824d51108720bded1dbf4d01e9b3b7096fe7",
-    "lines": 262,
+    "sha256": "f275c20bcfcca892e80af224a24223a7fde3947ccc81f91bd6450ef217c3caf4",
+    "lines": 272,
     "evidence_rows": 5
   },
   {
     "unit": "lazdesk.protocol",
-    "sha256": "6b0b599bd9a386136b43fabbbc49a773dd969eb74c03635a1501f5119c3bc195",
-    "lines": 131,
+    "sha256": "c429e5b5091f4af000b212a8a85bb7555fa0e5b7d217a503e8cbd742c9e86523",
+    "lines": 191,
     "evidence_rows": 0
   },
   {
@@ -127,9 +145,15 @@
   },
   {
     "unit": "lazdesk.recording",
-    "sha256": "05a5d514cff8db6347932ff7c1fa8af3e67166d6cc785519b361ba6e0a391207",
-    "lines": 1047,
+    "sha256": "14419450173e9b04e6b400e97449d102ff6b9b7c44a9ceca78db5260bc35fcd3",
+    "lines": 1059,
     "evidence_rows": 12
+  },
+  {
+    "unit": "lazdesk.recording.session",
+    "sha256": "766160cb44c2cbd170dd05abff8649efa997329d9ee29a0a36d3fa93ad93c7f0",
+    "lines": 693,
+    "evidence_rows": 0
   },
   {
     "unit": "lazdesk.recording.timeline",
@@ -181,9 +205,9 @@
   },
   {
     "unit": "lazdesk.session",
-    "sha256": "22011e617c998ec1dcc3e07eb05408bd017550d80a62be6d0c35395956e57d41",
-    "lines": 2492,
-    "evidence_rows": 23
+    "sha256": "83346e41bea9003a3923cc26b8dfc7b1864a1bbb95ea66f03cc0a49b54cbf2d7",
+    "lines": 2841,
+    "evidence_rows": 26
   },
   {
     "unit": "lazdesk.surface.pool",
@@ -217,7 +241,7 @@
   },
   {
     "unit": "lazdesk.transport.websocket",
-    "sha256": "5a118ca1ce84ce4c4b922cc4a62be198d60e365965ceaac5d0a9b0e753bd5161",
+    "sha256": "edd307435f7edba710756e704e4401d6a918a7bb062feb61710e882aa7e50579",
     "lines": 518,
     "evidence_rows": 0
   },

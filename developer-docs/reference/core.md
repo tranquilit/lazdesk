@@ -74,7 +74,7 @@ const
   LDMaxPayload = 8 * 1024 * 1024; // per transport message
   LDMaxEncodedBytes = LDMaxPixels * 8; // worst-case RLE, independent of transport
   LDMaxText = 65536;
-  LDVersion = 7;
+  LDVersion = 8;
   LDMaxDisplays = 64;
   LDMaxDisplayName = 128;
   LDMaxPatches = 128;

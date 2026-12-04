@@ -132,3 +132,9 @@ bloque les nouvelles injections jusqu'à la récupération native disponible.
 Le mode exclusif est conservé par défaut. Les permissions, l'intention et la
 fraîcheur de l'image sont distinctes. Les ressources et l'arbitre restent sur
 le thread propriétaire ; aucune gestion de concurrence native n'est ajoutée.
+
+## Compléments 0.4.1
+
+- `desktop.worker` (Core) : factory, garde, capture, curseur, input et clipboard sur un thread propriétaire ; RPC synchrones possibles, snapshots et révision contrôlés. `platform.native` propose la factory Windows/X11. Le worker autonome `capture.worker` reste distinct.
+- `recording.session` : observateur synchrone ou worker FIFO borné, détachement en cours de session, file instrumentée, writer exclusif, erreurs bloquant la finalisation. `ILdRecordingFinishAt` préserve la durée relative.
+- Protocole v8 : `ShortcutRequest` / `ShortcutReceipt`, séquences indépendantes, entrée groupée validée par l'arbitre. Pas d'atomicité OS ; aucun changement LDREC002.

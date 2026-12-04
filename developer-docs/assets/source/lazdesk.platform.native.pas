@@ -31,6 +31,10 @@ function CreateNativeInput(const Desktop: ILdNativeDesktop): ILdInputInjector; o
 function CreateNativeClipboard: ILdClipboard;
 function CreateNativeDisplays: ILdDisplayProvider;
 function CreateNativeCursor(const Desktop: ILdDesktopContext): ILdCursorProvider;
+// Opt-in: Windows GDI/DXGI and X11. The proxy also exposes guard, cursor,
+// input and clipboard interfaces; native handles never leave the worker.
+function CreateNativeDesktopWorker(const Options: TLdCaptureOptions;
+  NeedClipboard, AllowUnverified: Boolean): ILdCapture;
 
 implementation
 
@@ -63,7 +67,8 @@ uses
   kvm_capture_mac,
   kvm_inject_mac,
   {$ENDIF}
-  lazdesk.processing;
+  lazdesk.processing,
+  lazdesk.desktop.worker;
 
 type
   ILdNativeMonitor = interface
@@ -1382,6 +1387,44 @@ end;
 function CreateNativeClipboard: ILdClipboard;
 begin
   Result := TLdNativeClip.Create;
+end;
+
+procedure NativeWorkerFactory(const Options: TLdCaptureOptions;
+  NeedClipboard: Boolean; out Services: TLdDesktopServices);
+var
+  Desktop: ILdNativeDesktop;
+begin
+  Services := Default(TLdDesktopServices);
+  Desktop := CreateNativeDesktop(Options);
+  Services.Capture := CreateNativeCapture(Desktop);
+  Services.Cursor := CreateNativeCursor(Desktop);
+  if Options.AllowInput then
+    Services.Input := CreateNativeInput(Desktop);
+  if NeedClipboard then
+    Services.Clipboard := CreateNativeClipboard;
+end;
+
+function CreateNativeDesktopWorker(const Options: TLdCaptureOptions;
+  NeedClipboard, AllowUnverified: Boolean): ILdCapture;
+var
+  Name: string;
+begin
+  Name := LowerCase(Options.Backend);
+  {$IFDEF WINDOWS}
+  if (Name <> 'auto') and (Name <> 'gdi') and (Name <> 'dxgi') then
+    raise ELazDesk.Create('Native desktop worker requires GDI or DXGI');
+  {$ELSE}
+    {$IFDEF LINUX}
+    if (Name = 'auto') and (LowerCase(GetEnvironmentVariable('XDG_SESSION_TYPE')) = 'wayland') then
+      raise ELazDesk.Create('Wayland portal capture must use the synchronous native context');
+    if (Name <> 'auto') and (Name <> 'x11') then
+      raise ELazDesk.Create('Native desktop worker requires X11');
+    {$ELSE}
+    raise ELazDesk.Create('Native desktop worker is not available on this platform');
+    {$ENDIF}
+  {$ENDIF}
+  Result := CreateDesktopWorker(Options, @NativeWorkerFactory,
+    NeedClipboard, AllowUnverified, True);
 end;
 
 function NativeFactory(const O: TLdCaptureOptions): ILdCapture;

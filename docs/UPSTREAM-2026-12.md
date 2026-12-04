@@ -57,24 +57,24 @@ Les statuts décrivent les sources, non une validation en conditions réelles. P
 
 | Priorité | Chantier | État actuel | Critère de sortie |
 |---|---|---|---|
-| P0.1 | Compilation et régression native | Bloqué ici (FPC/Lazarus absents) | 17 exemples, 3 applications, paquets et tests FPC compilés ; Windows/X11, puis Wayland/macOS ; tests clavier AZERTY et multi-écran réels |
+| P0.1 | Compilation et régression native | Bloqué ici (FPC/Lazarus absents) | 18 exemples, 3 applications, paquets et tests FPC compilés ; Windows/X11, puis Wayland/macOS ; tests clavier AZERTY et multi-écran réels |
 | P0.2 | Contrôle partagé, dynamique, libérations | Code 0.3.9 ; opt-in | Deux contrôleurs sur vrai bureau, Ctrl/AltGr, boutons, déconnexion et récupération native ; absence de touches coincées |
 | P0.3 | Reprise sûre du même bureau | Partielle depuis 0.3.2 | Distinguer indisponibilité temporaire et changement d'identité ; autorisation révoquée terminale ; ACK frais avant contrôle ; UAC sans injection dans le bureau sécurisé |
 | P0.4 | Transport et latence | Fragments à fenêtre de 3, ACK/NACK, files bornées | Mesurer congestion, débit et mémoire, tester perte/retard et multi-client ; récupérer les tests historiques ; faire évoluer les crédits vidéo sans casser les références |
-| P1.1 | Enregistrement des vraies sessions | LDREC002, timeline, capture locale réelle | Observateur de session non bloquant ; distinguer demandes et résultats, consentement et pistes sensibles opt-in, références vidéo valides ; test client/serveur ; aucun hook global |
-| P1.2 | Presse-papiers | Lecture asynchrone, annulation et droits séparés | Synchronisation optionnelle, anti-écho, transactions, limites, gestion native crBusy ; tests X11 et Windows |
-| P1.3 | Capture native dédiée | Worker autonome, serveur synthétique seulement | Contextes capture/curseur/garde/injection correctement possédés et arrêtés ; mesure latence et garde réévalué avant publication |
-| P1.4 | Multi-écran et ergonomie | Vues, fusion, détachement ; correctifs drag et redraw 0.3.9 | Répartition locale, raccourcis atomiques, rendu curseur natif Windows si pertinent, ajout/retrait sûr d'écran, Wayland/macOS dans la limite du portail |
-| P1.5 | Instrumentation et moteur vidéo | Tuiles versionnées, JPEG parallèle, pool, rendu partiel | Métriques capture/encodage/transport/décodage/rendu ; regroupement de régions, plusieurs lots logiques en vol après validation des références |
+| P1.1 | Enregistrement des vraies sessions | Observateurs asynchrones 0.4.1, attache/détache, LDREC002 et marqueurs de participant | Observateur de session non bloquant ; distinguer demandes et résultats, consentement et pistes sensibles opt-in, références vidéo valides ; test client/serveur ; aucun hook global |
+| P1.2 | Presse-papiers | Synchronisation optionnelle 0.4.0, anti-écho, droits séparés | Synchronisation optionnelle, anti-écho, transactions, limites, gestion native crBusy ; tests X11 et Windows |
+| P1.3 | Capture native dédiée | Proxy de contexte natif 0.4.1, Windows/X11 opt-in ; RPC encore synchrones | Contextes capture/curseur/garde/injection correctement possédés et arrêtés ; mesure latence et garde réévalué avant publication |
+| P1.4 | Multi-écran et ergonomie | Vues, fusion, détachement ; répartition locale 0.4.0 ; raccourcis groupés v8 | Répartition locale, raccourcis atomiques, rendu curseur natif Windows si pertinent, ajout/retrait sûr d'écran, Wayland/macOS dans la limite du portail |
+| P1.5 | Instrumentation et moteur vidéo | Tuiles versionnées, JPEG parallèle, pool, rendu partiel, mesures et regroupement horizontal 0.4.0, métriques worker/file 0.4.1 | Métriques capture/encodage/transport/décodage/rendu ; regroupement de régions, plusieurs lots logiques en vol après validation des références |
 | P2.1 | Profils adaptatifs et codecs | FPS/qualité globaux ; JPEG Pascal disponible | Profils mutualisés par clients, résolution et négociation codecs, coordonnées correctes ; codec logiciel sans perte supplémentaire (SynLZ à étudier) |
 | P2.2 | Distribution autonome | Linkage statique historique non raccordé | Builds et packages documentés par OS/architecture, dépendances facultatives, licences et CI |
 | P2.3 | Vidéo standard et lecteur | LDREC002, index en mémoire, GUI claire uniquement | AVI/MJPEG portable, export MP4 facultatif via FFmpeg, lecture chiffrée, indexation/seek asynchrones et index persistant |
 
-Ordre recommandé : valider P0 avant de multiplier les fonctionnalités. Placer l'enregistrement de session devant les profils adaptatifs. Ne pas confondre capture vidéo locale (déjà disponible) et enregistrement des événements de prise en main (observateur à ajouter). Les frappes locales globales ne font pas partie de cette feuille de route.
+Ordre recommandé : valider P0 avant de multiplier les fonctionnalités. Placer l'enregistrement de session devant les profils adaptatifs. Ne pas confondre capture vidéo locale (déjà disponible) et enregistrement des événements de prise en main (observateur optionnel depuis 0.4.0). Les frappes locales globales ne font pas partie de cette feuille de route.
 
 ## Décisions de la tranche
 
 - Mode exclusif par défaut pour compatibilité des intégrations. En mode partagé, un seul pointeur physique ; les modificateurs restent partagés au niveau du système et des actions concurrentes peuvent interférer. En cas d'erreur native, libération globale de sécurité et invalidation des états logiques, sans rejouer les entrées.
 - Autorisation de presse-papiers indépendante, contrairement à la nouvelle politique de LazDesk original. Aucun changement de TLS, OpenDirect ou de garde Linux.
-- Reprise sur refus du garde non implémentée : ne pas traiter un refus de sécurité comme un changement de résolution. Protocole réseau v7 incompatible avec v6 ; LDREC002 inchangé, ancien lecteur susceptible d'ignorer le marqueur XOR.
+- Reprise sur refus du garde non implémentée : ne pas traiter un refus de sécurité comme un changement de résolution. Protocole réseau v8 incompatible avec v7 ; LDREC002 inchangé, ancien lecteur susceptible d'ignorer le marqueur XOR.
 - Les tests Python de sources ne prouvent pas la compilation Pascal. Les scénarios réels Windows, LCL et multi-client restent à exécuter. Ne pas considérer cette tranche comme une parité complète.

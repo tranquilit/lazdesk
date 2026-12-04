@@ -1,5 +1,5 @@
 site_name: LazDesk Next | Developer Documentation
-site_description: LazDesk Next v0.3.9 developer guides and API reference
+site_description: LazDesk Next v0.4.1 developer guides and API reference
 docs_dir: developer-docs
 site_dir: site
 use_directory_urls: false
@@ -51,6 +51,7 @@ nav:
     - Capture — source contracts and factories: reference/capture.md
     - Threaded standalone capture: reference/capture.worker.md
     - Desktop context, guard and revision: reference/desktop.md
+    - Desktop services worker: reference/desktop.worker.md
     - Native capture, input, cursor and clipboard: reference/platform.native.md
   - Media and pipelines:
     - Image processing and damage detection: reference/processing.md
@@ -66,6 +67,7 @@ nav:
     - Adaptive rate policy: reference/flow.md
     - Asynchronous media jobs: reference/video.worker.md
     - Bounded logical video fragmentation: reference/video.fragments.md
+    - Timing counters: reference/metrics.md
   - Presentation and input:
     - Deferred presentation queue: reference/presentation.md
     - LCL renderer and shared viewports: reference/renderer.lcl.md
@@ -75,6 +77,7 @@ nav:
     - Input events, Unicode and AltGr: reference/input.md
     - Shared physical input arbiter: reference/input.shared.md
     - Clipboard (text only): reference/clipboard.md
+    - Automatic clipboard synchronization: reference/clipboard.sync.md
   - Network and security:
     - Transport and bounded mailboxes: reference/transport.md
     - In-process memory transport: reference/transport.memory.md
@@ -84,12 +87,13 @@ nav:
     - WebSocket tunnel rendezvous: reference/tunnel.websocket.md
     - Authentication, authorization and protection contracts: reference/security.md
     - AES-GCM storage protection and random tokens: reference/security.mormot.md
-    - Protocol envelope v7: reference/protocol.md
+    - Protocol envelope v8: reference/protocol.md
     - Portable little-endian serialization: reference/serialization.md
     - Remote sessions — server and client: reference/session.md
   - Recording:
     - LDREC writer, reader and playback: reference/recording.md
     - Record an authorized capture: reference/recording.capture.md
+    - Remote session recording: reference/recording.session.md
     - Event timeline and track classification: reference/recording.timeline.md
   - Convenience:
     - Runtime registration aggregator: reference/runtime.md
@@ -97,7 +101,7 @@ nav:
 - Technical reference:
   - Platform support: technical/platforms.md
   - Threading and ownership: technical/threading.md
-  - Protocol v7: technical/protocol.md
+  - Protocol v8: technical/protocol.md
   - LDREC format: technical/ldrec.md
   - Troubleshooting: technical/troubleshooting.md
   - Validation: technical/validation.md

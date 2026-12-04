@@ -1,6 +1,6 @@
 # LazDesk Next — Developer guide
 
-**Version 0.3.9 · Free Pascal / Lazarus · protocol 7 · LDREC001/002**
+**Version 0.4.1 · Free Pascal / Lazarus · protocol 8 · LDREC001/002**
 
 LazDesk Next is a modular toolkit for desktop capture, image processing, remote sessions and recording. Use the individual interfaces or combine them; the reference server and viewer are applications, not required dependencies.
 

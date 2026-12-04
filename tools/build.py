@@ -101,7 +101,7 @@ elif args.target == 'examples-smoke':
     # Synthetic deterministic console demos, no real desktop or network.
     # Keep generated images and recordings out of the user's project folder.
     for name in ['quick_start', 'tutorial_session', 'processing_demo', 'codec_roundtrip', 'delta_roundtrip',
-                 'record_play', 'memory_session']:
+                 'record_play', 'memory_session', 'recorded_session']:
         exe = compile_program(ROOT / 'examples' / f'{name}.lpr',
                               vendor=(name in ('codec_roundtrip', 'tutorial_session')))
         with tempfile.TemporaryDirectory(prefix=name + '-') as folder:
@@ -112,7 +112,7 @@ elif args.target == 'examples':
     for name, vendor in [
         ('quick_start', False), ('tutorial_session', True), ('capture_ppm', True), ('processing_demo', False),
         ('codec_roundtrip', True), ('delta_roundtrip', False),
-        ('record_play', False), ('memory_session', False),
+        ('record_play', False), ('memory_session', False), ('recorded_session', False),
         ('session_capture_cli', True),
     ]:
         compile_program(ROOT / 'examples' / f'{name}.lpr', vendor=vendor)

@@ -22,6 +22,8 @@ Require(ConvertFrame(Small, pfBGRX32, Converted), 'convert');
 
 **Risk:** no high-quality interpolation, GPU path or arbitrary stride support. Damage detection compares bytes (including fourth channel), not perceptual content. When scaling a source used for control, keep layout, cursor and input mapping consistent. Separate processing per branch with `TLdProcessSink`.
 
+**v0.4.1:** the ordinary damage detector merges horizontally adjacent changed tiles within a row, without expanding the union; comparison uses both strides independently. Cached tiles remain separate.
+
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 

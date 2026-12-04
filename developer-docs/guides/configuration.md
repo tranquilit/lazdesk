@@ -24,9 +24,21 @@ Use `--name=value` for values and `--flag` for switches (no spaces around `=`). 
 | `--sync-video` | off | Disable async encoding; H.264 reference app is synchronous |
 | `--no-tile-cache` | off | Disable versioned tiles, not ordinary deltas |
 | `--tile-size=N` | `256` | 64–1024 for async cache; may increase internally to respect patch bound |
-| `--async-capture` | off | Only `synthetic` backend in reference server; not native, not synthetic-dual |
+| `--async-capture` | off | Opt-in native owner worker: `synthetic`, `synthetic-dual`, Windows GDI/DXGI, X11. Native RPC may wait behind acquisition; no Wayland/macOS |
 | `--min-fps=N` | absent | Enable shared adaptive rate; 1 through configured FPS |
 | `--min-quality=N` | `0` (when adaptation enabled) | Requires `--min-fps`; 0 means FPS-only, otherwise encoder quality interface and <= initial quality |
+
+## Server: recording and measurements
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--record=FILE.ldrec` | absent | Record authorized prepared source images, cursor and connection/control markers; JPEG Pascal async recorder; reject existing file and `.part` |
+| `--record-mouse` | off | Record authorized logical mouse events |
+| `--record-keys` | off | Record keyboard events |
+| `--record-text` | off | Record Unicode events and receipts |
+| `--stats` | off | Print capture/encode/ACK timing, worker and recorder queue counters every five seconds |
+
+Recording tracks require `--record`. Input data is sensitive; reference recordings are cleartext. No clipboard content or global input hook. See [remote recording](../reference/recording.session.md).
 
 ## Server: permissions and transports
 
@@ -73,6 +85,10 @@ Open `applications/client/LazDeskNextClient.lpi`. Labels in the current referenc
 | `Detacher ecran` | — | Separate view on same decoded surface |
 | `Plein ecran (F11)` | — | Toggle active local window full-screen; Ctrl+F11 may go to remote |
 | `Fusion...` | — | Select displays; gaps remain black |
+| `Repartir ecrans` | — | Assign first remote display to main viewer and subsequent displays to remaining local monitors; closes existing detached views |
+| `Presse-papiers auto` | unchecked | Opt-in bidirectional text synchronization using granted permissions; manual buttons disabled while connected |
+| `Enregistrer LDREC` | unchecked | Choose a new recording path on connect; publish on disconnect |
+| `Souris` / `Touches` / `Unicode` | unchecked | Optional input tracks for viewer recording, explicit sensitive-data confirmation |
 | `Connexion` / `Fermer` | — | Connect / disconnect |
 
 Decoder worker enabled except H.264. Deferred presentation is enabled unless `LAZDESK_DEFER_PRESENTATION=0`. `LAZDESK_RAW_IMAGE=0` disables optimized LCL import/DIB path for diagnostic comparison. Windows GDI adapter additionally reads `LAZDESK_GDI_32BIT=1`, `LAZDESK_GDI_CAPTUREBLT=1`, `LAZDESK_GDI_FAST_SCALE=1`; these are diagnostic/native tuning switches, not portable session settings.
@@ -84,3 +100,5 @@ Decoder worker enabled except H.264. Deferred presentation is enabled unless `LA
 ## Programmatic configuration
 
 The API is more flexible than these applications. [Capture](../reference/capture.md), [native context](../reference/platform.native.md), [session](../reference/session.md), [network](../reference/transport.websocket.md) and [recording](../reference/recording.md) pages describe exact parameters, return values and exceptions. For no-network example parameters see [example catalog](examples.md).
+
+Viewer `REC a la connexion` starts recording before polling; `Demarrer REC` / `Arreter REC` starts/stops while connected. Select input tracks before attaching; a failed/overflowed file stays `.part`. `Envoyer raccourci` sends the selected grouped key sequence and displays its receipt.

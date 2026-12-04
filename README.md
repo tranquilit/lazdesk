@@ -1,8 +1,8 @@
-# LazDesk Next — fork expérimental 0.3.9
+# LazDesk Next — fork expérimental 0.4.1
 
 Nouvelle base Free Pascal / Lazarus pour manipuler, traiter, enregistrer et transmettre des bureaux. Le code public est organisé autour de contrats typés, indépendants de la GUI et du transport réseau. Le serveur et le viewer sont des applications de référence, pas des dépendances de la bibliothèque.
 
-**Statut : version de développement ; le demandeur a compilé les applications de la version 0.1, mais les changements 0.3.9 ne sont pas compilés dans l'environnement de livraison.** Les tests Pascal sont fournis, mais n'ont pas été exécutés. Ne pas déployer en production ni exposer un serveur à un réseau non fiable avant compilation, tests natifs et revue de sécurité. Ce fork n'est pas compatible sur le fil avec LazDesk d'origine (lazdesk9). Voir [validation](docs/VALIDATION.md) et [provenance](docs/PROVENANCE.md).
+**Statut : version de développement ; le demandeur a compilé les applications de la version 0.1, mais les changements 0.4.1 ne sont pas compilés dans l'environnement de livraison.** Les tests Pascal sont fournis, mais n'ont pas été exécutés. Ne pas déployer en production ni exposer un serveur à un réseau non fiable avant compilation, tests natifs et revue de sécurité. Ce fork n'est pas compatible sur le fil avec LazDesk d'origine (lazdesk9). Voir [validation](docs/VALIDATION.md) et [provenance](docs/PROVENANCE.md).
 
 ## Comparaison avec LazDesk amont (0.3.9)
 
@@ -15,17 +15,24 @@ maintenues par un autre. Les mouvements partagent cependant le même pointeur.
 Le garde et la référence vidéo fraîche restent nécessaires ; aucun accès au
 bureau sécurisé n'est ajouté. Le presse-papiers conserve ses droits séparés.
 
+## P1 — évolution 0.4.1
+
+- Serveur : `--record=session.ldrec` et éventuellement `--record-mouse`, `--record-keys`, `--record-text` (pistes sensibles). `--stats` affiche les durées capture/encodage/ACK. Les fichiers d'exemple sont non chiffrés, publiés depuis `.part` après Finish réussi.
+- Viewer : enregistrement LDREC à la connexion ou à chaud, avec worker borné, synchronisation texte facultative et répartition des écrans sur les moniteurs locaux. `recorded_session.lpi` illustre les deux observateurs et la synchronisation en mémoire.
+- Regroupement horizontal des tuiles adjacentes dans le détecteur non mis en cache et correction de comparaison avec stride différent. Protocole v8 (raccourcis groupés), LDREC002 inchangé.
+- P1 reste partiel : worker natif Windows/X11 optionnel, raccourcis groupés v8 (pas atomiques au niveau OS). Identifiants structurés des participants, ordonnancement natif non bloquant, curseur système, hotplug et fenêtre logique multiple restent à réaliser. Voir [roadmap active](developer-docs/technical/roadmap.md).
+
 ## Developer documentation (English)
 
 See [Quick start](developer-docs/start/quick-start.md), [full tutorial](developer-docs/guides/full-session.md), and [API reference](developer-docs/reference/index.md). The [included offline HTML site](site/index.html) is generated from the same Markdown; build the genuine Material site with `python -m mkdocs build --strict` after installing the requirements. See [documentation build instructions](DEVELOPER-DOCS.md).
 
 ## Organisation
 
-- `src/` : 42 nouvelles unités `lazdesk.*`, interfaces, implémentations, orchestration.
+- `src/` : 46 nouvelles unités `lazdesk.*`, interfaces, implémentations, orchestration.
 - `vendor/lazdesk/` : briques techniques reprises de LazDesk, isolées derrière les adaptateurs, et bridges natifs. Aucun serveur ou viewer monolithique d'origine.
 - `packages/` : paquets Lazarus ; `LazDeskFull.lpk` rassemble le SDK, `LazDeskRuntime.lpk` sans LCL, `LazDeskCore.lpk` sans dépendances mORMot2 ni OS spécifique.
 - `applications/` : serveur console, viewer Lazarus et relais SOA WebSocket.
-- `examples/` : 17 projets Lazarus indépendants (console et LCL), du traitement local au partage WebSocket/OpenDirect. Voir [le guide des exemples](examples/README.md).
+- `examples/` : 18 projets Lazarus indépendants (console et LCL), du traitement local au partage WebSocket/OpenDirect. Voir [le guide des exemples](examples/README.md).
 - `tests/` : tests portables, JPEG, protection authentifiée mORMot2.
 - `tools/` : génération des projets, compilation et contrôle structurel.
 - `docs/` : architecture, protocole, validation et provenance.
@@ -75,7 +82,7 @@ Le nouveau projet `applications/relay/LazDeskNextRelay.lpi` fournit un relais
 SOA WebSocket mORMot2. Le serveur avec `--relay=HOST` et le viewer avec
 `Tunnel mORMot2 (OpenDirect)` établissent chacun une connexion sortante vers
 le relais. Aucun port d'écoute ni forwarding TCP local chez les extrémités.
-Les messages LazDesk v7 sont authentifiés et chiffrés de bout en bout avec un
+Les messages LazDesk v8 sont authentifiés et chiffrés de bout en bout avec un
 secret indépendant. Voir [le guide complet et la recette](docs/TUNNEL.md),
 avec génération des secrets, lancement des trois applications et test synthétique.
 Le relais est une démonstration pour un groupe de confiance, pas un service public.
@@ -304,7 +311,7 @@ Client.EnableDeferredPresentation; // avant le premier Poll
 Client.PresentPending;
 ```
 
-`CreateThreadedCapture(Options)` dans `lazdesk.capture.worker` crée, utilise et ferme sa source sur le même worker. `Next` côté propriétaire retourne `lsAgain` pendant le travail ; aucune accumulation d'images. Le serveur propose `--backend=synthetic --async-capture` ; le garde, le curseur et les entrées natifs restent sur leur contexte propriétaire. L'aperçu local synthétique utilise aussi ce worker. L'API autonome suppose une factory compatible avec un thread dédié, et ne fournit pas de proxy de garde/curseur/entrées. Ne pas utiliser pour déplacer à l'aveugle les backends natifs d'une session distante. Les appels natifs non annulables peuvent encore retarder la fermeture ; l'initialisation attend la factory. Le moteur serveur ne recouvre pas encore capture et encodage.
+`CreateThreadedCapture(Options)` dans `lazdesk.capture.worker` crée, utilise et ferme sa source sur le même worker. `Next` côté propriétaire retourne `lsAgain` pendant le travail ; aucune accumulation d'images. Le serveur propose `--async-capture` via un proxy complet `CreateDesktopWorker` (sources synthétiques, Windows/X11) ; les autres backends natifs restent synchrones. L'aperçu local synthétique utilise aussi ce worker. L'API autonome suppose une factory compatible avec un thread dédié, et ne fournit pas de proxy de garde/curseur/entrées. Ne pas utiliser pour déplacer à l'aveugle les backends natifs d'une session distante. Les appels natifs non annulables peuvent encore retarder la fermeture ; l'initialisation attend la factory. Le moteur serveur ne recouvre pas encore capture et encodage.
 
 Dans la version 0.3.1, le protocole était encore v4 (`lazdesk-next-4`) ; le format LDREC001 reste inchangé. Les options de sécurité et de transport sont conservées. Reconstruire les paquets et les applications dans Lazarus ; pas de nouveau bridge Linux. Voir la recette dans `docs/VALIDATION.md`.
 
@@ -325,7 +332,7 @@ Les ressources natives restent sur leur thread propriétaire. La reprise ScreenC
 
 ## 0.3.3 : gestion multi-écran
 
-Voir [multi-écran et recette](docs/MULTISCREEN.md). Le protocole v7 transporte la
+Voir [multi-écran et recette](docs/MULTISCREEN.md). Le protocole v8 transporte la
 topologie du bureau déjà autorisé ; le viewer peut afficher un seul écran,
 fusionner une sélection, ou détacher plusieurs écrans avec plein écran F11.
 Toutes les vues partagent la même session, le même décodeur et le même bitmap
@@ -334,3 +341,7 @@ autorisé, sans économie de débit par écran. Windows et X11 exposent la topol
 du bureau virtuel (`--monitor=0`), ScreenCaptureKit reste mono-écran, et Wayland
 expose sa surface autorisée sans inventer de topologie. Pour tester avec deux
 écrans virtuels, utiliser `--backend=synthetic-dual --codec=raw --no-tls`.
+
+### Worker natif, raccourcis et enregistrement à chaud (0.4.1)
+
+`--async-capture` est désormais disponible pour Windows GDI/DXGI et X11 (ainsi que sources synthétiques), avec `CreateNativeDesktopWorker` / `CreateDesktopWorker`. Capture, garde, curseur, entrées et presse-papiers partagent le même thread propriétaire. Les RPC de garde/entrée peuvent néanmoins attendre une acquisition ; aucun contournement du garde ni support de bureau sécurisé. Wayland/macOS restent synchrones. `--stats` distingue durées de capture réelle sur le worker et durées de polling, affiche aussi la pression de la file d'enregistrement. Le viewer propose `Envoyer raccourci` et les receipts. `Demarrer REC` / `Arreter REC` permet d'enregistrer à chaud ; une saturation donne `lsFull` et conserve `.part` non finalisé. Recompiler serveur/client ensemble : `lazdesk-next-8` ; LDREC002 compatible. Voir [référence worker](developer-docs/reference/desktop.worker.md), [recording](developer-docs/reference/recording.session.md) et [protocole](docs/PROTOCOL.md).

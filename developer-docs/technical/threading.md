@@ -6,7 +6,9 @@
 | RemoteServer, ServerSession, RemoteClient | Single application owner thread; keep servicing queues during idle video |
 | ILdMailbox / transport callbacks | Bounded synchronized FIFO; callbacks must not call LCL or session methods directly |
 | Pipeline | Synchronous by default; `TLdPipelineWorker` owns factory-created pipeline on worker |
-| Threaded capture | Owns one capture on worker; no native guard/input/cursor proxy |
+| Threaded standalone capture | Owns one capture on worker; no guard/input/cursor proxy |
+| Desktop services worker | Factory creates capture/guard/input/cursor/clipboard on one worker; owner RPC can block |
+| Async session recorder | Exclusive worker writer/encoder, bounded FIFO; immutable snapshots; Finish drains and joins |
 | Encode/decode workers | Single outstanding immutable job; no concurrent calls to same codec/detector |
 | TLdPresentationQueue | Owner thread; drain on LCL thread; not general cross-thread mailbox |
 | TLdView, native DIB rendering | Main GUI thread; view owned by form |

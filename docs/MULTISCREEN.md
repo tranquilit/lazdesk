@@ -17,7 +17,7 @@ Le worker de capture autonome n'expose pas encore de topologie native. Les limit
 
 ## Recette IDE Lazarus
 
-Recompiler les paquets et les projets serveur et viewer de la même version (sous-protocole `lazdesk-next-7`). Le bridge logind et le format des enregistrements restent inchangés.
+Recompiler les paquets et les projets serveur et viewer de la même version (sous-protocole `lazdesk-next-8`). Le bridge logind et le format des enregistrements restent inchangés.
 
 ```sh
 ./LazDeskNextServer --no-tls --bind=0.0.0.0 --backend=synthetic-dual --codec=raw --fps=15

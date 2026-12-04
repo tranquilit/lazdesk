@@ -2,7 +2,7 @@
 
 Le mode tunnel de LazDesk Next 0.2.2 utilise les classes `TTunnelRelay`,
 `TTunnelLocalClient`, `TTunnelLocalServer` et `OpenDirect()` de mORMot2.
-Il ne transporte pas du TCP/VNC : les messages binaires LazDesk v7 sont les
+Il ne transporte pas du TCP/VNC : les messages binaires LazDesk v8 sont les
 payloads OpenDirect. Il n'y a aucun listener TCP sur le poste partagé ni sur
 le viewer, aucun port de forwarding et aucun serveur WebSocket LazDesk local.
 Les deux extrémités établissent des connexions TCP sortantes (avec les ports

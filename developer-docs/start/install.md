@@ -10,7 +10,7 @@
 | mORMot2 snapshot supplied with the project | Network, OpenDirect and AES-GCM; its source is separate from this archive |
 | Native SDKs / libraries | Platform adapters and optional native codecs; see [platforms](../technical/platforms.md) |
 
-Use a clean checkout. Do not mix `.ppu`/`.o` files or packages from earlier releases. Network endpoints must use protocol 7 on both sides.
+Use a clean checkout. Do not mix `.ppu`/`.o` files or packages from earlier releases. Network endpoints must use protocol 8 on both sides.
 
 ## Packages
 
@@ -47,6 +47,6 @@ python tools/build.py examples-ide --mormot /path/to/mORMot2-master
 python tools/build.py apps --mormot /path/to/mORMot2-master
 ```
 
-`examples` builds console examples (network examples require `--mormot`); `examples-ide` registers packages and builds all 17 example projects. `apps` builds the three reference apps plus local preview. The scripts accept `--fpc`, `--lazbuild` and `MORMOT2_DIR`; `build/` contains direct FPC outputs, Lazarus outputs next to the projects. Run `python tools/build.py --help` for the actual targets.
+`examples` builds console examples (network examples require `--mormot`); `examples-ide` registers packages and builds all 18 example projects. `apps` builds the three reference apps plus local preview. The scripts accept `--fpc`, `--lazbuild` and `MORMOT2_DIR`; `build/` contains direct FPC outputs, Lazarus outputs next to the projects. Run `python tools/build.py --help` for the actual targets.
 
 > **Compatibility:** Lazarus and FPC are not present in the documentation build environment. The project XML and unit references are checked, not the binaries.

@@ -1,6 +1,6 @@
 # Example projects
 
-All 17 examples have matching Lazarus `.lpi` and `.lpr` files in `examples/`. Compile required runtime packages first (see [installation](../start/install.md)). The links provide the exact project and Pascal files; extract the full project archive to compile them with their package dependencies. Run arguments are optional where marked. See the [complete tutorial](full-session.md) and [configuration](configuration.md) for all network and native settings.
+All 18 examples have matching Lazarus `.lpi` and `.lpr` files in `examples/`. Compile required runtime packages first (see [installation](../start/install.md)). The links provide the exact project and Pascal files; extract the full project archive to compile them with their package dependencies. Run arguments are optional where marked. See the [complete tutorial](full-session.md) and [configuration](configuration.md) for all network and native settings.
 
 | Example | Purpose | Direct packages | Run parameters / outcome |
 |---|---|---|---|
@@ -33,3 +33,9 @@ All 17 examples have matching Lazarus `.lpi` and `.lpr` files in `examples/`. Co
 For host-owned tunnels, [direct_embedding.pas](../assets/examples/direct_embedding.pas) is a helper unit, not an independent executable. None of the examples inject native global input; real remote control is in the reference apps with explicit consent.
 
 The examples were checked structurally, not compiled here.
+
+## Recorded remote session
+
+[Project](../assets/examples/recorded_session.lpi) · [Pascal](../assets/examples/recorded_session.lpr). Core-only in-memory example with mock input, automatic bidirectional text clipboard, two LDREC002 files, and ACK timings. Run in an empty working directory.
+
+The `recorded_session` example now starts both asynchronous recorders after the initial frame/baseline, sends a grouped shortcut and consumes its receipt, then detaches and finalizes both without disconnecting. For native worker testing use the reference server with `--async-capture`.

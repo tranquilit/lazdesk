@@ -25,7 +25,9 @@ uses
   lazdesk.flow,
   lazdesk.video.worker,
   lazdesk.video.fragments,
-  lazdesk.presentation;
+  lazdesk.presentation,
+  lazdesk.recording.session,
+  lazdesk.metrics;
 
 type
   TLdSessionState = (ssWaiting, ssActive, ssClosed);
@@ -34,6 +36,13 @@ type
     Captures, FullFrames, DeltaFrames, CursorUpdates, VideoBytes, SkippedUnchanged,
       CongestedTicks, DesktopEpochs: QWord;
     FPS, Quality: Integer;
+    CaptureTime, EncodeTime, AckTime: TLdTiming;
+    ActivePeers, OutstandingFrames: Integer;
+  end;
+  TLdClientStats = record
+    DecodedFrames, RejectedFrames, VideoBytes: QWord;
+    DecodeTime, PresentTime: TLdTiming;
+    QueuedMessages: Integer;
   end;
 
   TLdServerSession = class
@@ -58,6 +67,10 @@ type
     FRejectedFrames: Integer;
     FLastTextId: QWord;
     FLastTextRequest, FLastTextReply: RawByteString;
+    FLastShortcutId: QWord;
+    FLastShortcutRequest, FLastShortcutReply: RawByteString;
+    FHeldKeys: array[1..255] of Boolean;
+    FHeldButtons: array[1..3] of Boolean;
     FClipboardPending: Boolean;
     FClipboardDeadline, FClipboardNextTry: QWord;
     FInputWarning: string;
@@ -68,6 +81,8 @@ type
     FExpectedRevision, FResumeFloor: QWord;
     FAllowUnverified: Boolean;
     FLastError: string;
+    FRecorder: ILdSessionRecorder;
+    FPeerId, FVideoStarted, FAckCount, FLastAckDuration: QWord;
     procedure Fail(const Reason: string);
     function AccessAllowed: Boolean;
     function RevisionCurrent: Boolean;
@@ -76,6 +91,7 @@ type
     function QueueControl(Kind: TLdMessageKind; const Data: RawByteString): TLdStatus;
     procedure FlushControl;
     procedure FlushVideo;
+    procedure ReleaseInputs;
     procedure SuspendInput;
     procedure RetryInputRelease;
     procedure Handle(const Msg: TLdMessage; ControlAvailable, ClipboardAvailable: Boolean);
@@ -83,6 +99,8 @@ type
     function InputFresh(Sequence: QWord): Boolean;
     function InjectInput(const Event: TLdInputEvent): TLdStatus;
     procedure HandleText(const Data: RawByteString);
+    procedure HandleShortcut(const Data: RawByteString);
+    function ShortcutReady: TLdStatus;
     procedure PollClipboard;
     procedure CancelClipboard;
     procedure ReplyClipboard(S: TLdStatus; const Text: RawByteString);
@@ -141,6 +159,8 @@ type
     FRate: TLdAdaptiveRate;
     FQualityControl: ILdEncoderQuality;
     FStats: TLdServerStats;
+    FRecorder: ILdSessionRecorder;
+    FPeerCounter, FEncodeStarted: QWord;
     FTargetFPS: Integer;
     FOnDiagnostic: TLdSessionDiagnostic;
     procedure Diagnostic(const Message: string);
@@ -167,6 +187,9 @@ type
     procedure EnableTileCache;
     procedure EnableAdaptive(MinFPS: Integer; MinQuality: Integer = 0);
     function Stats: TLdServerStats;
+    // Attach/detach on the session owner thread, including active peers.
+    // Detach before caller finalizes. A new recorder gets a current base.
+    procedure SetRecorder(const Recorder: ILdSessionRecorder);
     procedure SetCursorProvider(const Provider: ILdCursorProvider);
     property Stopped: Boolean read FStopped;
     procedure AddPeer(const Transport: ILdTransport);
@@ -206,11 +229,17 @@ type
     FTextSent, FTextReceived, FTextTaken: QWord;
     FTextCounts: array[0..LDMaxTextReceipts - 1] of Word;
     FTextReceipts: array[0..LDMaxTextReceipts - 1] of TLdTextReceipt;
+    FShortcutSent, FShortcutReceived, FShortcutTaken: QWord;
+    FShortcutCounts: array[0..LDMaxShortcutReceipts - 1] of Word;
+    FShortcutReceipts: array[0..LDMaxShortcutReceipts - 1] of TLdShortcutReceipt;
     FRejectedFrames: Integer;
     FClipWaiting, FClipReady: Boolean;
     FClipStatus: TLdStatus;
     FClipText: RawByteString;
     FLastError: string;
+    FRecorder: ILdSessionRecorder;
+    FStats: TLdClientStats;
+    FDecodeStarted: QWord;
     procedure Fail(const Reason: string);
     function Send(Kind: TLdMessageKind; const Data: RawByteString): TLdStatus;
     procedure FlushOutgoing;
@@ -233,6 +262,9 @@ type
     procedure EnableDeferredPresentation;
     function PresentPending: TLdStatus;
     function PresentationStats: TLdPresentationStats;
+    function Stats: TLdClientStats;
+    // Attach/detach on the owner thread; caller finalizes after detaching.
+    procedure SetRecorder(const Recorder: ILdSessionRecorder);
     function SendInput(const E: TLdInputEvent): TLdStatus;
     function RequestControl(Enable: Boolean): TLdStatus;
     function ControlEnabled: Boolean;
@@ -240,6 +272,10 @@ type
     // Acceptance into the local FIFO, not confirmation of native injection.
     function SendText(const UTF8: RawByteString): TLdStatus;
     function TakeTextReceipt(out Receipt: TLdTextReceipt): Boolean;
+    // One ordered request, contiguous press/reverse release on the server.
+    // The logical keyboard/mouse must be idle. Native failure may be partial.
+    function SendShortcut(const Keys: array of Word): TLdStatus;
+    function TakeShortcutReceipt(out Receipt: TLdShortcutReceipt): Boolean;
     function CursorSnapshot(out Cursor: TLdCursor): Boolean;
     function DisplayLayout(out Layout: TLdDisplayLayout): Boolean;
     function DesktopPaused: Boolean;
@@ -378,13 +414,23 @@ begin
   end;
 end;
 
+procedure TLdServerSession.ReleaseInputs;
+begin
+  try
+    if FInput <> nil then FInput.ReleaseAll;
+  finally
+    FillChar(FHeldKeys, SizeOf(FHeldKeys), 0);
+    FillChar(FHeldButtons, SizeOf(FHeldButtons), 0);
+  end;
+end;
+
 procedure TLdServerSession.SuspendInput;
 begin
   if not FInputSuspended then
   begin
     FInputSuspended := True;
     if Controls and (FInput <> nil) then
-      FInput.ReleaseAll;
+      ReleaseInputs;
   end;
 end;
 
@@ -476,15 +522,22 @@ begin
     Exit;
   try
     if Controls and (FInput <> nil) then
-      FInput.ReleaseAll;
+      ReleaseInputs;
   except
   end;
+  if (FState = ssActive) and (FRecorder <> nil) then
+    try
+      FRecorder.Notice(FPeerId, 'disconnected');
+    except
+    end;
   FState := ssClosed;
   FControlEnabled := False;
   FVideoTransfer := Default(TLdVideoTransfer);
   FPermissions := [];
   FLastTextRequest := '';
   FLastTextReply := '';
+  FLastShortcutRequest := '';
+  FLastShortcutReply := '';
   CancelClipboard;
   FControlPending := '';
   FControlCount := 0;
@@ -614,6 +667,13 @@ begin
   except
     Result := lsFailed;
   end;
+  if Result = lsOk then
+    case Event.Kind of
+      ikKey: FHeldKeys[Event.Code] := Event.Down;
+      ikButton: FHeldButtons[Event.Code] := Event.Down;
+    end;
+  if FRecorder <> nil then
+    FRecorder.Input(FPeerId, Event, Result);
   if Result <> lsOk then
   begin
     if not AccessAllowed then
@@ -677,11 +737,86 @@ begin
   end;
   if FState = ssClosed then
     Exit;
+  if FRecorder <> nil then
+    FRecorder.Receipt(FPeerId, Receipt);
   FLastTextId := Receipt.RequestId;
   FLastTextRequest := Data;
   FLastTextReply := PackTextReceipt(Receipt);
   if (FLastTextReply = '') or (QueueControl(mkTextReceipt, FLastTextReply) <> lsOk) then
     Fail('Unable to queue text receipt');
+end;
+
+function TLdServerSession.ShortcutReady: TLdStatus;
+var
+  Gate: ILdInputShortcutGate;
+  Recovery: ILdInputRecovery;
+  I: Integer;
+begin
+  if Supports(FInput, ILdInputShortcutGate, Gate) then Exit(Gate.ShortcutReady);
+  if Supports(FInput, ILdInputRecovery, Recovery) and (Recovery.RetryRelease <> lsOk) then
+    Exit(lsAgain);
+  for I := Low(FHeldKeys) to High(FHeldKeys) do
+    if FHeldKeys[I] then Exit(lsAgain);
+  for I := Low(FHeldButtons) to High(FHeldButtons) do
+    if FHeldButtons[I] then Exit(lsAgain);
+  Result := lsOk;
+end;
+
+procedure TLdServerSession.HandleShortcut(const Data: RawByteString);
+var
+  Keys: TLdShortcutKeys;
+  Events: TLdInputEvents;
+  Receipt: TLdShortcutReceipt;
+  I: Integer;
+begin
+  if (Length(Data) < 17) or (Length(Data) > 16 + LDMaxShortcutKeys) or
+     not UnpackShortcutKeys(Copy(Data, 17, MaxInt), Keys) or
+     not BuildShortcut(Keys, Events) or not (lpKeyboard in FPermissions) or
+     (FInput = nil) then
+  begin
+    Fail('Invalid or unauthorized shortcut request');
+    Exit;
+  end;
+  Receipt := Default(TLdShortcutReceipt);
+  Receipt.RequestId := Get64(Data, 9);
+  if (Receipt.RequestId <> 0) and (Receipt.RequestId = FLastShortcutId) and
+     (Data = FLastShortcutRequest) then
+  begin
+    if QueueControl(mkShortcutReceipt, FLastShortcutReply) <> lsOk then
+      Fail('Shortcut receipt queue full');
+    Exit;
+  end;
+  if (Receipt.RequestId = 0) or (Receipt.RequestId <= FLastShortcutId) or
+     (Receipt.RequestId - FLastShortcutId <> 1) then
+  begin
+    Fail('Invalid shortcut request sequence');
+    Exit;
+  end;
+  Receipt.Requested := Length(Events);
+  if not InputFresh(Get64(Data, 1)) then
+    Receipt.Status := lsDenied
+  else
+  begin
+    Receipt.Status := ShortcutReady;
+    if (Receipt.Status = lsOk) and not ReserveInput(Length(Events)) then
+      Receipt.Status := lsAgain;
+    if Receipt.Status = lsOk then
+      for I := 0 to High(Events) do
+      begin
+        Receipt.Status := InjectInput(Events[I]);
+        if Receipt.Status <> lsOk then Break;
+        Inc(Receipt.Applied);
+      end;
+  end;
+  if FState = ssClosed then Exit;
+  if FRecorder <> nil then
+    FRecorder.Notice(FPeerId, RawByteString('shortcut result=' + StatusText(Receipt.Status) +
+      ' applied=' + IntToStr(Receipt.Applied) + '/' + IntToStr(Receipt.Requested)));
+  FLastShortcutId := Receipt.RequestId;
+  FLastShortcutRequest := Data;
+  FLastShortcutReply := PackShortcutReceipt(Receipt);
+  if (FLastShortcutReply = '') or (QueueControl(mkShortcutReceipt, FLastShortcutReply) <> lsOk) then
+    Fail('Unable to queue shortcut receipt');
 end;
 
 procedure TLdServerSession.Handle(const Msg: TLdMessage;
@@ -742,6 +877,9 @@ begin
       Exit;
     end;
     FState := ssActive;
+    if FRecorder <> nil then
+      FRecorder.Notice(FPeerId, RawByteString('connected control=' +
+        BoolToStr(FControlEnabled, True)));
     if (FResumeFloor <> 0) and
        (QueueControl(mkDesktopEpoch, PackAck(FResumeFloor)) <> lsOk) then
       Fail('Unable to queue initial desktop epoch');
@@ -758,12 +896,15 @@ begin
         if Msg.Data[1] = #0 then
         begin
           if Controls and (FInput <> nil) then
-            FInput.ReleaseAll;
+            ReleaseInputs;
           FControlEnabled := False;
         end
         else if ControlAvailable and (FInput <> nil) and
           ((FPermissions * [lpMouse, lpKeyboard]) <> []) then
           FControlEnabled := True;
+        if FRecorder <> nil then
+          FRecorder.Notice(FPeerId, RawByteString('control=' +
+            BoolToStr(FControlEnabled, True)));
         // Authorization is distinct from intent; InputFresh still requires
         // current desktop revision and ACK. A paused viewer may opt out.
         if QueueControl(mkControlState, AnsiChar(Ord(FControlEnabled))) <> lsOk then
@@ -798,6 +939,8 @@ begin
         FHaveFrame := True;
         FInputSuspended := False;
         FLastAck := GetTickCount64;
+        Inc(FAckCount);
+        FLastAckDuration := FLastAck - FVideoStarted;
         FLastAckSeq := Seq;
       end;
     mkFrameNack:
@@ -828,6 +971,8 @@ begin
       end;
     mkTextRequest:
       HandleText(Msg.Data);
+    mkShortcutRequest:
+      HandleShortcut(Msg.Data);
     mkResetInput:
       begin
         if Msg.Data <> '' then
@@ -836,7 +981,11 @@ begin
           Exit;
         end;
         if Controls and (FInput <> nil) then
-          FInput.ReleaseAll;
+        begin
+          ReleaseInputs;
+          if FRecorder <> nil then
+            FRecorder.Notice(FPeerId, 'input reset');
+        end;
       end;
     mkInput:
       begin
@@ -1047,6 +1196,7 @@ begin
   begin
     FWaitingAck := Seq;
     FAckTime := GetTickCount64;
+    FVideoStarted := FAckTime;
   end
   else if not (Result in [lsFull, lsAgain]) then
     Fail(TransportFailure(FTransport, 'Video send failed: ' + StatusText(Result)));
@@ -1163,6 +1313,11 @@ begin
   begin
     FResumeFloor := FirstSequence;
     Inc(FStats.DesktopEpochs);
+    if FRecorder <> nil then
+    begin
+      FRecorder.Notice(0, 'desktop paused');
+      FRecorder.Cursor(Default(TLdCursor));
+    end;
     Diagnostic('Desktop paused; new video epoch at sequence ' +
       IntToStr(FResumeFloor) + ': ' + Reason);
     for I := 0 to High(FSessions) do
@@ -1234,6 +1389,15 @@ begin
   end;
   if S <> lsOk then
     C := Default(TLdCursor); // clear stale overlay on unsupported/transient status
+  if not CheckDesktop then
+  begin
+    StopSharing;
+    Exit;
+  end;
+  if FDesktopPaused then
+    Exit;
+  if FRecorder <> nil then
+    FRecorder.Cursor(C);
   Data := PackCursor(C);
   if Data = '' then
     Data := PackCursor(Default(TLdCursor));
@@ -1286,8 +1450,39 @@ begin
 end;
 
 function TLdRemoteServer.Stats: TLdServerStats;
+var
+  I: Integer;
 begin
   Result := FStats;
+  for I := 0 to High(FSessions) do
+    if FSessions[I].State = ssActive then
+    begin
+      Inc(Result.ActivePeers);
+      if FSessions[I].FWaitingAck <> 0 then
+        Inc(Result.OutstandingFrames);
+    end;
+end;
+
+procedure TLdRemoteServer.SetRecorder(const Recorder: ILdSessionRecorder);
+var
+  I: Integer;
+  Layout: TLdDisplayLayout;
+begin
+  if FRecorder = Recorder then Exit;
+  if (Recorder <> nil) and not CheckDesktop then
+    raise ELazDesk.Create('Cannot record a stopped or unauthorized desktop');
+  FRecorder := Recorder;
+  for I := 0 to High(FSessions) do
+    FSessions[I].FRecorder := Recorder;
+  if Recorder = nil then Exit;
+  for I := 0 to High(FSessions) do
+    if FSessions[I].State = ssActive then
+      Recorder.Notice(FSessions[I].FPeerId, RawByteString('attached control=' +
+        BoolToStr(FSessions[I].Controls, True)));
+  if not FDesktopPaused and ValidFrame(FPrevious) and
+     UnpackDisplayLayout(FLayoutData, Layout) then
+    Recorder.Frame(FPrevious, Layout, FResumeFloor);
+  FNextCursor := 0;
 end;
 
 procedure TLdRemoteServer.ObserveRate(NowMs: QWord; Congested: Boolean);
@@ -1352,6 +1547,9 @@ begin
     PeerInput := FSharedInput.NewPeer;
   S := TLdServerSession.Create(Transport, CreateProtocol, FAuth, FPolicy, FEncoderCodec, PeerInput,
     FClipboard, FAllowUnprotected);
+  Inc(FPeerCounter);
+  S.FPeerId := FPeerCounter;
+  S.FRecorder := FRecorder;
   S.SetDesktopGuard(FDesktopGuard, FAllowUnverified);
   if FResumeFloor <> 0 then
     S.BeginDesktopEpoch(FResumeFloor);
@@ -1391,7 +1589,7 @@ var
   F: TLdFrame;
   Job: TLdEncodeJob;
   Video: TLdPreparedVideo;
-  NowMs, RevisionBeforeCapture: QWord;
+  NowMs, RevisionBeforeCapture, Started, AckCount: QWord;
   S: TLdStatus;
 begin
   if FStopped then
@@ -1425,8 +1623,11 @@ begin
       for J := 0 to High(FSessions) do
         if (J <> I) and FSessions[J].Controls then
           HasController := True;
+    AckCount := FSessions[I].FAckCount;
     FSessions[I].Poll(not HasController,
       (ClipboardOwner = nil) or (ClipboardOwner = FSessions[I]));
+    if FSessions[I].FAckCount <> AckCount then
+      ObserveTiming(FStats.AckTime, FSessions[I].FLastAckDuration);
     if FSessions[I].FInputWarning <> '' then
     begin
       Diagnostic(FSessions[I].FInputWarning);
@@ -1475,6 +1676,7 @@ begin
   begin
     if not FEncodeWorker.Take(S, Video) then
       Exit(lsAgain);
+    ObserveTiming(FStats.EncodeTime, GetTickCount64 - FEncodeStarted);
     // A native transition invalidates work captured before the new epoch.
     if FDiscardEncode then
       FDiscardEncode := False
@@ -1497,7 +1699,9 @@ begin
     Exit(lsAgain);
   end;
   RevisionBeforeCapture := FObservedRevision;
+  Started := GetTickCount64;
   Result := FCapture.Next(F);
+  ObserveTiming(FStats.CaptureTime, GetTickCount64 - Started);
   if not CheckDesktop then
   begin
     StopSharing;
@@ -1612,6 +1816,7 @@ begin
     Job.ForceFull := True;
     Job.UseTileCache := False;
   end;
+  FEncodeStarted := GetTickCount64;
   if FEncodeWorker <> nil then
   begin
     if not FEncodeWorker.Submit(Job) then
@@ -1623,6 +1828,7 @@ begin
   except
     S := lsFailed;
   end;
+  ObserveTiming(FStats.EncodeTime, GetTickCount64 - FEncodeStarted);
   Result := PublishVideo(S, Video);
 end;
 
@@ -1635,6 +1841,7 @@ var
   S: TLdStatus;
   UsingDelta, SentAny: Boolean;
   NowMs, PreviousFloor: QWord;
+  Layout: TLdDisplayLayout;
 begin
   // Access may have changed while the worker was encoding.
   PreviousFloor := FResumeFloor;
@@ -1659,6 +1866,16 @@ begin
     StopSharing;
     Exit(Status);
   end;
+  if (FRecorder <> nil) and UnpackDisplayLayout(FLayoutData, Layout) then
+    FRecorder.Frame(Video.Frame, Layout, FResumeFloor);
+  // Recording may be slow. Revalidate before any network publication.
+  if not CheckDesktop then
+  begin
+    StopSharing;
+    Exit(lsDenied);
+  end;
+  if PreviousFloor <> FResumeFloor then
+    Exit(lsAgain);
   SentAny := False;
   for I := 0 to High(FSessions) do
     if FSessions[I].ReadyForFrame then
@@ -1854,6 +2071,7 @@ end;
 procedure TLdRemoteClient.RejectVideo(Sequence: QWord; const Reason: string);
 begin
   Inc(FRejectedFrames);
+  Inc(FStats.RejectedFrames);
   if FRejectedFrames >= MaxRejectedFrames then
   begin
     Fail(Reason + ' (repeated failure)');
@@ -1885,16 +2103,21 @@ begin
 end;
 
 function TLdRemoteClient.PresentPending: TLdStatus;
+var
+  Started: QWord;
 begin
   if FState = ssClosed then
     Exit(lsClosed);
   if FPresentation = nil then
     Exit(lsAgain);
+  Started := GetTickCount64;
   try
     Result := FPresentation.Drain;
   except
     Result := lsFailed;
   end;
+  if Result = lsOk then
+    ObserveTiming(FStats.PresentTime, GetTickCount64 - Started);
   // Presentation is a local consumer error, never a request to resend an
   // already decoded frame. A fatal sink error closes the local session.
   if not (Result in [lsOk, lsAgain, lsFull]) then
@@ -1908,6 +2131,29 @@ begin
     Result := FPresentation.Stats;
 end;
 
+function TLdRemoteClient.Stats: TLdClientStats;
+begin
+  Result := FStats;
+  Result.QueuedMessages := FOutgoingCount;
+end;
+
+procedure TLdRemoteClient.SetRecorder(const Recorder: ILdSessionRecorder);
+var
+  Layout: TLdDisplayLayout;
+begin
+  if FRecorder = Recorder then Exit;
+  if (Recorder <> nil) and (FState = ssClosed) then
+    raise ELazDesk.Create('Cannot record a closed session');
+  FRecorder := Recorder;
+  if (Recorder = nil) or (FState <> ssActive) then Exit;
+  Recorder.Notice(0, 'viewer recording attached');
+  if DisplayLayout(Layout) then
+  begin
+    Recorder.Frame(FBaseFrame, Layout, FResumeFloor);
+    Recorder.Cursor(FCursor);
+  end;
+end;
+
 procedure TLdRemoteClient.StartDecode(const Job: TLdDecodeJob; Sequence: QWord);
 var
   Frame: TLdFrame;
@@ -1919,6 +2165,7 @@ begin
     Fail('Unexpected video before acknowledgement');
     Exit;
   end;
+  FDecodeStarted := GetTickCount64;
   FDecodeSequence := Sequence;
   FDecodeBaseSequence := 0;
   FDecodeAreas := nil;
@@ -1958,7 +2205,11 @@ end;
 
 procedure TLdRemoteClient.CompleteDecode(Status: TLdStatus; Sequence: QWord;
   const Frame: TLdFrame);
+var
+  Layout: TLdDisplayLayout;
+  Started: QWord;
 begin
+  ObserveTiming(FStats.DecodeTime, GetTickCount64 - FDecodeStarted);
   FDecodeSequence := 0;
   if FState <> ssActive then
     Exit;
@@ -1975,6 +2226,7 @@ begin
     Fail('Video does not match the authorized display layout');
     Exit;
   end;
+  Started := GetTickCount64;
   if Status = lsOk then
     try
       if FPresentation <> nil then
@@ -1984,6 +2236,8 @@ begin
     except
       Status := lsFailed;
     end;
+  if (Status = lsOk) and (FPresentation = nil) then
+    ObserveTiming(FStats.PresentTime, GetTickCount64 - Started);
   FDecodeAreas := nil;
   FDecodeBaseSequence := 0;
   if Status <> lsOk then
@@ -1994,8 +2248,17 @@ begin
   FBaseFrame := Frame;
   FLastSeq := Sequence;
   FRejectedFrames := 0;
+  Inc(FStats.DecodedFrames);
   if Send(mkFrameAck, PackAck(Sequence)) <> lsOk then
-    Fail(TransportFailure(FTransport, 'Frame acknowledgement send failed'));
+    Fail(TransportFailure(FTransport, 'Frame acknowledgement send failed'))
+  else if FRecorder <> nil then
+  begin
+    if FLayoutFloor = 0 then
+      Layout := SurfaceLayout(Frame.Info.Width, Frame.Info.Height)
+    else
+      Layout := FLayout;
+    FRecorder.Frame(Frame, Layout, FResumeFloor);
+  end;
 end;
 
 procedure TLdRemoteClient.PollDecode;
@@ -2013,6 +2276,7 @@ var
   Job: TLdDecodeJob;
   P: TLdPermissions;
   Receipt: TLdTextReceipt;
+  Shortcut: TLdShortcutReceipt;
   Index: Integer;
   Sequence: QWord;
   Complete: TLdMessage;
@@ -2030,6 +2294,8 @@ begin
     FPermissions := P;
     FControlEnabled := FStartControl and ((P * [lpKeyboard, lpMouse]) <> []);
     FState := ssActive;
+    if FRecorder <> nil then
+      FRecorder.Notice(0, 'viewer connected');
     Exit;
   end;
   case M.Kind of
@@ -2044,6 +2310,8 @@ begin
         end;
         FControlEnabled := M.Data[1] = #1;
         FControlPendingRequest := False;
+        if FRecorder <> nil then
+          FRecorder.Notice(0, RawByteString('control=' + BoolToStr(FControlEnabled, True)));
       end;
     mkDesktopEpoch:
       begin
@@ -2054,6 +2322,11 @@ begin
           Exit;
         end;
         FResumeFloor := Sequence;
+        if FRecorder <> nil then
+        begin
+          FRecorder.Notice(0, 'desktop paused');
+          FRecorder.Cursor(Default(TLdCursor));
+        end;
         FLastSeq := 0;
         FRejectedFrames := 0;
         FBaseFrame := Default(TLdFrame);
@@ -2122,6 +2395,7 @@ begin
         FHighestVideoSeq := Job.Full.Info.Sequence;
         if DiscardObsoleteVideo(FHighestVideoSeq) then
           Exit;
+        Inc(FStats.VideoBytes, Length(M.Data));
         Job.IsDelta := False;
         StartDecode(Job, FHighestVideoSeq);
       end;
@@ -2141,6 +2415,7 @@ begin
           RejectVideo(FHighestVideoSeq, 'Desktop epoch requires a full frame');
           Exit;
         end;
+        Inc(FStats.VideoBytes, Length(M.Data));
         Job.IsDelta := True;
         Job.Base := FBaseFrame;
         StartDecode(Job, FHighestVideoSeq);
@@ -2164,6 +2439,29 @@ begin
         end;
         FTextReceipts[Index] := Receipt;
         FTextReceived := Receipt.RequestId;
+        if FRecorder <> nil then
+          FRecorder.Receipt(0, Receipt);
+      end;
+    mkShortcutReceipt:
+      begin
+        if not UnpackShortcutReceipt(M.Data, Shortcut) or (Shortcut.RequestId > FShortcutSent) then
+        begin
+          Fail('Invalid shortcut receipt');
+          Exit;
+        end;
+        if Shortcut.RequestId <= FShortcutReceived then Exit;
+        Index := Integer((Shortcut.RequestId - 1) mod LDMaxShortcutReceipts);
+        if (Shortcut.RequestId - FShortcutReceived <> 1) or
+           (Shortcut.Requested <> FShortcutCounts[Index]) then
+        begin
+          Fail('Unexpected shortcut receipt sequence or count');
+          Exit;
+        end;
+        FShortcutReceipts[Index] := Shortcut;
+        FShortcutReceived := Shortcut.RequestId;
+        if FRecorder <> nil then
+          FRecorder.Notice(0, RawByteString('shortcut result=' + StatusText(Shortcut.Status) +
+            ' applied=' + IntToStr(Shortcut.Applied) + '/' + IntToStr(Shortcut.Requested)));
       end;
     mkCursor:
       begin
@@ -2174,6 +2472,8 @@ begin
         end;
         if (FResumeFloor <> 0) and (FLastSeq < FResumeFloor) then
           Exit;
+        if (FRecorder <> nil) and (FLastSeq <> 0) then
+          FRecorder.Cursor(FCursor);
         if FPresentation <> nil then
         begin
           if FPresentation.SubmitCursor(FCursor) <> lsOk then
@@ -2327,14 +2627,16 @@ begin
     Exit(lsInvalid);
   Result := Send(mkInput, PackAck(FLastSeq) + Raw);
   if Result <> lsOk then
-    Fail(TransportFailure(FTransport, 'Input send failed: ' + StatusText(Result)));
+    Fail(TransportFailure(FTransport, 'Input send failed: ' + StatusText(Result)))
+  else if FRecorder <> nil then
+    FRecorder.Input(0, E, lsOk); // local FIFO acceptance, not native result
 end;
 
 function TLdRemoteClient.SendText(const UTF8: RawByteString): TLdStatus;
 var
   Events: TLdInputEvents;
   RequestId: QWord;
-  Index: Integer;
+  Index, I: Integer;
 begin
   if not ControlEnabled or DesktopPaused or (FLastSeq = 0) or not (lpKeyboard in FPermissions) or
      ((FPresentation <> nil) and (FPresentation.PresentedSequence = 0)) then
@@ -2351,6 +2653,9 @@ begin
     Index := Integer((RequestId - 1) mod LDMaxTextReceipts);
     FTextCounts[Index] := Length(Events);
     FTextSent := RequestId;
+    if FRecorder <> nil then
+      for I := 0 to High(Events) do
+        FRecorder.Input(0, Events[I], lsOk);
   end
   else if not (Result in [lsAgain, lsFull]) then
     Fail(TransportFailure(FTransport, 'Text request send failed'));
@@ -2364,6 +2669,45 @@ begin
   begin
     Receipt := FTextReceipts[Integer(FTextTaken mod LDMaxTextReceipts)];
     Inc(FTextTaken);
+  end;
+end;
+
+function TLdRemoteClient.SendShortcut(const Keys: array of Word): TLdStatus;
+var
+  Data: RawByteString;
+  Events: TLdInputEvents;
+  RequestId: QWord;
+  Index, I: Integer;
+begin
+  if not ControlEnabled or DesktopPaused or (FLastSeq = 0) or not (lpKeyboard in FPermissions) or
+     ((FPresentation <> nil) and (FPresentation.PresentedSequence = 0)) then
+    Exit(lsDenied);
+  Data := PackShortcutKeys(Keys);
+  if (Data = '') or not BuildShortcut(Keys, Events) then Exit(lsInvalid);
+  if (FShortcutSent = High(QWord)) or (FShortcutSent - FShortcutTaken >= LDMaxShortcutReceipts) or
+     (FOutgoingCount >= MaxOutgoingMessages - InputQueueReserve) then Exit(lsFull);
+  RequestId := FShortcutSent + 1;
+  Result := Send(mkShortcutRequest, PackAck(FLastSeq) + PackAck(RequestId) + Data);
+  if Result = lsOk then
+  begin
+    Index := Integer((RequestId - 1) mod LDMaxShortcutReceipts);
+    FShortcutCounts[Index] := Length(Events);
+    FShortcutSent := RequestId;
+    if FRecorder <> nil then
+      for I := 0 to High(Events) do FRecorder.Input(0, Events[I], lsOk);
+  end
+  else if not (Result in [lsAgain, lsFull]) then
+    Fail(TransportFailure(FTransport, 'Shortcut request send failed'));
+end;
+
+function TLdRemoteClient.TakeShortcutReceipt(out Receipt: TLdShortcutReceipt): Boolean;
+begin
+  Result := FShortcutTaken < FShortcutReceived;
+  Receipt := Default(TLdShortcutReceipt);
+  if Result then
+  begin
+    Receipt := FShortcutReceipts[Integer(FShortcutTaken mod LDMaxShortcutReceipts)];
+    Inc(FShortcutTaken);
   end;
 end;
 
@@ -2454,6 +2798,11 @@ procedure TLdRemoteClient.Close;
 begin
   if FState = ssClosed then
     Exit;
+  if (FState = ssActive) and (FRecorder <> nil) then
+    try
+      FRecorder.Notice(0, 'viewer disconnected');
+    except
+    end;
   FState := ssClosed;
   FControlEnabled := False;
   FControlPendingRequest := False;

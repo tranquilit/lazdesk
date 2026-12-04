@@ -1,5 +1,20 @@
 # LazDesk Next - changelog
 
+## 0.4.1 (development, partial P1)
+
+- Bounded asynchronous session recorder, submission timestamps, explicit stop timestamp and queue metrics. Hot attach/detach on server/client; viewer start/stop recording while connected. Preserve LDREC002 and opt-in tracks.
+- Desktop services owner worker for synthetic sources and opt-in Windows GDI/DXGI/X11, guarded input/cursor/clipboard commands, revision-safe snapshot layout and worker timings. Guard/RPC can still wait behind capture.
+- Protocol v8 and `lazdesk-next-8`: grouped shortcut requests, receipts, shared-input idle gate, reverse release and no automatic replay. Viewer shortcut toolbar.
+- Update existing recorded_session Lazarus example, portable regression sources and developer documentation. Native cursor, hotplug, participant structure and multiple logical video updates remain open. Compilation/native execution not verified here.
+
+
+## 0.4.0 (development, partial P1)
+
+- Add opt-in server and viewer LDREC002 observers with separate RAW/RLE/JPEG recording encoder, connection marker attribution and explicit input tracks. Reference applications write `.part` and finalize on shutdown; viewer records decoded snapshots, server prepared authorized snapshots. No global input monitoring.
+- Add automatic text-only clipboard synchronization with baseline, one transaction, equality anti-echo and local conflict priority. Add local monitor placement and capture/encode/ACK/decode/presentation timing snapshots.
+- Merge horizontal adjacent damage tiles without expanding their union; compare using each frame stride. Add `recorded_session.lpi` and portable regressions. Update English developer documentation and roadmap.
+- Native capture worker, atomic shortcuts, native cursor/hotplug and multiple logical updates remain unfinished. Pascal compilation and real GUI/network execution not validated here. Protocol v7 and LDREC002 unchanged.
+
 ## 0.3.9 — developer documentation revision
 
 - English developer documentation, exact source-linked API reference for 42 units, MkDocs Material configuration and offline HTML export. Material dependencies unavailable in delivery environment; genuine Material build remains unverified.

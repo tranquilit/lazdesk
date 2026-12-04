@@ -6,10 +6,10 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 CORE = [
-    'core', 'desktop', 'cursor', 'capture', 'capture.worker', 'input', 'input.shared', 'clipboard',
+    'core', 'desktop', 'desktop.worker', 'cursor', 'capture', 'capture.worker', 'input', 'input.shared', 'clipboard',
     'processing', 'surface.pool', 'compositor', 'presentation', 'codec', 'delta', 'tiles', 'flow', 'pipeline',
     'worker', 'video.worker', 'video.fragments', 'renderer.ppm', 'transport', 'transport.memory', 'serialization',
-    'protocol', 'security', 'recording', 'recording.capture', 'recording.timeline', 'session',
+    'protocol', 'security', 'recording', 'recording.capture', 'recording.timeline', 'recording.session', 'metrics', 'session', 'clipboard.sync',
 ]
 PACKAGES = {
     'LazDeskCore': (CORE, [], []),
@@ -42,6 +42,7 @@ PROJECTS = [
     ('applications/client', 'LazDeskNextClient',
      ['LazDeskCore', 'LazDeskCodecs', 'LazDeskNetwork', 'LazDeskLCL']),
     ('examples', 'quick_start', ['LazDeskCore']),
+    ('examples', 'recorded_session', ['LazDeskCore']),
     ('examples', 'tutorial_session', ['LazDeskCore', 'LazDeskCodecs']),
     ('examples', 'capture_ppm', ['LazDeskCore', 'LazDeskNative']),
     ('examples', 'processing_demo', ['LazDeskCore']),
@@ -79,7 +80,7 @@ for name, (units, deps, vendor) in PACKAGES.items():
     node(p, 'Type', 'RunTimeOnly')
     node(p, 'AutoUpdate', 'AsNeeded')
     node(p, 'Description', 'LazDesk Next runtime package')
-    node(p, 'Version', Major='0', Minor='3', Release='9')
+    node(p, 'Version', Major='0', Minor='4', Release='1')
 
     opts = node(p, 'CompilerOptions')
     node(opts, 'Version', 11)

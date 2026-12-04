@@ -18,6 +18,8 @@ PeerB.ReleaseAll;
 
 Use a mock injector in tests. Server `EnableSharedControl` wraps the native input for each authenticated session. Owner-thread only, hub retained by peer interfaces. Release peers before hub/native teardown. One physical pointer and modifier state remain shared; simultaneous actions may interfere. No per-user independent desktop or permission check inside the arbiter; caller enforces policy and native guard.
 
+`ILdInputShortcutGate` is exposed by each peer. It returns `lsAgain` if any logical peer holds a key/button or failed releases remain pending, otherwise `lsOk`. Do not send grouped shortcuts while another controller holds a modifier.
+
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
@@ -48,6 +50,6 @@ Direct status literals and explicit raises in matching implementation routines (
 
 | Implementation | Line | Direct status literals | Explicit raises |
 |---|---:|---|---|
-| `TLdInputHub.RetryRelease` | 88 | lsAgain, lsOk | — |
+| `TLdInputHub.RetryRelease` | 89 | lsAgain, lsOk | — |
 
 <!-- END GENERATED API -->

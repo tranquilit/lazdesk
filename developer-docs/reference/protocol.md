@@ -1,4 +1,4 @@
-# Protocol envelope v7
+# Protocol envelope v8
 
 `lazdesk.protocol`
 
@@ -11,12 +11,12 @@ if P.Unpack(Data, Message) then
   Kind := Message.Kind;
 ```
 
-**Compatibility:** v7 only, not compatible with upstream LazDesk or Next v1–6. See [wire details](../technical/protocol.md). Session owns sequencing, auth, freshness and body validation; a valid envelope is not an authorized action.
+**Compatibility:** v8 only, not compatible with upstream LazDesk or Next v1–7. See [wire details](../technical/protocol.md). Session owns sequencing, auth, freshness and body validation; a valid envelope is not an authorized action.
 
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.protocol.pas) · interface ends before line 43.
+[Read the complete Pascal source](../assets/source/lazdesk.protocol.pas) · interface ends before line 49.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -30,7 +30,8 @@ type
   TLdMessageKind = (mkHello, mkAccepted, mkFrame, mkInput, mkResetInput, mkHeartbeat,
     mkClipboardRead, mkClipboardWrite, mkClipboardReply, mkFrameAck, mkClose, mkDelta, mkCursor,
     mkTextRequest, mkTextReceipt, mkFrameNack, mkVideoFragment, mkVideoProgress,
-    mkDesktopEpoch, mkDisplayLayout, mkControlRequest, mkControlState);
+    mkDesktopEpoch, mkDisplayLayout, mkControlRequest, mkControlState,
+    mkShortcutRequest, mkShortcutReceipt);
   TLdMessage = record
     Kind: TLdMessageKind;
     Data: RawByteString;
@@ -50,6 +51,11 @@ function PackAck(Seq: QWord): RawByteString;
 function UnpackAck(const S: RawByteString; out Seq: QWord): Boolean;
 function PackTextReceipt(const Receipt: TLdTextReceipt): RawByteString;
 function UnpackTextReceipt(const S: RawByteString; out Receipt: TLdTextReceipt): Boolean;
+
+function PackShortcutKeys(const Keys: array of Word): RawByteString;
+function UnpackShortcutKeys(const Data: RawByteString; out Keys: TLdShortcutKeys): Boolean;
+function PackShortcutReceipt(const Receipt: TLdShortcutReceipt): RawByteString;
+function UnpackShortcutReceipt(const Data: RawByteString; out Receipt: TLdShortcutReceipt): Boolean;
 
 function PackDisplayLayout(const L: TLdDisplayLayout): RawByteString;
 function UnpackDisplayLayout(const S: RawByteString;

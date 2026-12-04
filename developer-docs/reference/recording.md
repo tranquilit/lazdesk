@@ -50,10 +50,12 @@ end;
 
 **Risk:** build index before starting playback; do not share reader cursor between playback and indexer. Input text, visual data and markers may be sensitive even when input tracks disabled. Graphical viewer currently cannot open encrypted files. See [recording guide](../guides/recording.md).
 
+`ILdRecordingFinishAt.FinishAt(TimeMs)` optionally finalizes with an explicit relative duration, clamped to at least the last written event. Built-in writer implements this extension for asynchronous session recording. The LDREC001/002 binary format is unchanged.
+
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.recording.pas) · interface ends before line 121.
+[Read the complete Pascal source](../assets/source/lazdesk.recording.pas) · interface ends before line 127.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -97,6 +99,12 @@ type
     (ILdRecordingWriter)['{CB44230E-3934-4BFC-9DD9-B77DF7D29301}']
     function ElapsedMs: QWord;
     function WriteEvent(const Event: TLdRecordEvent): TLdStatus;
+  end;
+
+  // Optional exact stop timestamp for asynchronous writers.
+  ILdRecordingFinishAt = interface
+    ['{55158706-B73D-4C5F-9D91-0A16BA919110}']
+    function FinishAt(TimeMs: QWord): TLdStatus;
   end;
 
   ILdRecordingReader = interface
@@ -163,17 +171,17 @@ Direct status literals and explicit raises in matching implementation routines (
 
 | Implementation | Line | Direct status literals | Explicit raises |
 |---|---:|---|---|
-| `TLdWriter.Create` | 305 | — | ELazDesk: Encrypted recording requires unique 16-byte context |
-| `TLdWriter.WriteEvent` | 377 | lsClosed, lsDenied, lsInvalid, lsUnsupported | — |
-| `TLdWriter.Finish` | 441 | lsOk | — |
-| `TLdReader.Create` | 461 | — | ELazDesk: Encrypted recording requires a protector; ELazDesk: Invalid recording protection mode; ELazDesk: Recording is not encrypted; ELazDesk: Truncated recording header (expected 25 bytes); ELazDesk: Unknown recording signature (expected LDREC001 or LDREC002) |
-| `TLdReader.NextEvent` | 555 | lsClosed, lsInvalid, lsOk | — |
-| `TLdReader.Next` | 628 | lsUnsupported | — |
-| `TLdReader.BuildIndex` | 662 | lsOk | — |
-| `TLdReader.SeekFrame` | 753 | lsInvalid, lsOk | — |
-| `TLdRecordingPlayback.Create` | 807 | — | ELazDesk: Missing recording reader |
-| `TLdRecordingPlayback.AdvanceTo` | 917 | lsOk | — |
-| `TLdPlayer.Create` | 955 | — | ELazDesk: Missing recording |
-| `TLdPlayer.Next` | 973 | lsClosed, lsOk | — |
+| `TLdWriter.Create` | 312 | — | ELazDesk: Encrypted recording requires unique 16-byte context |
+| `TLdWriter.WriteEvent` | 384 | lsClosed, lsDenied, lsInvalid, lsUnsupported | — |
+| `TLdWriter.FinishAt` | 453 | lsOk | — |
+| `TLdReader.Create` | 473 | — | ELazDesk: Encrypted recording requires a protector; ELazDesk: Invalid recording protection mode; ELazDesk: Recording is not encrypted; ELazDesk: Truncated recording header (expected 25 bytes); ELazDesk: Unknown recording signature (expected LDREC001 or LDREC002) |
+| `TLdReader.NextEvent` | 567 | lsClosed, lsInvalid, lsOk | — |
+| `TLdReader.Next` | 640 | lsUnsupported | — |
+| `TLdReader.BuildIndex` | 674 | lsOk | — |
+| `TLdReader.SeekFrame` | 765 | lsInvalid, lsOk | — |
+| `TLdRecordingPlayback.Create` | 819 | — | ELazDesk: Missing recording reader |
+| `TLdRecordingPlayback.AdvanceTo` | 929 | lsOk | — |
+| `TLdPlayer.Create` | 967 | — | ELazDesk: Missing recording |
+| `TLdPlayer.Next` | 985 | lsClosed, lsOk | — |
 
 <!-- END GENERATED API -->

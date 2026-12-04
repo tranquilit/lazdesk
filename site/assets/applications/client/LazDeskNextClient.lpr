@@ -35,10 +35,21 @@ uses
   mormot.net.tunnel,
   lazdesk.protocol,
   lazdesk.session,
-  lazdesk.renderer.lcl;
+  lazdesk.renderer.lcl,
+  lazdesk.clipboard,
+  lazdesk.clipboard.sync,
+  lazdesk.recording,
+  lazdesk.recording.session,
+  lazdesk.metrics;
 
 type
   TViewer = class;
+  TLdLclClipboard = class(TInterfacedObject, ILdClipboard)
+  public
+    procedure Pump;
+    function ReadText(out Text: RawByteString): TLdStatus;
+    function WriteText(const Text: RawByteString): TLdStatus;
+  end;
   TLdFullScreenState = record
     Active: Boolean;
     RestoreBounds: TRect;
@@ -68,9 +79,15 @@ type
     Host, Port, CA, Token, TunnelID: TEdit;
     Mode: TComboBox;
     Control, ClipboardAccess, NoTLS, TunnelMode, RemoteKeys: TCheckBox;
-    BtnConnect, BtnClose, BtnRead, BtnWrite: TButton;
+    BtnConnect, BtnClose, BtnRead, BtnWrite, BtnRecord, BtnShortcut: TButton;
+    ShortcutChoice: TComboBox;
     DisplayChoice: TComboBox;
-    BtnDetach, BtnFullScreen, BtnFusion: TButton;
+    BtnDetach, BtnFullScreen, BtnFusion, BtnPlace: TButton;
+    AutoClip, RecordSession, RecordMouse, RecordKeys, RecordText: TCheckBox;
+    FClipSync: TLdClipboardSync;
+    FRecorder: ILdSessionRecorder;
+    FRecordingPath: string;
+    FRecordingDialog: Boolean;
     FLayout: TLdDisplayLayout;
     FLayoutKey: RawByteString;
     FSelectedId: QWord;
@@ -93,6 +110,11 @@ type
     FLastShift: TShiftState;
     FForwardedKeys: array[0..255] of Byte;
     FSkipText: Boolean;
+    function ChooseRecording(out AFileName: string): Boolean;
+    procedure StartRecording(const AFileName: string);
+    function FinishRecording: string;
+    procedure RecordClick(Sender: TObject);
+    procedure ShortcutClick(Sender: TObject);
     procedure ConnectClick(Sender: TObject);
     procedure TunnelModeChanged(Sender: TObject);
     procedure DisconnectClick(Sender: TObject);
@@ -118,6 +140,7 @@ type
     procedure ApplyDisplaySelection;
     procedure FusionClick(Sender: TObject);
     procedure DetachClick(Sender: TObject);
+    procedure PlaceClick(Sender: TObject);
     procedure FullScreenClick(Sender: TObject);
     procedure CloseDetached;
     procedure Reattach(AWindow: TDetachedViewer);
@@ -149,6 +172,23 @@ function LdGetKeyboardLayout(ThreadId: Cardinal): PtrUInt; stdcall;
 function LdMapVirtualKeyExW(Code, MapType: Cardinal; Layout: PtrUInt): Cardinal; stdcall;
   external 'user32.dll' name 'MapVirtualKeyExW';
 {$ENDIF}
+
+procedure TLdLclClipboard.Pump;
+begin
+end;
+
+function TLdLclClipboard.ReadText(out Text: RawByteString): TLdStatus;
+begin
+  Text := RawByteString(Clipboard.AsText);
+  if ValidText(Text) then Result := lsOk else Result := lsInvalid;
+end;
+
+function TLdLclClipboard.WriteText(const Text: RawByteString): TLdStatus;
+begin
+  if not ValidText(Text) or (Text = '') then Exit(lsInvalid);
+  Clipboard.AsText := string(Text);
+  Result := lsOk;
+end;
 
 function PrintableVirtualKey(Key: Word): Boolean;
 {$IFDEF WINDOWS}
@@ -314,7 +354,7 @@ begin
   FTop := TPanel.Create(Self);
   FTop.Parent := Self;
   FTop.Align := alTop;
-  FTop.Height := 185;
+  FTop.Height := 254;
   FTop.BevelOuter := bvNone;
   Host := AddEdit('Serveur', '127.0.0.1', 8, 23, 150);
   Port := AddEdit('Port', '8443', 166, 23, 55);
@@ -379,6 +419,47 @@ begin
   BtnFullScreen := AddButton('Plein ecran (F11)', 602, 150, 145, @FullScreenClick);
   BtnFusion := AddButton('Fusion...', 756, 150, 95, @FusionClick);
   BtnFusion.Enabled := False;
+  BtnPlace := AddButton('Repartir ecrans', 858, 150, 145, @PlaceClick);
+  BtnPlace.Enabled := False;
+  AutoClip := TCheckBox.Create(Self);
+  AutoClip.Parent := FTop;
+  AutoClip.Caption := 'Presse-papiers auto';
+  AutoClip.SetBounds(8, 184, 176, 26);
+  AutoClip.Hint := 'Synchronise les nouveaux textes, seulement avec les permissions accordees.';
+  AutoClip.ShowHint := True;
+  RecordSession := TCheckBox.Create(Self);
+  RecordSession.Parent := FTop;
+  RecordSession.Caption := 'REC a la connexion';
+  RecordSession.SetBounds(195, 184, 172, 26);
+  RecordMouse := TCheckBox.Create(Self);
+  RecordMouse.Parent := FTop;
+  RecordMouse.Caption := 'Souris';
+  RecordMouse.SetBounds(379, 184, 90, 26);
+  RecordKeys := TCheckBox.Create(Self);
+  RecordKeys.Parent := FTop;
+  RecordKeys.Caption := 'Touches';
+  RecordKeys.SetBounds(474, 184, 90, 26);
+  RecordText := TCheckBox.Create(Self);
+  RecordText.Parent := FTop;
+  RecordText.Caption := 'Unicode';
+  RecordText.SetBounds(571, 184, 100, 26);
+  RecordText.Hint := 'Les entrees peuvent contenir des secrets. Fichier non chiffre.';
+  RecordText.ShowHint := True;
+  BtnRecord := AddButton('Demarrer REC', 680, 183, 142, @RecordClick);
+  BtnRecord.Enabled := False;
+  ShortcutChoice := TComboBox.Create(Self);
+  ShortcutChoice.Parent := FTop;
+  ShortcutChoice.Style := csDropDownList;
+  ShortcutChoice.SetBounds(8, 219, 170, 26);
+  ShortcutChoice.Items.Add('Ctrl+C');
+  ShortcutChoice.Items.Add('Ctrl+V');
+  ShortcutChoice.Items.Add('Ctrl+A');
+  ShortcutChoice.Items.Add('Alt+Tab');
+  ShortcutChoice.Items.Add('Ctrl+Shift+Esc');
+  ShortcutChoice.ItemIndex := 0;
+  ShortcutChoice.Enabled := False;
+  BtnShortcut := AddButton('Envoyer raccourci', 185, 218, 150, @ShortcutClick);
+  BtnShortcut.Enabled := False;
   View := TLdView.Create(Self);
   View.Parent := Self;
   View.Align := alClient;
@@ -409,10 +490,32 @@ begin
   inherited Destroy;
 end;
 
+function TViewer.FinishRecording: string;
+var
+  S: TLdStatus;
+begin
+  Result := '';
+  if FRecorder = nil then Exit;
+  if Session <> nil then Session.SetRecorder(nil);
+  S := FRecorder.Finish;
+  FRecorder := nil;
+  if (S = lsOk) and not FileExists(FRecordingPath) and
+     RenameFile(FRecordingPath + '.part', FRecordingPath) then
+    Result := 'LDREC: ' + FRecordingPath
+  else
+    Result := 'LDREC incomplet: ' + FRecordingPath + '.part (' + StatusText(S) + ')';
+  FRecordingPath := '';
+end;
+
 procedure TViewer.Disconnect;
+var
+  RecordMessage: string;
 begin
   ReleaseLocalCapture;
+  FreeAndNil(FClipSync);
   FreeAndNil(Session);
+  RecordMessage := FinishRecording;
+  if RecordMessage <> '' then RecordMessage := ' | ' + RecordMessage;
   FreeAndNil(FTunnel);
   CloseDetached;
   FLayout := Default(TLdDisplayLayout);
@@ -437,6 +540,8 @@ begin
     BtnDetach.Enabled := False;
   if BtnFusion <> nil then
     BtnFusion.Enabled := False;
+  if BtnPlace <> nil then
+    BtnPlace.Enabled := False;
   if (FTop <> nil) and FFullScreen.Active and not (csDestroying in ComponentState) then
     ToggleViewerFullScreen(Self, FTop, FFullScreen);
   if View <> nil then
@@ -450,7 +555,25 @@ begin
   FSkipText := False;
   FillChar(FForwardedKeys, SizeOf(FForwardedKeys), 0);
   if Status <> nil then
-    Status.Caption := 'Deconnecte';
+    Status.Caption := 'Deconnecte' + RecordMessage;
+  if AutoClip <> nil then
+  begin
+    AutoClip.Enabled := True;
+    ClipboardAccess.Enabled := True;
+    BtnRead.Enabled := True;
+    BtnWrite.Enabled := True;
+    RecordSession.Enabled := True;
+    RecordMouse.Enabled := True;
+    RecordKeys.Enabled := True;
+    RecordText.Enabled := True;
+    if BtnRecord <> nil then
+    begin
+      BtnRecord.Enabled := False;
+      BtnRecord.Caption := 'Demarrer REC';
+    end;
+  end;
+  if BtnShortcut <> nil then BtnShortcut.Enabled := False;
+  if ShortcutChoice <> nil then ShortcutChoice.Enabled := False;
   if BtnConnect <> nil then
     BtnConnect.Enabled := True;
   if TunnelMode <> nil then
@@ -632,6 +755,7 @@ begin
     DisplayChoice.Enabled := False;
     BtnDetach.Enabled := False;
     BtnFusion.Enabled := False;
+    BtnPlace.Enabled := False;
     Exit;
   end;
   Key := PackDisplayLayout(L);
@@ -661,6 +785,7 @@ begin
     DisplayChoice.ItemIndex := J + 1;
     DisplayChoice.Enabled := True;
     BtnFusion.Enabled := Length(L.Items) > 1;
+    BtnPlace.Enabled := (Length(L.Items) > 1) and (Screen.MonitorCount > 1);
   finally
     DisplayChoice.Items.EndUpdate;
     FUpdatingDisplays := False;
@@ -724,6 +849,57 @@ begin
     Detached.View.SetFocus;
 end;
 
+procedure TViewer.PlaceClick(Sender: TObject);
+var
+  I, J, LocalIndex, MainIndex: Integer;
+  Area: TLdRect;
+  Detached: TDetachedViewer;
+  R: TRect;
+  Center: TPoint;
+begin
+  if (FLayoutKey = '') or (Screen.MonitorCount < 2) or (Length(FLayout.Items) < 2) then
+    Exit;
+  DeactivateView(Sender);
+  if FFullScreen.Active then
+    ToggleViewerFullScreen(Self, FTop, FFullScreen);
+  MainIndex := 0;
+  Center := Point(Left + Width div 2, Top + Height div 2);
+  for I := 0 to Screen.MonitorCount - 1 do
+  begin
+    R := Screen.Monitors[I].BoundsRect;
+    if (Center.X >= R.Left) and (Center.X < R.Right) and
+       (Center.Y >= R.Top) and (Center.Y < R.Bottom) then
+      MainIndex := I;
+  end;
+  // Assign the first remote display to the main viewer. One remote display
+  // per remaining local monitor; any extra displays stay selectable.
+  CloseDetached;
+  DisplayChoice.ItemIndex := 1;
+  ApplyDisplaySelection;
+  LocalIndex := 0;
+  for I := 1 to High(FLayout.Items) do
+  begin
+    while (LocalIndex < Screen.MonitorCount) and (LocalIndex = MainIndex) do
+      Inc(LocalIndex);
+    if (LocalIndex >= Screen.MonitorCount) or (Length(FDetached) >= 16) then
+      Break;
+    if not DisplayArea(FLayout, I, Area) then
+      Continue;
+    Detached := TDetachedViewer.CreateFor(Self, FLayout.Items[I].Id);
+    J := Length(FDetached);
+    SetLength(FDetached, J + 1);
+    FDetached[J] := Detached;
+    Detached.Caption := 'LazDesk - ' + FLayout.Items[I].Name;
+    Detached.View.SetViewport(Area, True);
+    R := Screen.Monitors[LocalIndex].BoundsRect;
+    Detached.Position := poDesigned;
+    Detached.SetBounds(R.Left + 16, R.Top + 16,
+      R.Right - R.Left - 32, R.Bottom - R.Top - 64);
+    Detached.Show;
+    Inc(LocalIndex);
+  end;
+end;
+
 procedure TViewer.Reattach(AWindow: TDetachedViewer);
 var
   I: Integer;
@@ -784,6 +960,108 @@ begin
     Port.Text := '8443';
 end;
 
+function TViewer.ChooseRecording(out AFileName: string): Boolean;
+var
+  Dialog: TSaveDialog;
+begin
+  Result := False;
+  AFileName := '';
+  Dialog := TSaveDialog.Create(Self);
+  try
+    Dialog.Filter := 'LazDesk recording (*.ldrec)|*.ldrec';
+    Dialog.DefaultExt := 'ldrec';
+    Dialog.FileName := 'remote-session.ldrec';
+    if not Dialog.Execute then Exit;
+    AFileName := Dialog.FileName;
+  finally
+    Dialog.Free;
+  end;
+  if FileExists(AFileName) or FileExists(AFileName + '.part') then
+  begin
+    MessageDlg('Le fichier ou son fichier .part existe deja.', mtError, [mbOK], 0);
+    Exit;
+  end;
+  if RecordMouse.Checked or RecordKeys.Checked or RecordText.Checked then
+    if MessageDlg('Les pistes selectionnees peuvent contenir des informations sensibles. '+
+      'Enregistrement non chiffre. Continuer ?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+      Exit;
+  Result := True;
+end;
+
+procedure TViewer.StartRecording(const AFileName: string);
+var
+  Tracks: TLdRecordTracks;
+begin
+  if (Session = nil) or (Session.State = ssClosed) or (FRecorder <> nil) then
+    raise ELazDesk.Create('Recording requires an open session');
+  if (AFileName = '') or FileExists(AFileName) or FileExists(AFileName + '.part') then
+    raise ELazDesk.Create('Recording path is empty or already exists');
+  Tracks := [];
+  if RecordMouse.Checked then Include(Tracks, rtMouse);
+  if RecordKeys.Checked then Include(Tracks, rtKeyboard);
+  if RecordText.Checked then Include(Tracks, rtText);
+  FRecordingPath := AFileName;
+  FRecorder := CreateAsyncSessionRecorder(CreateSessionRecordingWriter(AFileName + '.part', Tracks),
+    CreateJpegEncoder(80, 1, jbPascal), Tracks);
+  try
+    Session.SetRecorder(FRecorder);
+  except
+    FRecorder := nil; // abort, keep .part
+    FRecordingPath := '';
+    raise;
+  end;
+  BtnRecord.Caption := 'Arreter REC';
+  RecordMouse.Enabled := False;
+  RecordKeys.Enabled := False;
+  RecordText.Enabled := False;
+end;
+
+procedure TViewer.RecordClick(Sender: TObject);
+var
+  RecordName, Msg: string;
+begin
+  if FRecordingDialog or (Session = nil) or (Session.State <> ssActive) then Exit;
+  FRecordingDialog := True;
+  BtnRecord.Enabled := False;
+  try
+    try
+      if FRecorder <> nil then
+      begin
+        Msg := FinishRecording;
+        BtnRecord.Caption := 'Demarrer REC';
+        MessageDlg(Msg, mtInformation, [mbOK], 0);
+      end
+      else if ChooseRecording(RecordName) and (Session <> nil) and (Session.State = ssActive) then
+        StartRecording(RecordName);
+    except
+      on E: Exception do MessageDlg(E.Message, mtError, [mbOK], 0);
+    end;
+  finally
+    FRecordingDialog := False;
+    BtnRecord.Enabled := (Session <> nil) and (Session.State = ssActive);
+  end;
+end;
+
+procedure TViewer.ShortcutClick(Sender: TObject);
+var
+  S: TLdStatus;
+begin
+  if not ViewInputReady(View) or not (lpKeyboard in Session.Permissions) then Exit;
+  // Clicking a toolbar must not leave the previously focused view's keys held.
+  DeactivateView(Sender);
+  case ShortcutChoice.ItemIndex of
+    0: S := Session.SendShortcut([$11, $43]);
+    1: S := Session.SendShortcut([$11, $56]);
+    2: S := Session.SendShortcut([$11, $41]);
+    3: S := Session.SendShortcut([$12, $09]);
+    4: S := Session.SendShortcut([$11, $10, $1B]);
+  else
+    Exit;
+  end;
+  if S <> lsOk then
+    Status.Caption := 'Raccourci: ' + StatusText(S);
+end;
+
 procedure TViewer.ConnectClick(Sender: TObject);
 var
   T: ILdTransport;
@@ -791,12 +1069,15 @@ var
   C: TLdCodec;
   ID: QWord;
   RelaySecret, TunnelSecret: RawUtf8;
+  RecordName: string;
 begin
   Disconnect;
+  RecordName := '';
+  if RecordSession.Checked and not ChooseRecording(RecordName) then Exit;
   // Ask for capabilities even in view-only mode; the separate intent flag
   // prevents input until the user actually enables control.
   P := [lpView, lpKeyboard, lpMouse];
-  if ClipboardAccess.Checked then
+  if ClipboardAccess.Checked or AutoClip.Checked then
     P := P + [lpClipboardRead, lpClipboardWrite];
   case Mode.ItemIndex of
     1:
@@ -834,6 +1115,19 @@ begin
       Session.EnableAsyncDecoding;
     if GetEnvironmentVariable('LAZDESK_DEFER_PRESENTATION') <> '0' then
       Session.EnableDeferredPresentation;
+    if AutoClip.Checked then
+      FClipSync := TLdClipboardSync.Create(Session, TLdLclClipboard.Create,
+        [csToRemote, csFromRemote]);
+    if RecordName <> '' then
+      StartRecording(RecordName);
+    AutoClip.Enabled := False;
+    ClipboardAccess.Enabled := False;
+    BtnRead.Enabled := FClipSync = nil;
+    BtnWrite.Enabled := FClipSync = nil;
+    RecordSession.Enabled := False;
+    RecordMouse.Enabled := False;
+    RecordKeys.Enabled := False;
+    RecordText.Enabled := False;
     Token.Text := '';
     BtnConnect.Enabled := False;
     Control.Enabled := False;
@@ -861,7 +1155,9 @@ var
   S: TLdStatus;
   ClipValue: RawByteString;
   Receipt: TLdTextReceipt;
+  ShortcutReceipt: TLdShortcutReceipt;
   ChannelName, ErrorMessage: string;
+  Stats: TLdClientStats;
 begin
   if Session = nil then
     Exit;
@@ -888,6 +1184,10 @@ begin
   end;
   if Session.State = ssActive then
   begin
+    BtnRecord.Enabled := not FRecordingDialog;
+    RecordMouse.Enabled := (FRecorder = nil) and not FRecordingDialog;
+    RecordKeys.Enabled := (FRecorder = nil) and not FRecordingDialog;
+    RecordText.Enabled := (FRecorder = nil) and not FRecordingDialog;
     if FTunnel <> nil then
       ChannelName := 'OpenDirect ECDHE/GCM'
     else if FUseTLS then
@@ -904,6 +1204,7 @@ begin
       DisplayChoice.Enabled := False;
       BtnDetach.Enabled := False;
       BtnFusion.Enabled := False;
+      BtnPlace.Enabled := False;
       FillChar(FForwardedKeys, SizeOf(FForwardedKeys), 0);
       FLastShift := [];
       FSkipText := False;
@@ -911,6 +1212,8 @@ begin
         View.Clear;
     end;
     RefreshDisplays;
+    BtnShortcut.Enabled := ViewInputReady(View) and (lpKeyboard in Session.Permissions);
+    ShortcutChoice.Enabled := BtnShortcut.Enabled;
     if Session.DesktopPaused then
       Status.Caption := ChannelName + ' - Bureau en pause, attente de resynchronisation'
     else
@@ -924,7 +1227,21 @@ begin
         Status.ShowHint := True;
         Status.Caption := Status.Hint;
       end;
-    if Session.ClipboardReply(S, ClipValue) then
+    while Session.TakeShortcutReceipt(ShortcutReceipt) do
+    begin
+      Status.Hint := Format('Raccourci: %d/%d (%s)',
+        [ShortcutReceipt.Applied, ShortcutReceipt.Requested, StatusText(ShortcutReceipt.Status)]);
+      Status.ShowHint := True;
+      Status.Caption := Status.Hint;
+    end;
+    Stats := Session.Stats;
+    Status.Caption := Status.Caption + Format(' | %d images, dec. %.1f ms',
+      [Stats.DecodedFrames, MeanMs(Stats.DecodeTime)]);
+    if FRecorder <> nil then
+      Status.Caption := Status.Caption + ' | REC ' + StatusText(FRecorder.LastStatus);
+    if FClipSync <> nil then
+      FClipSync.Step
+    else if Session.ClipboardReply(S, ClipValue) then
     begin
       if (S = lsOk) and FClipReading then
         Clipboard.AsText := string(ClipValue);
@@ -1306,7 +1623,7 @@ procedure TViewer.ClipboardRead(Sender: TObject);
 var
   S: TLdStatus;
 begin
-  if Session <> nil then
+  if (Session <> nil) and (FClipSync = nil) then
   begin
     S := Session.RequestClipboardRead;
     if S = lsOk then
@@ -1319,7 +1636,7 @@ procedure TViewer.ClipboardWrite(Sender: TObject);
 var
   S: TLdStatus;
 begin
-  if Session <> nil then
+  if (Session <> nil) and (FClipSync = nil) then
   begin
     S := Session.RequestClipboardWrite(RawByteString(Clipboard.AsText));
     if S = lsOk then

@@ -9,7 +9,7 @@
 | Linux guard unsupported / incomplete metadata | Check bridge beside executable, loginctl session identity, XRDP PAM/logind; strict by default. See [platforms](platforms.md) |
 | No capture or black preview | Check actual session/portal permission, monitor, display and backend; lsAgain is normal, use deadline. No native capture on secure desktop |
 | TLS handshake failed | Verify certificate/CA, matching host, private key, libraries and endpoint port. Do not disable verification to make TLS pass |
-| Transport accepted but auth fails | Same protocol v7, selected codec, token and required lpView; check server diagnostics and client LastError |
+| Transport accepted but auth fails | Same protocol v8, selected codec, token and required lpView; check server diagnostics and client LastError |
 | Client disconnects | Poll continuously; check reason, bounded queues, 10 s timeouts, worker completion. Do not block GUI timers with unrelated long tasks |
 | Control checkbox enabled but input denied | Check granted permissions, ControlPending, ControlEnabled, DesktopPaused, presented frame, 3 s ACK freshness; another exclusive controller may hold control |
 | Unicode punctuation missing / partial | Local Unicode mode vs remote key mode; SendText receipt, native keyboard backend/AltGr. Do not automatically replay partial text |

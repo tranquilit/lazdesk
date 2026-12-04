@@ -5,7 +5,7 @@
     <Type Value="RunTimeOnly" />
     <AutoUpdate Value="AsNeeded" />
     <Description Value="LazDesk Next runtime package" />
-    <Version Major="0" Minor="3" Release="9" />
+    <Version Major="0" Minor="4" Release="1" />
     <CompilerOptions>
       <Version Value="11" />
       <SearchPaths>
@@ -21,6 +21,10 @@
       <Item>
         <Filename Value="../src/lazdesk.desktop.pas" />
         <UnitName Value="lazdesk.desktop" />
+      </Item>
+      <Item>
+        <Filename Value="../src/lazdesk.desktop.worker.pas" />
+        <UnitName Value="lazdesk.desktop.worker" />
       </Item>
       <Item>
         <Filename Value="../src/lazdesk.cursor.pas" />
@@ -131,8 +135,20 @@
         <UnitName Value="lazdesk.recording.timeline" />
       </Item>
       <Item>
+        <Filename Value="../src/lazdesk.recording.session.pas" />
+        <UnitName Value="lazdesk.recording.session" />
+      </Item>
+      <Item>
+        <Filename Value="../src/lazdesk.metrics.pas" />
+        <UnitName Value="lazdesk.metrics" />
+      </Item>
+      <Item>
         <Filename Value="../src/lazdesk.session.pas" />
         <UnitName Value="lazdesk.session" />
+      </Item>
+      <Item>
+        <Filename Value="../src/lazdesk.clipboard.sync.pas" />
+        <UnitName Value="lazdesk.clipboard.sync" />
       </Item>
     </Files>
     <RequiredPkgs />

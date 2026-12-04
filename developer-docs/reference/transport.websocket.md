@@ -9,7 +9,7 @@ L := ListenWebSocket('127.0.0.1', '8443', 'cert.pem', 'key.pem');
 T := ConnectWebSocket('localhost', '8443', 'ca.pem');
 ```
 
-**Security:** name must match certificate; do not disable verification to fix trust errors. Cleartext requires UseTLS=False and explicit session AllowUnprotected at both ends; allowed on any configured address. URI `/ldnext`, subprotocol `lazdesk-next-7`. See [transports](../guides/transports.md) and [configuration](../guides/configuration.md).
+**Security:** name must match certificate; do not disable verification to fix trust errors. Cleartext requires UseTLS=False and explicit session AllowUnprotected at both ends; allowed on any configured address. URI `/ldnext`, subprotocol `lazdesk-next-8`. See [transports](../guides/transports.md) and [configuration](../guides/configuration.md).
 
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations

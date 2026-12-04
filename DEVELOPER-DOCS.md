@@ -1,6 +1,6 @@
 # Developer documentation — build and maintenance
 
-The English documentation lives in `developer-docs/`. The public API reference is tied to the exact v0.3.9 source snapshot; the production Pascal sources have not been changed in this documentation revision.
+The English documentation lives in `developer-docs/`. The public API reference is tied to the exact v0.4.1 source snapshot, including asynchronous remote recording, desktop worker, grouped shortcuts, optional clipboard sync and timing counters.
 
 ## Build the requested MkDocs Material site
 

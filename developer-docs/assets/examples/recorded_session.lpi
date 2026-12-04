@@ -1,0 +1,37 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CONFIG>
+  <ProjectOptions>
+    <Version Value="12" />
+    <General>
+      <Title Value="recorded_session" />
+      <UseAppBundle Value="False" />
+      <SessionStorage Value="InProjectDir" />
+      <Flags>
+        <MainUnitHasCreateFormStatements Value="False" />
+      </Flags>
+    </General>
+    <BuildModes>
+      <Item Name="Default" Default="True" />
+    </BuildModes>
+    <RequiredPackages>
+      <Item>
+        <PackageName Value="LazDeskCore" />
+      </Item>
+    </RequiredPackages>
+    <Units>
+      <Unit>
+        <Filename Value="recorded_session.lpr" />
+        <IsPartOfProject Value="True" />
+      </Unit>
+    </Units>
+  </ProjectOptions>
+  <CompilerOptions>
+    <Version Value="11" />
+    <Target>
+      <Filename Value="recorded_session" />
+    </Target>
+    <SearchPaths>
+      <UnitOutputDirectory Value="lib/recorded_session/$(TargetCPU)-$(TargetOS)" />
+    </SearchPaths>
+  </CompilerOptions>
+</CONFIG>

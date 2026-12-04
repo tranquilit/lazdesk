@@ -14,7 +14,7 @@ Build reference apps. In `applications/server`:
 ./LazDeskNextServer --backend=synthetic-dual --codec=jpeg --jpeg-backend=pascal --no-tls
 ```
 
-Type `SHARE`, copy token to viewer, select JPEG, host 127.0.0.1, port 8443, `Sans TLS`. The route is `/ldnext`, subprotocol `lazdesk-next-7`. For the minimal network examples, in separate terminals under `examples/`:
+Type `SHARE`, copy token to viewer, select JPEG, host 127.0.0.1, port 8443, `Sans TLS`. The route is `/ldnext`, subprotocol `lazdesk-next-8`. For the minimal network examples, in separate terminals under `examples/`:
 
 ```sh
 ./synthetic_share ws 127.0.0.1 18443

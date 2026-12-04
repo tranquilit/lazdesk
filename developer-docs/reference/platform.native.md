@@ -13,6 +13,7 @@ Adapters link vendored platform code. Use `ILdNativeDesktop` (alias of `ILdDeskt
 | `CreateNativeClipboard` | Native text clipboard; raises if unavailable |
 | `CreateNativeDisplays` | Native inventory provider, `Displays(out Items)` status |
 | `CreateNativeCursor(Desktop)` | Native cursor provider associated with desktop; missing context raises |
+| `CreateNativeDesktopWorker(Options,NeedClipboard,AllowUnverified)` | Opt-in thread-owned native context proxy, Windows GDI/DXGI or Linux X11 only; startup checks may raise `ELazDesk` |
 
 ```pascal
 O := DefaultCaptureOptions;
@@ -28,10 +29,12 @@ CursorProvider := CreateNativeCursor(Desktop);
 
 **Compatibility:** Windows captures own GDI/DXGI handles per instance; input remains exclusive at physical context level. Linux/macOS legacy capture uses one process-wide lease. Wayland source belongs to portal; macOS requires permission. Native `CreateCapture` registrations are conditional on platform. See [platform matrix](../technical/platforms.md) for bridge files, permissions and monitor semantics. Do not instantiate independent input contexts for multiple controllers: use [shared input](input.shared.md).
 
+See [desktop services worker](desktop.worker.md) for its optional contracts, lifetime, status handling and blocking limitations. Query the proxy using `Supports`; do not pass it to the synchronous `CreateNativeInput(Capture)` factory.
+
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.platform.native.pas) · interface ends before line 35.
+[Read the complete Pascal source](../assets/source/lazdesk.platform.native.pas) · interface ends before line 39.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -61,6 +64,10 @@ function CreateNativeInput(const Desktop: ILdNativeDesktop): ILdInputInjector; o
 function CreateNativeClipboard: ILdClipboard;
 function CreateNativeDisplays: ILdDisplayProvider;
 function CreateNativeCursor(const Desktop: ILdDesktopContext): ILdCursorProvider;
+// Opt-in: Windows GDI/DXGI and X11. The proxy also exposes guard, cursor,
+// input and clipboard interfaces; native handles never leave the worker.
+function CreateNativeDesktopWorker(const Options: TLdCaptureOptions;
+  NeedClipboard, AllowUnverified: Boolean): ILdCapture;
 ```
 
 ## Implementation evidence
@@ -69,7 +76,8 @@ Direct status literals and explicit raises in matching implementation routines (
 
 | Implementation | Line | Direct status literals | Explicit raises |
 |---|---:|---|---|
-| `CreateNativeCapture` | 1356 | — | ELazDesk: Context cannot capture |
-| `CreateNativeInput` | 1368 | — | ELazDesk: Expected native desktop context |
+| `CreateNativeCapture` | 1361 | — | ELazDesk: Context cannot capture |
+| `CreateNativeInput` | 1373 | — | ELazDesk: Expected native desktop context |
+| `CreateNativeDesktopWorker` | 1407 | — | ELazDesk: Native desktop worker is not available on this platform; ELazDesk: Native desktop worker requires GDI or DXGI; ELazDesk: Native desktop worker requires X11; ELazDesk: Wayland portal capture must use the synchronous native context |
 
 <!-- END GENERATED API -->

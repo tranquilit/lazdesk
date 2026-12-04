@@ -33,7 +33,7 @@ uses
   kvm_transport;
 
 const
-  SubProtocol = 'lazdesk-next-7';
+  SubProtocol = 'lazdesk-next-8';
   Route = 'ldnext';
   Path = '/ldnext';
 

@@ -12,7 +12,7 @@ uses
   Classes,
   lazdesk.core,
   lazdesk.capture,
-  lazdesk.capture.worker,
+  lazdesk.desktop.worker,
   lazdesk.platform.native,
   lazdesk.codec,
   lazdesk.codec.jpeg,
@@ -28,7 +28,10 @@ uses
   lazdesk.security.mormot,
   lazdesk.session,
   lazdesk.desktop,
-  lazdesk.cursor;
+  lazdesk.cursor,
+  lazdesk.recording,
+  lazdesk.recording.session,
+  lazdesk.metrics;
 
 type
   TStopThread = class(TThread)
@@ -76,6 +79,13 @@ begin
   WriteLn('Session: ', Message);
 end;
 
+procedure SyntheticWorkerFactory(const Options: TLdCaptureOptions;
+  NeedClipboard: Boolean; out Services: TLdDesktopServices);
+begin
+  Services := Default(TLdDesktopServices);
+  Services.Capture := CreateCapture(Options);
+end;
+
 procedure RunServer;
 var
   Server: TLdRemoteServer;
@@ -90,7 +100,7 @@ var
   P: TLdPermissions;
   Token: RawByteString;
   Answer, Cert, Key, Name, Bind: string;
-  UseTLS, UseTunnel, AllowUnverifiedSession: Boolean;
+  UseTLS, UseTunnel, AllowUnverifiedSession, ThreadedNative: Boolean;
   Tunnel: TLdWebSocketTunnel;
   TunnelSecret, RelaySecret: RawUtf8;
   SessionID: TTunnelSession;
@@ -104,10 +114,20 @@ var
   DesktopContext: ILdDesktopContext;
   CursorProvider: ILdCursorProvider;
   GuardInfo: ILdDesktopGuardDiagnostics;
+  Recorder: ILdSessionRecorder;
+  Tracks: TLdRecordTracks;
+  RecordName: string;
+  NextStats: QWord;
+  Stats: TLdServerStats;
+  WorkerMetrics: ILdDesktopWorkerMetrics;
+  WorkerStats: TLdDesktopWorkerStats;
+  QueueMetrics: ILdRecorderQueue;
+  QueueStats: TLdRecorderQueueStats;
 begin
   Server := nil;
   Stop := nil;
   Tunnel := nil;
+  NextStats := 0;
   try
     if Flag('help') then
     begin
@@ -120,11 +140,13 @@ begin
       WriteLn('  --backend=auto|gdi|dxgi|x11|wayland|sck|synthetic|synthetic-dual --monitor=0 --fps=10 --codec=jpeg|h264|raw|rle');
       WriteLn('  --min-fps=3 [--min-quality=45] : optional shared adaptive rate');
       WriteLn('  --full-frames (disable deltas), --sync-video (encode on owner thread)');
-      WriteLn('  --async-capture (synthetic backend only)');
+      WriteLn('  --async-capture (synthetic, Windows GDI/DXGI or X11; guard/input RPC may wait)');
       WriteLn('  --no-tile-cache --tile-size=256 --jpeg-threads=3 (1 = sequential)');
       WriteLn('  --jpeg-backend=auto|turbojpeg|pascal (auto falls back to FCL)');
       WriteLn('  --h264-encoder=auto --h264-device=DEVICE --h264-kbps=4000');
       WriteLn('  --control (explicitly grant input), --shared-control, --clipboard, --list-monitors');
+      WriteLn('  --record=FILE.ldrec (JPEG Pascal), --record-mouse, --record-keys, --record-text');
+      WriteLn('  --stats : report media and ACK timings every five seconds');
       Exit;
     end;
     if Flag('list-monitors') then
@@ -206,16 +228,26 @@ begin
     if Answer <> 'SHARE' then
       Exit;
 
-    if Flag('async-capture') then
+    ThreadedNative := Flag('async-capture') and not SameText(O.Backend, 'synthetic') and
+      not SameText(O.Backend, 'synthetic-dual');
+    if ThreadedNative then
     begin
-      if not SameText(O.Backend, 'synthetic') then
-        raise ELazDesk.Create('Async capture in remote server currently requires synthetic backend');
-      Capture := CreateThreadedCapture(O);
+      Capture := CreateNativeDesktopWorker(O, Flag('clipboard'), AllowUnverifiedSession);
+      Supports(Capture, ILdCursorProvider, CursorProvider);
+      if O.AllowInput and not Supports(Capture, ILdInputInjector, Input) then
+        raise ELazDesk.Create('Desktop worker did not expose input');
+      if Flag('clipboard') and not Supports(Capture, ILdClipboard, Clip) then
+        raise ELazDesk.Create('Desktop worker did not expose clipboard');
     end
     else
-      Capture := CreateCapture(O);
-    if Supports(Capture, ILdDesktopContext, DesktopContext) then
-      CursorProvider := CreateNativeCursor(DesktopContext);
+    begin
+      if Flag('async-capture') then
+        Capture := CreateDesktopWorker(O, @SyntheticWorkerFactory, False, False, False)
+      else
+        Capture := CreateCapture(O);
+      if Supports(Capture, ILdDesktopContext, DesktopContext) then
+        CursorProvider := CreateNativeCursor(DesktopContext);
+    end;
 
     if Supports(Capture, ILdDesktopGuard, DesktopGuard) then
     begin
@@ -236,10 +268,13 @@ begin
       not SameText(O.Backend, 'synthetic-dual') then
       raise ELazDesk.Create('Tunnel mode requires a native desktop guard');
 
-    if O.AllowInput then
-      Input := CreateNativeInput(Capture);
-    if Flag('clipboard') then
-      Clip := CreateNativeClipboard;
+    if not ThreadedNative then
+    begin
+      if O.AllowInput then
+        Input := CreateNativeInput(Capture);
+      if Flag('clipboard') then
+        Clip := CreateNativeClipboard;
+    end;
 
     Name := Arg('codec', 'jpeg');
     if Name = 'jpeg' then
@@ -285,6 +320,24 @@ begin
     // Even with logind disabled, keep the native guard for backend/topology checks.
     Server.SetDesktopGuard(DesktopGuard, AllowUnverifiedSession);
     Server.SetCursorProvider(CursorProvider);
+    RecordName := Arg('record', '');
+    if RecordName <> '' then
+    begin
+      if FileExists(RecordName) or FileExists(RecordName + '.part') then
+        raise ELazDesk.Create('Recording file or partial file already exists');
+      Tracks := [];
+      if Flag('record-mouse') then Include(Tracks, rtMouse);
+      if Flag('record-keys') then Include(Tracks, rtKeyboard);
+      if Flag('record-text') then Include(Tracks, rtText);
+      Recorder := CreateAsyncSessionRecorder(CreateSessionRecordingWriter(RecordName + '.part', Tracks),
+        CreateJpegEncoder(80, 1, jbPascal), Tracks);
+      Server.SetRecorder(Recorder);
+      WriteLn('Recording authorized sessions (unencrypted): ', RecordName);
+      if Tracks <> [] then
+        WriteLn('WARNING: explicitly selected input tracks may contain sensitive data.');
+    end
+    else if Flag('record-mouse') or Flag('record-keys') or Flag('record-text') then
+      raise ELazDesk.Create('Input recording options require --record');
     Server.EnableDamage(not Flag('full-frames'));
     if (C <> lcH264) and not Flag('sync-video') then
     begin
@@ -309,7 +362,7 @@ begin
     begin
       Server.SetListener(Listener);
       WriteLn('WebSocket endpoint: ', Bind, ':', Arg('port', '8443'),
-        '/ldnext (subprotocol lazdesk-next-7, codec ', Name, ')');
+        '/ldnext (subprotocol lazdesk-next-8, codec ', Name, ')');
       if UseTLS then
         WriteLn('Active TLS sharing.')
       else
@@ -356,6 +409,34 @@ begin
         Break;
       end;
       S := Server.Step;
+      if Flag('stats') and (GetTickCount64 >= NextStats) then
+      begin
+        NextStats := GetTickCount64 + 5000;
+        Stats := Server.Stats;
+        WriteLn('Media: peers=', Stats.ActivePeers, ' pending=', Stats.OutstandingFrames,
+          ' captures=', Stats.Captures, ' full=', Stats.FullFrames, ' delta=', Stats.DeltaFrames,
+          ' bytes=', Stats.VideoBytes, ' capture-ms=', MeanMs(Stats.CaptureTime):0:1,
+          ' encode-ms=', MeanMs(Stats.EncodeTime):0:1, ' ack-ms=', MeanMs(Stats.AckTime):0:1);
+        if Supports(Capture, ILdDesktopWorkerMetrics, WorkerMetrics) then
+        begin
+          WorkerStats := WorkerMetrics.WorkerStats;
+          WriteLn('Native worker: acquisitions=', WorkerStats.CaptureTime.Count,
+            ' capture-ms=', MeanMs(WorkerStats.CaptureTime):0:1,
+            ' commands=', WorkerStats.CommandTime.Count,
+            ' command-ms=', MeanMs(WorkerStats.CommandTime):0:1,
+            ' capture-errors=', WorkerStats.CaptureFailures,
+            ' command-errors=', WorkerStats.CommandFailures);
+          WorkerMetrics := nil;
+        end;
+        if Supports(Recorder, ILdRecorderQueue, QueueMetrics) then
+        begin
+          QueueStats := QueueMetrics.QueueStats;
+          WriteLn('Recording: ', StatusText(Recorder.LastStatus), ' pending=', QueueStats.PendingJobs,
+            ' peak=', QueueStats.PeakJobs, ' bytes=', QueueStats.PendingBytes,
+            ' peak-bytes=', QueueStats.PeakBytes);
+          QueueMetrics := nil;
+        end;
+      end;
       if not (S in [lsOk, lsAgain, lsFull]) then
       begin
         WriteLn('Media status: ', StatusText(S));
@@ -374,6 +455,19 @@ begin
   if (Server <> nil) and Server.Stopped then
     WriteLn('Sharing revoked; restart and authorize again.');
   Server.Free;
+  if Recorder <> nil then
+  begin
+    S := Recorder.Finish;
+    Recorder := nil;
+    if (S = lsOk) and not FileExists(RecordName) and
+       RenameFile(RecordName + '.part', RecordName) then
+      WriteLn('Recording finalized: ', RecordName)
+    else
+    begin
+      WriteLn(StdErr, 'Recording not published; partial file retained: ', StatusText(S));
+      ExitCode := 1;
+    end;
+  end;
   Tunnel.Free;
   if Listener <> nil then
     Listener.Close;

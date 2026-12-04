@@ -1,6 +1,6 @@
 # Component reference
 
-42 units in this release. Each page contains a concise contract, examples, compatibility/risk notes and exact declarations extracted from the source. Direct implementation status/exception evidence is supplemental, not an exhaustive call graph. [Source manifest](../assets/source-manifest.json).
+46 units in this release. Each page contains a concise contract, examples, compatibility/risk notes and exact declarations extracted from the source. Direct implementation status/exception evidence is supplemental, not an exhaustive call graph. [Source manifest](../assets/source-manifest.json).
 
 ## Core and capture
 
@@ -8,6 +8,7 @@
 - [Capture — source contracts and factories](capture.md) — `lazdesk.capture`
 - [Threaded standalone capture](capture.worker.md) — `lazdesk.capture.worker`
 - [Desktop context, guard and revision](desktop.md) — `lazdesk.desktop`
+- [Desktop services worker](desktop.worker.md) — `lazdesk.desktop.worker`
 - [Native capture, input, cursor and clipboard](platform.native.md) — `lazdesk.platform.native`
 
 ## Media and pipelines
@@ -25,6 +26,7 @@
 - [Adaptive rate policy](flow.md) — `lazdesk.flow`
 - [Asynchronous media jobs](video.worker.md) — `lazdesk.video.worker`
 - [Bounded logical video fragmentation](video.fragments.md) — `lazdesk.video.fragments`
+- [Timing counters](metrics.md) — `lazdesk.metrics`
 
 ## Presentation and input
 
@@ -36,6 +38,7 @@
 - [Input events, Unicode and AltGr](input.md) — `lazdesk.input`
 - [Shared physical input arbiter](input.shared.md) — `lazdesk.input.shared`
 - [Clipboard (text only)](clipboard.md) — `lazdesk.clipboard`
+- [Clipboard synchronization](clipboard.sync.md) — `lazdesk.clipboard.sync`
 
 ## Network and security
 
@@ -47,7 +50,7 @@
 - [WebSocket tunnel rendezvous](tunnel.websocket.md) — `lazdesk.tunnel.websocket`
 - [Authentication, authorization and protection contracts](security.md) — `lazdesk.security`
 - [AES-GCM storage protection and random tokens](security.mormot.md) — `lazdesk.security.mormot`
-- [Protocol envelope v7](protocol.md) — `lazdesk.protocol`
+- [Protocol envelope v8](protocol.md) — `lazdesk.protocol`
 - [Portable little-endian serialization](serialization.md) — `lazdesk.serialization`
 - [Remote sessions — server and client](session.md) — `lazdesk.session`
 
@@ -55,6 +58,7 @@
 
 - [LDREC writer, reader and playback](recording.md) — `lazdesk.recording`
 - [Record an authorized capture](recording.capture.md) — `lazdesk.recording.capture`
+- [Remote session recording](recording.session.md) — `lazdesk.recording.session`
 - [Event timeline and track classification](recording.timeline.md) — `lazdesk.recording.timeline`
 
 ## Convenience

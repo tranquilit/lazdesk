@@ -190,7 +190,7 @@ end;
 
 function TLdDamage.Compare(const Current, Previous: TLdFrame; out Regions: TLdRects): TLdStatus;
 var
-  X, Y, K, B, N, Off: Integer;
+  X, Y, K, B, N, Off, PrevOff, RowStart: Integer;
   R: TLdRect;
   Changed: Boolean;
 begin
@@ -216,6 +216,7 @@ begin
   while Y < Current.Info.Height do
   begin
     X := 0;
+    RowStart := N;
     while X < Current.Info.Width do
     begin
       R.X := X;
@@ -230,7 +231,8 @@ begin
       for K := 0 to R.H - 1 do
       begin
         Off := 1 + (Y + K) * Current.Info.Stride + X * B;
-        if not CompareMem(@Current.Pixels[Off], @Previous.Pixels[Off], R.W * B) then
+        PrevOff := 1 + (Y + K) * Previous.Info.Stride + X * B;
+        if not CompareMem(@Current.Pixels[Off], @Previous.Pixels[PrevOff], R.W * B) then
         begin
           Changed := True;
           Break;
@@ -238,8 +240,16 @@ begin
       end;
       if Changed then
       begin
-        Regions[N] := R;
-        Inc(N);
+        // Merge horizontally adjacent changed tiles only. No unchanged gap,
+        // no overlap, no increased decoded area. Tile-cache snapshots remain
+        // independent and are not affected by this detector optimization.
+        if (N > RowStart) and (Regions[N - 1].X + Regions[N - 1].W = R.X) then
+          Inc(Regions[N - 1].W, R.W)
+        else
+        begin
+          Regions[N] := R;
+          Inc(N);
+        end;
       end;
       Inc(X, FTile);
     end;

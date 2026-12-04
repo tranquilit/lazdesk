@@ -1,49 +1,60 @@
-<?xml version='1.0' encoding='utf-8'?>
+<?xml version="1.0" encoding="UTF-8"?>
 <CONFIG>
   <ProjectOptions>
-    <Version Value="12" />
+    <Version Value="12"/>
     <General>
-      <Title Value="session_capture" />
-      <UseAppBundle Value="False" />
-      <SessionStorage Value="InProjectDir" />
       <Flags>
-        <MainUnitHasCreateFormStatements Value="False" />
+        <MainUnitHasCreateFormStatements Value="False"/>
       </Flags>
+      <SessionStorage Value="InProjectDir"/>
+      <Title Value="session_capture"/>
+      <UseAppBundle Value="False"/>
     </General>
     <BuildModes>
-      <Item Name="Default" Default="True" />
+      <Item Name="Default" Default="True"/>
     </BuildModes>
+    <PublishOptions>
+      <Version Value="2"/>
+    </PublishOptions>
+    <RunParams>
+      <FormatVersion Value="2"/>
+    </RunParams>
     <RequiredPackages>
       <Item>
-        <PackageName Value="LazDeskCore" />
+        <PackageName Value="LazDeskCore"/>
       </Item>
       <Item>
-        <PackageName Value="LazDeskNative" />
+        <PackageName Value="LazDeskNative"/>
       </Item>
       <Item>
-        <PackageName Value="LazDeskCodecs" />
+        <PackageName Value="LazDeskCodecs"/>
       </Item>
       <Item>
-        <PackageName Value="LazDeskLCL" />
+        <PackageName Value="LazDeskLCL"/>
       </Item>
       <Item>
-        <PackageName Value="LCL" />
+        <PackageName Value="LCL"/>
       </Item>
     </RequiredPackages>
     <Units>
       <Unit>
-        <Filename Value="session_capture.lpr" />
-        <IsPartOfProject Value="True" />
+        <Filename Value="session_capture.lpr"/>
+        <IsPartOfProject Value="True"/>
       </Unit>
     </Units>
   </ProjectOptions>
   <CompilerOptions>
-    <Version Value="11" />
+    <Version Value="11"/>
     <Target>
-      <Filename Value="session_capture" />
+      <Filename Value="session_capture"/>
     </Target>
     <SearchPaths>
-      <UnitOutputDirectory Value="lib/session_capture/$(TargetCPU)-$(TargetOS)" />
+      <UnitOutputDirectory Value="lib/session_capture/$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
+    <Linking>
+      <Debugging>
+        <DebugInfoType Value="dsDwarf3"/>
+      </Debugging>
+    </Linking>
   </CompilerOptions>
 </CONFIG>

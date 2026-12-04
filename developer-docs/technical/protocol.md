@@ -1,11 +1,11 @@
-# Wire protocol — version 7
+# Wire protocol — version 8
 
-Reliable ordered binary messages, independent of transport. All integers little-endian. WebSocket route `/ldnext`, subprotocol `lazdesk-next-7`. No negotiation with older Next or original LazDesk. Source: [protocol](../reference/protocol.md), [serialization](../reference/serialization.md), [fragmentation](../reference/video.fragments.md), [session](../reference/session.md).
+Reliable ordered binary messages, independent of transport. All integers little-endian. WebSocket route `/ldnext`, subprotocol `lazdesk-next-8`. No negotiation with older Next or original LazDesk. Source: [protocol](../reference/protocol.md), [serialization](../reference/serialization.md), [fragmentation](../reference/video.fragments.md), [session](../reference/session.md).
 
 | Offset (zero-based) | Size | Meaning |
 |---:|---:|---|
 | 0 | 2 | ASCII LD |
-| 2 | 1 | Version 7 |
+| 2 | 1 | Version 8 |
 | 3 | 1 | Message kind |
 | 4 | 4 | Body length |
 | 8 | variable | Body, total message <= 8 MiB |
@@ -34,6 +34,8 @@ Reliable ordered binary messages, independent of transport. All integers little-
 | 19 | DisplayLayout | First valid seq u64 + serialized layout |
 | 20 | ControlRequest | Boolean byte (0/1) |
 | 21 | ControlState | Boolean byte (0/1), authoritative state |
+| 22 | ShortcutRequest | Current acknowledged sequence u64, request ID u64, 1–8 distinct key bytes |
+| 23 | ShortcutReceipt | ID u64, requested/applied event counts u8, status u8 |
 
 Permissions bits 0..4: view, keyboard, mouse, clipboard read/write. Other bits reserved except Hello bit7. Input payload is kind u8, down u8, code u32, normalized X/Y u16, wheel i32. Text request IDs start at 1; receipt indicates actual accepted scalar prefix. Do not replay after failure. Session sequence/freshness checks are required.
 
@@ -44,3 +46,7 @@ Permissions bits 0..4: view, keyboard, mouse, clipboard read/write. Other bits r
 Cursor: flags u8, normalized X/Y, width/height, hotspot X/Y, revision u32; max 256² BGRA. XOR marker is reserved. Layout carries surface dimensions, signed desktop bounds and display IDs/names/geometries. See exact Pack/Unpack implementations in [serialization source](../assets/source/lazdesk.serialization.pas).
 
 **Risk:** never treat syntactically valid messages as authorization. Enforce channel, credential, policy, control state, desktop identity and recent acknowledged frame. Timeout defaults: auth/alive/frame 10 s, input ACK freshness 3 s. Protect credentials with TLS or verified direct tunnel.
+
+## Grouped keyboard requests (v8)
+
+Keys are logical VK 1–255, not physical scan codes. Request IDs start at 1 and increment by 1 independently of text requests. Repeat of the last byte-identical request returns its cached receipt without reinjection. Different or nonconsecutive IDs, malformed key sets and unauthorized keyboard capability fail the session. A stale base or disabled control returns `lsDenied`; held logical input or exhausted input budget returns `lsAgain`. After checks, key-downs run in list order and key-ups in reverse order. Partial failures suspend/release logical input and return the applied prefix count; do not replay automatically. Success requires `Applied = Requested = 2 * key count`. Receipt length 11 bytes, 16 outstanding per client. No other peer input is processed inside the request, but the OS may interleave local input. LDREC002 records individual logical events and a result marker; no storage format change.

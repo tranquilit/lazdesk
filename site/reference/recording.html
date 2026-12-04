@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>LDREC writer, reader and playback | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v7</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details open><summary>Recording</summary><ul><li><a href="../reference/recording.html" aria-current="page" class="current">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v7</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Recording / LDREC writer, reader and playback</div><h1 id="ldrec-writer-reader-and-playback">LDREC writer, reader and playback<a class="anchor" aria-label="Link to section" href="#ldrec-writer-reader-and-playback">#</a></h1>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>LDREC writer, reader and playback | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/desktop.worker.html">Desktop services worker</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li><li><a href="../reference/metrics.html">Timing counters</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li><li><a href="../reference/clipboard.sync.html">Automatic clipboard synchronization</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v8</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details open><summary>Recording</summary><ul><li><a href="../reference/recording.html" aria-current="page" class="current">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.session.html">Remote session recording</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v8</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Recording / LDREC writer, reader and playback</div><h1 id="ldrec-writer-reader-and-playback">LDREC writer, reader and playback<a class="anchor" aria-label="Link to section" href="#ldrec-writer-reader-and-playback">#</a></h1>
 <p><code>lazdesk.recording</code></p>
 <p>New writers produce LDREC002; legacy writer explicitly produces LDREC001. Plain files use no Protector; protected files require an <code>ILdProtector</code> and unique 16-byte FileContext. Wrong context length raises <code>ELazDesk</code>; file open/create failures can raise stream exceptions. <code>fmCreate</code> overwrites existing file.</p>
 <h2 id="writer">Writer<a class="anchor" aria-label="Link to section" href="#writer">#</a></h2>
@@ -64,8 +64,9 @@
 <span class="k">end</span><span class="o">;</span>
 </code></pre></div>
 <p><strong>Risk:</strong> build index before starting playback; do not share reader cursor between playback and indexer. Input text, visual data and markers may be sensitive even when input tracks disabled. Graphical viewer currently cannot open encrypted files. See <a href="../guides/recording.html">recording guide</a>.</p>
+<p><code>ILdRecordingFinishAt.FinishAt(TimeMs)</code> optionally finalizes with an explicit relative duration, clamped to at least the last written event. Built-in writer implements this extension for asynchronous session recording. The LDREC001/002 binary format is unchanged.</p>
 <h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
-<p><a href="../assets/source/lazdesk.recording.pas">Read the complete Pascal source</a> · interface ends before line 121.</p>
+<p><a href="../assets/source/lazdesk.recording.pas">Read the complete Pascal source</a> · interface ends before line 127.</p>
 <p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
 <div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
 <span class="w">  </span><span class="n">Classes</span><span class="o">,</span>
@@ -106,6 +107,12 @@
 <span class="w">    </span><span class="p">(</span><span class="n">ILdRecordingWriter</span><span class="p">)[</span><span class="s">&#39;{CB44230E-3934-4BFC-9DD9-B77DF7D29301}&#39;</span><span class="p">]</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ElapsedMs</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">WriteEvent</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Event</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRecordEvent</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">// Optional exact stop timestamp for asynchronous writers.</span>
+<span class="w">  </span><span class="n">ILdRecordingFinishAt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{55158706-B73D-4C5F-9D91-0A16BA919110}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">FinishAt</span><span class="p">(</span><span class="n">TimeMs</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
 <span class="w">  </span><span class="k">end</span><span class="o">;</span>
 
 <span class="w">  </span><span class="n">ILdRecordingReader</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
@@ -179,73 +186,73 @@
 <tbody>
 <tr>
   <td><code>TLdWriter.Create</code></td>
-  <td style="text-align:right">305</td>
+  <td style="text-align:right">312</td>
   <td>—</td>
   <td>ELazDesk: Encrypted recording requires unique 16-byte context</td>
 </tr>
 <tr>
   <td><code>TLdWriter.WriteEvent</code></td>
-  <td style="text-align:right">377</td>
+  <td style="text-align:right">384</td>
   <td>lsClosed, lsDenied, lsInvalid, lsUnsupported</td>
   <td>—</td>
 </tr>
 <tr>
-  <td><code>TLdWriter.Finish</code></td>
-  <td style="text-align:right">441</td>
+  <td><code>TLdWriter.FinishAt</code></td>
+  <td style="text-align:right">453</td>
   <td>lsOk</td>
   <td>—</td>
 </tr>
 <tr>
   <td><code>TLdReader.Create</code></td>
-  <td style="text-align:right">461</td>
+  <td style="text-align:right">473</td>
   <td>—</td>
   <td>ELazDesk: Encrypted recording requires a protector; ELazDesk: Invalid recording protection mode; ELazDesk: Recording is not encrypted; ELazDesk: Truncated recording header (expected 25 bytes); ELazDesk: Unknown recording signature (expected LDREC001 or LDREC002)</td>
 </tr>
 <tr>
   <td><code>TLdReader.NextEvent</code></td>
-  <td style="text-align:right">555</td>
+  <td style="text-align:right">567</td>
   <td>lsClosed, lsInvalid, lsOk</td>
   <td>—</td>
 </tr>
 <tr>
   <td><code>TLdReader.Next</code></td>
-  <td style="text-align:right">628</td>
+  <td style="text-align:right">640</td>
   <td>lsUnsupported</td>
   <td>—</td>
 </tr>
 <tr>
   <td><code>TLdReader.BuildIndex</code></td>
-  <td style="text-align:right">662</td>
+  <td style="text-align:right">674</td>
   <td>lsOk</td>
   <td>—</td>
 </tr>
 <tr>
   <td><code>TLdReader.SeekFrame</code></td>
-  <td style="text-align:right">753</td>
+  <td style="text-align:right">765</td>
   <td>lsInvalid, lsOk</td>
   <td>—</td>
 </tr>
 <tr>
   <td><code>TLdRecordingPlayback.Create</code></td>
-  <td style="text-align:right">807</td>
+  <td style="text-align:right">819</td>
   <td>—</td>
   <td>ELazDesk: Missing recording reader</td>
 </tr>
 <tr>
   <td><code>TLdRecordingPlayback.AdvanceTo</code></td>
-  <td style="text-align:right">917</td>
+  <td style="text-align:right">929</td>
   <td>lsOk</td>
   <td>—</td>
 </tr>
 <tr>
   <td><code>TLdPlayer.Create</code></td>
-  <td style="text-align:right">955</td>
+  <td style="text-align:right">967</td>
   <td>—</td>
   <td>ELazDesk: Missing recording</td>
 </tr>
 <tr>
   <td><code>TLdPlayer.Next</code></td>
-  <td style="text-align:right">973</td>
+  <td style="text-align:right">985</td>
   <td>lsClosed, lsOk</td>
   <td>—</td>
 </tr>
