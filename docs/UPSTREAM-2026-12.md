@@ -1,4 +1,4 @@
-# Audit amont et feuille de route LazDesk Next 0.3.9
+# Audit amont et feuille de route LazDesk 0.3.9
 
 ## Périmètre et méthode
 
@@ -17,7 +17,7 @@ Comparaison octet par octet des fichiers des deux ZIP LazDesk fournis, puis insp
 | Multi-écran | Redraw déplacement/restauration, z-order, drag entre vues, récupération MouseUp, nettoyage de capture | Invalidation et routage/capture dans le viewer Next ; recette native à faire |
 | I18n | Libellés de contrôle et raccourcis revus, traduction fr/en | Next n'a pas encore de catalogue i18n complet |
 | CLI | Texte d'aide reflétant le contrôle partagé | Nouvelle option explicite --shared-control avec --control |
-| Licence | Nouveau fichier MIT | Reproduit dans vendor/lazdesk/LICENSE, pas de choix de licence pour tout le fork |
+| Licence | Nouveau fichier MIT | Reproduit dans LICENSE, pas de choix de licence pour tout le fork |
 | mORMot2 | Nouveau test de contrat des verrous de file ; aucun changement du fichier transport amont | Surcharges TSynLocked / TObjectOSLock adaptées, garde de compilation ; source check uniquement |
 | Vidéo/capture/codecs | Aucun diff dans les unités de capture, d'encodage ou de compression | Conserver les améliorations Next existantes |
 

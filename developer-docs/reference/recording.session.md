@@ -25,10 +25,16 @@ The server records authorized prepared source snapshots, not the exact compresse
 
 `ILdRecorderQueue.QueueStats` reports pending and peak jobs/bytes, completed jobs. `Finish` drains and joins the worker, returns first failure or `lsOk`; it can block while encoding/writing. The built-in writer supports `ILdRecordingFinishAt` to retain the stop timestamp, not worker drain time. Destroying without Finish aborts. Caller must detach before Finish; a new observer seeds from the currently available frame/layout, if any. The reference server starts recording via CLI before sharing; viewer can start and stop while connected. Participant attribution remains marker-based in LDREC002.
 
+## Optional reuse of complete network images
+
+The synchronous and asynchronous factory functions append `ReuseNetworkFull=False`. `ILdSessionEncodedRecorder` is an optional trusted local producer interface. `FrameWithFull` can use a complete independent image of the same codec, sequence, timestamp and dimensions instead of encoding those pixels again. H264 and peer-specific deltas are not accepted for reuse. An incompatible/missing full frame falls back to the recorder's own encoder and reference chain. Network JPEG quality may vary; opt out to retain a separately controlled recording quality. The caller must only supply encoded data known to represent the exact source sample; this is not validation of arbitrary untrusted compressed bytes. The server offers available full frames from its preparation path; independent SDK recording still encodes independently.
+
+The asynchronous factory additionally accepts `Budget: ILdQueueBudget=nil`. Retained jobs (including the in-flight job and optional full encoded bytes) reserve this budget; completion/cancellation releases it. Overflow latches `lsFull` and leaves an incomplete file, never silently drops recording events. The budget counts jobs, not native encoder workspaces or all downstream memory. Existing callers and defaults are unchanged.
+
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.recording.session.pas) · interface ends before line 56.
+[Read the complete Pascal source](../assets/source/lazdesk.recording.session.pas) · interface ends before line 84.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -39,44 +45,72 @@ uses
   lazdesk.cursor,
   lazdesk.input,
   lazdesk.processing,
-  lazdesk.recording;
+  lazdesk.recording,
+  lazdesk.transport;
 
 type
-  // Observer, called only on the session owner thread. A separate encoder
+  /// Observer, called only on the session owner thread. A separate encoder
   // is required (never reuse the network encoder while it owns a worker).
   // Peer=0 is the local viewer; positive IDs are server-local connection IDs.
   // LDREC002 attribution is a marker immediately before the input/receipt.
   ILdSessionRecorder = interface
     ['{F77F7CA8-0C82-43F8-8304-BC0C1AB441F2}']
+    /// Submit a frame and its authorized layout for the supplied session epoch.
     procedure Frame(const Value: TLdFrame; const Layout: TLdDisplayLayout; Epoch: QWord);
+    /// Record a cursor update when its track is enabled.
     procedure Cursor(const Value: TLdCursor);
+    /// Record an authorized input event when its track is enabled.
     procedure Input(Peer: QWord; const Value: TLdInputEvent; Status: TLdStatus);
+    /// Record an input-operation receipt when its track is enabled.
     procedure Receipt(Peer: QWord; const Value: TLdTextReceipt);
+    /// Record a session notice when its track is enabled.
     procedure Notice(Peer: QWord; const Value: RawByteString);
+    /// Return the latest recorder operation status.
     function LastStatus: TLdStatus;
+    /// Finalize the recorder and return its status.
     function Finish: TLdStatus;
   end;
 
+// Optional trusted local producer contract, not for untrusted wire data.
+// A recorder may reuse a complete independent network frame of its codec.
+// Its own base/timeline remain independent; peer-specific deltas are not reused.
+type
+  /// Optional recorder contract for reusing a compatible independent network encoding.
+  ILdSessionEncodedRecorder = interface
+    ['{F77F7CA8-0C82-43F8-8304-BC0C1AB441F3}']
+    /// Report whether the recorder opted into compatible full-frame reuse.
+    function ReuseNetworkFullFrames: Boolean;
+    /// Submit a frame with its available independent network encoding for optional reuse.
+    procedure FrameWithFull(const Value: TLdFrame; const Layout: TLdDisplayLayout;
+      Epoch: QWord; const Full: TLdEncoded);
+  end;
+
+/// Create a session recorder with the supplied writer, encoder and track policy.
 function CreateSessionRecorder(const Writer: ILdSessionRecordingWriter;
   const Encoder: ILdEncoder; Tracks: TLdRecordTracks = [];
-  Differential: Boolean = True): ILdSessionRecorder;
+  Differential: Boolean = True; ReuseNetworkFull: Boolean = False): ILdSessionRecorder;
 
-// FIFO worker with bounded snapshot memory. Overflow latches lsFull and
+/// FIFO worker with bounded snapshot memory. Overflow latches lsFull and
 // leaves an incomplete file; no event is silently discarded in a valid file.
 // Writer/encoder must permit exclusive ownership on a worker thread.
 function CreateAsyncSessionRecorder(const Writer: ILdSessionRecordingWriter;
   const Encoder: ILdEncoder; Tracks: TLdRecordTracks = [];
   Differential: Boolean = True; MaxJobs: Integer = 256;
-  MaxBytes: Int64 = 128 * 1024 * 1024): ILdSessionRecorder;
+  MaxBytes: Int64 = 128 * 1024 * 1024; ReuseNetworkFull: Boolean = False;
+  const Budget: ILdQueueBudget = nil): ILdSessionRecorder;
 
 type
+  /// Counters for the asynchronous recording queue and its retained bytes.
   TLdRecorderQueueStats = record
     PendingJobs, PeakJobs: Integer;
     PendingBytes, PeakBytes: Int64;
     ProcessedJobs: QWord;
   end;
+
+  /// Optional interface exposing asynchronous recorder queue metrics.
   ILdRecorderQueue = interface
     ['{E3F10681-0AA4-4823-A5DE-DA562740DAB7}']
+    /// Return queue activity and retention statistics.
     function QueueStats: TLdRecorderQueueStats;
   end;
 ```

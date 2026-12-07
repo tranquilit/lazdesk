@@ -1,6 +1,6 @@
-# Exemples LazDesk Next — Lazarus / Free Pascal
+# Exemples LazDesk — Lazarus / Free Pascal
 
-Dix-sept projets autonomes, du traitement local à la prise en main. Chaque projet
+Vingt-huit projets autonomes, du traitement local à la prise en main. Chaque projet
 possède son fichier `.lpi` et son programme `.lpr`. Le code est volontairement
 explicite, avec les étapes de création, composition, utilisation et libération
 visibles. Les projets graphiques construisent leurs contrôles en Pascal : aucun
@@ -16,10 +16,11 @@ prise en main réelle, utiliser les applications de référence du répertoire
 
 ## Préparation dans l'IDE
 
-1. Décompresser le fork dans un répertoire propre, hors des versions précédentes.
+1. Décompresser LazDesk dans un répertoire propre, hors des versions précédentes.
 2. Dans Lazarus, ouvrir les paquets `.lpk` nécessaires via **Paquet > Ouvrir un
    fichier de paquet (.lpk)** et compiler. Pour un exemple Core, commencer par
-   `packages/LazDeskCore.lpk`. Ajouter `LazDeskCompat.lpk` avant
+   `packages/LazDeskCore.lpk`. Pour les exemples de sessions, ajouter
+   `LazDeskEngine.lpk` et `LazDeskSDK.lpk`. Ajouter `LazDeskCompat.lpk` avant
    `LazDeskNative.lpk` ou `LazDeskCodecs.lpk`. Pour le réseau, ouvrir et compiler
    `mormot2.lpk` (archive mORMot2 fournie, `packages/lazarus/mormot2.lpk`) avant
    `LazDeskNetwork.lpk`. Pour les exemples graphiques, compiler `LazDeskLCL.lpk`
@@ -41,35 +42,53 @@ Les `.lpi` n'ont pas de chemin absolu vers une installation mORMot2. Ils ont
 chacun un répertoire de sortie `lib/<projet>/$(TargetCPU)-$(TargetOS)`, pour
 éviter que les unités compilées des différents projets ne se mélangent.
 
+## Parcours SDK recommandé (0.7.0-dev)
+
+- `sdk_host.lpi` : application LCL intégrée, capture synthétique par défaut, preview, choix de moniteur, réglages FPS/qualité, liste des pairs, annulation d’invitation, pause/reprise et enregistrement local. Pour OpenDirect : `sdk_host synthetic-dual relay-host relay-port`, fournir `LAZDESK_DEMO_TOKEN` (32–256 octets), `LAZDESK_RELAY_SECRET` et `LAZDESK_TUNNEL_SECRET`, ainsi que les certificats facultatifs. Les secrets ne sont pas affichés. Transmettre l'identifiant de session et les éléments d'authentification au client par un canal de confiance. Pour une capture physique, choisir explicitement un backend et confirmer le consentement local. Utiliser `remote_snapshot` ou `LazDeskClient` pour la réception. Le fichier d'enregistrement et son fichier `.part` doivent être neufs.
+- `synthetic_share` / `remote_snapshot` : connexion SDK console, y compris les admissions asynchrones et les certificats OpenDirect.
+- `shared_preview` : deux `TLdViewer` en mémoire, sélection indépendante et configuration à chaud.
+- `server_gui` reste un exemple avancé d'assemblage bas niveau.
+
+Voir le [guide SDK](../developer-docs/guides/sdk.md) pour les contrats complets.
+
+## Nouveaux exemples avancés
+
+- `sdk_lab.lpi` : laboratoire graphique autonome, trois vues (preview et deux viewers), transports mémoire, paramètres à chaud, pause/reprise, enregistrement et statistiques. Aucun socket ni capture réelle.
+- `sdk_admissions.lpi` : implémentation d’un rendez-vous applicatif `ILdConnectionAttempt`, admission différée, annulation, limite de clients et transfert de propriété.
+- `sdk_recording_index.lpi` : indexation incrémentale, progression et export d’une image à un instant donné (`fichier.ldrec 1000 image.ppm`).
+- `embedded_opendirect.lpi` : OpenDirect au-dessus d’une WebSocket SOA créée et conservée par l’hôte. Deux processus (`agent` et `console`), certificats facultatifs, démonstration d’un appel SOA après fermeture du tunnel.
+
+Consulter le [guide avancé](../developer-docs/guides/sdk-advanced.md) pour les commandes, les contrats et les limites. Ces projets sont livrés avec les fichiers `.lpi` et ne sont pas compilés dans cet environnement.
+
 ## Choisir un projet
 
 | Projet `.lpi` (nom identique du `.lpr`) | Composition | Paquets principaux supplémentaires à Core | Résultat |
 |---|---|---|---|
 | `quick_start` | Capture minimale -> PPM | Aucun | Première image sans réseau ni dépendance native |
-| `tutorial_session` | Session mémoire configurable, contrôle dynamique, JPEG/RAW/RLE | Codecs | Image, topologie, receipt Unicode et presse-papiers fictif |
+| `tutorial_session` | Session SDK mémoire configurable, contrôle dynamique, JPEG/RAW/RLE | SDK, Codecs | Image, topologie, receipt Unicode et presse-papiers fictif |
 | `capture_ppm` | Capture -> export brut PPM | Native | Une image ; source synthétique ou réelle |
 | `processing_demo` | Capture -> crop -> resize -> conversion | Aucun | Original, crop et miniature |
 | `codec_roundtrip` | Image -> compression -> décompression | Codecs | Comparaison RAW/RLE/JPEG, image JPEG standard |
 | `delta_roundtrip` | Cache versionné -> deltas -> deux compositors | Aucun | Deux références différentes, reconstruction exacte |
 | `record_play` | Capture -> RLE -> fichier -> lecture | Aucun | Enregistrement et lecture de 30 images |
-| `local_preview` | Capture (worker synthétique) -> pipeline -> LCL | Native, LCL | Aperçu continu sans compression/réseau |
-| `preview_record` | Une capture -> aperçu + branche resize/JPEG/fichier | Codecs, LCL | Aperçu et enregistrement simultanés |
+| `local_preview` | Capture -> preview SDK -> LCL | SDK, Native, LCL | Aperçu continu sans compression/réseau |
+| `preview_record` | SDK : aperçu + enregistrement JPEG indépendant | SDK, Codecs, LCL | Aperçu et enregistrement simultanés |
 | `session_capture` | Capture native -> images/deltas + curseur + topologie + marqueurs -> LDREC002 | Native, Codecs, LCL | Capture graphique de son propre bureau, compte à rebours et arrêt temporisé |
 | `session_capture_cli` | Capture + curseur + topologie -> LDREC002 | Native, Codecs | Ancien exemple console, capture réelle/synthétique |
 | `recording_viewer` | Fichier -> index vidéo + index événements -> LCL | Codecs, LCL | Lecture horodatée, 12 pistes, journal filtrable, vitesse, navigation |
 | `multiview` | Bureau double -> surface -> 3 viewports | LCL | Vues partagées, coordonnées normalisées |
-| `memory_session` | Serveur et deux clients -> transport mémoire | Aucun | Autorisations, texte Unicode, presse-papiers fictif |
+| `memory_session` | Serveur et deux viewers SDK -> transport mémoire | SDK | Autorisations, texte Unicode, presse-papiers fictif |
 | `encrypted_recording` | Codec -> AES-GCM -> fichier -> lecture | Network/mORMot2 | Enregistrement authentifié sans réseau |
-| `synthetic_share` | Capture double -> JPEG -> session -> WS/WSS/tunnel | Codecs, Network/mORMot2 | Partage synthétique réseau en lecture seule |
-| `remote_snapshot` | WS/WSS/tunnel -> session -> décodeur -> PPM | Codecs, Network/mORMot2 | Une image distante sans LCL |
+| `synthetic_share` | Capture double -> JPEG -> session SDK -> WS/WSS/tunnel | SDK, Codecs, Network/mORMot2 | Partage synthétique réseau en lecture seule |
+| `remote_snapshot` | WS/WSS/tunnel -> viewer SDK -> décodeur -> PPM | SDK, Codecs, Network/mORMot2 | Une image distante sans LCL |
 
+`SDK` désigne `LazDeskSDK` et sa dépendance `LazDeskEngine`.
 `LCL` désigne ici le paquet `LazDeskLCL` et sa dépendance LCL. `Native` et
 `Codecs` entraînent `LazDeskCompat`. `Network` regroupe les adaptateurs mORMot2 :
 son utilisation pour AES-GCM ne signifie pas que l'exemple ouvre un socket.
 `direct_embedding.pas`, conservé pour compatibilité, est une unité utilitaire
 pour les applications possédant déjà un `TTunnelLocal` et un `ITunnelTransmit` ;
-ce n'est pas un programme autonome. Le couple `synthetic_share` / `remote_snapshot`
-constitue sa démonstration exécutable de haut niveau via `TLdWebSocketTunnel`.
+ce n'est pas un programme autonome. Le projet `embedded_opendirect` démontre son intégration avec le SDK et une WebSocket possédée par l’hôte.
 
 ## 1. Capture ponctuelle, aperçu et traitement
 
@@ -84,14 +103,14 @@ ou, sous Windows : `gdi 0 capture.ppm`. `auto 0 capture.ppm` laisse le choix au
 backend. Le second argument est le moniteur ; 0 désigne le bureau virtuel
 lorsque le backend le supporte. Pour les captures natives Linux/macOS, les
 bridges nécessaires dépendent du backend et doivent se trouver à côté de
-l'exécutable si requis ; voir les scripts `vendor/lazdesk/native/` et le
+l'exécutable si requis ; voir les scripts `native/` et le
 README principal. Les contrôles natifs restent en place. Ces exemples locaux
 n'ouvrent aucune session distante et n'activent pas l'injection. Une capture
 locale explicitement lancée n'utilise pas la politique de garde du serveur
 `TLdRemoteServer` ; l'adaptateur natif peut accepter `lsUnsupported`.
 
 Ouvrir `local_preview.lpi` sans argument : une capture synthétique produite
-sur un worker est présentée par `TLdPipeline` et `CreateLclRenderer`. Avec
+sur un worker est présentée par `TLdSharing.CreatePreview` et `CreateLclRenderer`. Avec
 `auto 0`, le backend natif reste sur le thread LCL propriétaire. Éviter de
 placer la fenêtre de prévisualisation sur le bureau que l'on capture si l'on
 ne souhaite pas obtenir un effet de miroir récursif.
@@ -128,9 +147,8 @@ et produit `delta-before.ppm` et `delta-after.ppm`. Aucune session ni transport.
   lancement. Le format par défaut est `LDREC002`, pas un conteneur vidéo MP4.
 - `preview_record.lpi` ouvre une fenêtre de prévisualisation synthétique
   (640 × 360). Cliquer « Start recording » et choisir un nouveau fichier
-  `.ldrec`. Le même pipeline alimente la prévisualisation brute et une branche
-  `TLdProcessSink -> TLdEncodeSink -> ILdRecordingWriter`, qui redimensionne
-  uniquement l'enregistrement à 320 × 180 et utilise le JPEG Pascal. Arrêter
+  `.ldrec`. Le SDK partage la source entre une preview et un recorder indépendant,
+  qui redimensionne uniquement l'enregistrement à 320 × 180 et utilise JPEG. Arrêter
   l'enregistrement avec le bouton ou fermer normalement la fenêtre pour
   finaliser le fichier. Le chemin proposé par défaut est `preview.ldrec` ; un
   premier argument peut le modifier. Les fichiers existants sont préservés.
@@ -146,7 +164,7 @@ et produit `delta-before.ppm` et `delta-after.ppm`. Aucune session ni transport.
   un arrêt automatique de 15 à 120 s. « Add marker » insère une annotation.
   Le fichier est publié uniquement après `Finish`, depuis `.ldrec.part`.
   Sous Linux, construire le garde à côté de l'exécutable si nécessaire :
-  `sh vendor/lazdesk/native/session/build.sh examples` depuis la racine.
+  `sh native/session/build.sh examples` depuis la racine.
   L'option explicite de vérification indisponible ne tolère que `lsUnsupported`.
   Les permissions du système restent nécessaires. Le curseur natif est séparé
   lorsqu'il est disponible ; sinon il peut être intégré aux pixels ou absent.
@@ -286,15 +304,15 @@ backend TLS de mORMot2 dépend de la plateforme. Voir README principal.
 
 ### Tunnel mORMot2 OpenDirect
 
-Compiler aussi `applications/relay/LazDeskNextRelay.lpi`. Créer deux secrets
-indépendants via `LazDeskNextRelay --generate-secret`. Mettre
+Compiler aussi `applications/relay/LazDeskRelay.lpi`. Créer deux secrets
+indépendants via `LazDeskRelay --generate-secret`. Mettre
 `LAZDESK_RELAY_SECRET` dans l'environnement des trois processus et
 `LAZDESK_TUNNEL_SECRET` uniquement chez l'agent et le lecteur. Ne pas utiliser
 le secret de relais comme secret de bout en bout.
 
 ```sh
 # terminal relais
-./LazDeskNextRelay --port=8444
+./LazDeskRelay --port=8444
 # terminal agent (renseigner aussi LAZDESK_TUNNEL_SECRET)
 ./synthetic_share tunnel 127.0.0.1 8444
 # terminal lecteur (renseigner aussi LAZDESK_TUNNEL_SECRET et LAZDESK_DEMO_TOKEN)
@@ -331,3 +349,13 @@ ci-dessus restent à valider sur une installation réelle de Lazarus/FPC.
 Open `recorded_session.lpi` and run in an empty directory. In-process synthetic server and viewer, fake input and grouped shortcut receipt, automatic text clipboard, hot attach/detach and two independent asynchronous LDREC002 recordings (`server-demo.ldrec`, `viewer-demo.ldrec`). No native libraries or network. Open both with `recording_viewer.lpi`.
 
 For native desktop owner-worker testing, use the reference server with `--async-capture --backend=auto` on Windows/X11, explicit consent and compatible viewer v8; add `--stats`. Wayland/macOS use the normal synchronous path. The standalone preview capture worker is unchanged.
+
+## Certificats OpenDirect et intégration multi-clients
+
+`tunnel_credentials.lpi` / `.lpr` crée une identité de test et un certificat public mORMot `syn-es256` à partir d'un préfixe de fichier inédit et de `LAZDESK_TUNNEL_KEY_PASSWORD`. Exécuter séparément pour les deux pairs ; ne jamais échanger les clés privées. `synthetic_share`, `remote_snapshot` et `server_gui` peuvent charger les certificats par variables d'environnement, ou une application hôte peut fournir ses propres `ICryptCert` à `OpenAgent` et `OpenConsole`.
+
+Le [guide des certificats](../developer-docs/guides/tunnel-certificates.md) contient la recette complète. Le [guide d'intégration](../developer-docs/guides/integration.md) détaille les références à conserver, la capture mutualisée, l'application des paramètres, les invitations successives et le nettoyage des pairs. `shared_preview.lpi` teste ces opérations sans réseau ; `server_gui.lpi` les applique à une interface LCL.
+
+## Capture native de plusieurs moniteurs indépendants (Windows)
+
+`display_set.lpi` liste les identifiants physiques sans arguments. Exécuter ensuite `display_set gdi selected.ppm ID1 ID2` avec les identifiants obtenus et un nouveau nom de fichier. Capture locale en lecture seule : seuls les écrans explicitement demandés sont ouverts. Ne lancer que sur un bureau autorisé ; le fichier contient les pixels réels. DXGI et `auto` sont également disponibles. Voir le contrat `lazdesk.capture.displays` dans la documentation développeur.

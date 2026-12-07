@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pipelines and branch sinks | LazDesk Next</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk Next</a><span class="version">v0.3.9 · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/desktop.worker.html">Desktop services worker</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details open><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html" aria-current="page" class="current">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li><li><a href="../reference/metrics.html">Timing counters</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li><li><a href="../reference/clipboard.sync.html">Automatic clipboard synchronization</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v8</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — server and client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.session.html">Remote session recording</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v8</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Media and pipelines / Pipelines and branch sinks</div><h1 id="pipelines-and-branch-sinks">Pipelines and branch sinks<a class="anchor" aria-label="Link to section" href="#pipelines-and-branch-sinks">#</a></h1>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pipelines and branch sinks | LazDesk</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk</a><span class="version">v0.7.0-dev · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li><li><a href="../start/migration.html">Migration</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/sdk.html">SDK integration</a></li><li><a href="../guides/sdk-advanced.html">Advanced SDK integration</a></li><li><a href="../guides/integration.html">Application integration and lifecycle</a></li><li><a href="../guides/shared-capture.html">Shared capture and live configuration</a></li><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/tunnel-certificates.html">OpenDirect certificate authentication</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.feed.html">Shared capture feed</a></li><li><a href="../reference/capture.selection.html">Capture selection</a></li><li><a href="../reference/capture.displays.html">Independent display capture set</a></li><li><a href="../reference/sharing.html">Sharing facade</a></li><li><a href="../reference/scheduler.html">Capture scheduler</a></li><li><a href="../reference/settings.html">SDK settings</a></li><li><a href="../reference/viewer.html">Viewer facade</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/desktop.worker.html">Desktop services worker</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details open><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.html">CPU surface leases</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html" aria-current="page" class="current">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li><li><a href="../reference/metrics.html">Timing counters</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li><li><a href="../reference/clipboard.sync.html">Automatic clipboard synchronization</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.buffered.html">Buffered transport</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v9</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — compatibility API</a></li><li><a href="../reference/session.types.html">Session types</a></li><li><a href="../reference/session.server.html">Session server</a></li><li><a href="../reference/session.client.html">Session client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.session.html">Remote session recording</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/coding-style.html">Coding style</a></li><li><a href="../technical/performance.html">Performance</a></li><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v9</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Media and pipelines / Pipelines and branch sinks</div><h1 id="pipelines-and-branch-sinks">Pipelines and branch sinks<a class="anchor" aria-label="Link to section" href="#pipelines-and-branch-sinks">#</a></h1>
 <p><code>lazdesk.pipeline</code></p>
 <p><code>TLdPipeline.Create(Source)</code> requires nonnil source. <code>AddProcessor(P)</code> appends global processors; <code>AddSink(S)</code> appends raw frame destinations. <code>SetEncoder(E)</code> supplies shared encoder; <code>AddEncodedSink(S)</code> appends destinations for its output. Nil required processor/sinks raise <code>ELazDesk</code>; setting encoder nil is allowed but encoded sinks then make <code>Step</code> invalid.</p>
 <p><code>Step</code> calls capture, validates, runs processors, delivers to frame sinks in order, encodes once and delivers to encoded sinks. It returns first non-ok sink status, not atomic rollback of prior sinks; a slow sink blocks owner thread. Stats: Captured, Delivered, Encoded, Dropped (again/full), Failed (other errors). Source/processor failure stops that step. <code>ILdFrameSink.Consume</code> and <code>ILdEncodedSink.ConsumeEncoded</code> return operation-specific status; implement them to add destinations.</p>
@@ -42,8 +42,55 @@
 <span class="k">end</span><span class="o">;</span>
 </code></pre></div>
 <p><strong>Ownership:</strong> free pipeline class; interface sinks retained until free. Pipeline does not close capture or finish recordings; caller does. Adapter classes are interfaced, do not manually Free when held as interfaces. Use <code>TLdPipelineWorker</code> for a worker-owned pipeline; never attach raw LCL sink on worker thread.</p>
+<h2 id="shared-capture-development-update">Shared-capture development update<a class="anchor" aria-label="Link to section" href="#shared-capture-development-update">#</a></h2>
+<p>Sample processors run before sample sinks and legacy frame processors. Sample processors must preserve source/native/share revisions while updating geometry consistently. Sample sinks receive the coherent sample; legacy frame sinks and encoded sinks receive the legacy branch after its processors. <code>Remove*</code> and <code>Clear*</code> permit owner-thread reconfiguration between steps; <code>LastSourceStatus</code> and <code>LastSinkStatus</code> distinguish acquisition failure from the first branch failure. They do not identify every failing branch.</p>
+<h2 id="choosing-the-right-branch-and-interpreting-status">Choosing the right branch and interpreting status<a class="anchor" aria-label="Link to section" href="#choosing-the-right-branch-and-interpreting-status">#</a></h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Operation</th>
+  <th>Scope / parameters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>Create(Source, AllowUnverified=False)</code></td>
+  <td>One caller-owned acquisition; optional unavailable-guard policy. No scheduling thread or FPS setting.</td>
+</tr>
+<tr>
+  <td><code>AddSampleProcessor(P)</code></td>
+  <td>Transform sample including layout and revisions, in order, before sample sinks. Use <code>CreateSelectionProcessor</code> for geometry.</td>
+</tr>
+<tr>
+  <td><code>AddSampleSink(S)</code></td>
+  <td>Consume coherent sample; feed is one such sink.</td>
+</tr>
+<tr>
+  <td><code>AddProcessor(P)</code></td>
+  <td>Transform raw legacy frame branch only, after sample sinks. Does not automatically rewrite layout.</td>
+</tr>
+<tr>
+  <td><code>AddSink(S)</code></td>
+  <td>Deliver resulting raw frame; sequential calls, so slow sink delays Step.</td>
+</tr>
+<tr>
+  <td><code>SetEncoder(E)</code> / <code>AddEncodedSink(S)</code></td>
+  <td>Encode legacy branch once for all encoded sinks; encoder nil removes encoder, but existing encoded sinks then make Step invalid.</td>
+</tr>
+<tr>
+  <td><code>RemoveSink/Processor/EncodedSink/SampleSink/SampleProcessor</code></td>
+  <td>Remove first matching interface reference; True if found. Between Step calls on owner thread.</td>
+</tr>
+<tr>
+  <td><code>ClearSinks</code> / <code>ClearProcessors</code></td>
+  <td>Remove all corresponding branches; do not close sinks or native capture.</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>LastSourceStatus</code> reports acquisition result and <code>LastSinkStatus</code> reports first branch failure; inspect both before deciding whether to stop acquisition or remove a failed preview/record branch. Not every branch has an individual diagnostic. <code>Step=lsAgain</code> may mean no new source sample or a temporarily busy branch; <code>lsFull</code> is bounded backpressure. <code>Require</code> raises on either, so use a status case in a continuously serviced GUI timer. The pipeline does not roll back prior successful deliveries when a later sink fails.</p>
+<p>For independent preview/remote sharing attach the feed as a sample sink before any legacy frame-only transforms. See <a href="capture.feed.html">feed</a> and <a href="../guides/integration.html">integration</a>.</p>
 <h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
-<p><a href="../assets/source/lazdesk.pipeline.pas">Read the complete Pascal source</a> · interface ends before line 88.</p>
+<p><a href="../assets/source/lazdesk.pipeline.pas">Read the complete Pascal source</a> · interface ends before line 166.</p>
 <p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
 <div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
 <span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">core</span><span class="o">,</span>
@@ -52,62 +99,136 @@
 <span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">codec</span><span class="o">;</span>
 
 <span class="k">type</span>
+<span class="w">  </span><span class="c1">/// Consumer of capture samples carrying pixels and metadata.</span>
+<span class="w">  </span><span class="n">ILdSampleSink</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{910F36B5-59A7-4F86-9CC9-BC9438C22703}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="c1">/// Deliver one authorized capture sample to the sink.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ConsumeSample</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Sample</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCaptureSample</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// Processor that transforms sample pixels and associated metadata.</span>
+<span class="w">  </span><span class="n">ILdSampleProcessor</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{910F36B5-59A7-4F86-9CC9-BC9438C22704}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="c1">/// Transform a sample and its geometry/damage into the output sample.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ProcessSample</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Source</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCaptureSample</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">Dest</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCaptureSample</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// Consumer of complete portable frame values.</span>
 <span class="w">  </span><span class="n">ILdFrameSink</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
 <span class="w">    </span><span class="p">[</span><span class="s">&#39;{6B4C41F2-7FC8-4A96-AFD8-197F42A61A1A}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="c1">/// Deliver an immutable frame to the consumer.</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Consume</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Frame</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
 <span class="w">  </span><span class="k">end</span><span class="o">;</span>
 
+<span class="w">  </span><span class="c1">/// Optional invalidation of locally retained pixels, owner thread unless the</span>
+<span class="w">  </span><span class="c1">// sink documents otherwise. Clear is used on revocation and epoch changes.</span>
+<span class="w">  </span><span class="n">ILdFrameClearSink</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{EFAD7E24-72BC-46E8-AFB7-E9ACDFB9A244}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="c1">/// Discard retained or displayed frame state.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">ClearFrame</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// Consumer of encoded frame values.</span>
 <span class="w">  </span><span class="n">ILdEncodedSink</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
 <span class="w">    </span><span class="p">[</span><span class="s">&#39;{6B4C41F2-7FC8-4A96-AFD8-197F42A61A1B}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="c1">/// Deliver an encoded frame to the consumer.</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ConsumeEncoded</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Encoded</span><span class="o">:</span><span class="w"> </span><span class="n">TLdEncoded</span><span class="p">)</span><span class="o">:</span>
 <span class="w">      </span><span class="n">TLdStatus</span><span class="o">;</span>
 <span class="w">  </span><span class="k">end</span><span class="o">;</span>
 
+<span class="w">  </span><span class="c1">/// Counters for acquisitions, delivered frames and pipeline failures.</span>
 <span class="w">  </span><span class="n">TLdPipelineStats</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
 <span class="w">    </span><span class="n">Captured</span><span class="o">,</span><span class="w"> </span><span class="n">Delivered</span><span class="o">,</span><span class="w"> </span><span class="n">Encoded</span><span class="o">,</span><span class="w"> </span><span class="n">Dropped</span><span class="o">,</span><span class="w"> </span><span class="n">Failed</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
 <span class="w">  </span><span class="k">end</span><span class="o">;</span>
-<span class="w">  </span><span class="c1">// Caller-owned synchronous scheduler. No threads or network dependencies.</span>
+
+<span class="w">  </span><span class="c1">/// Caller-owned synchronous scheduler. No threads or network dependencies.</span>
 <span class="w">  </span><span class="c1">// Compose branches with AddSink; shared encoded output via AddEncodedSink.</span>
 <span class="w">  </span><span class="c1">// Sinks are called sequentially; a slow sink must queue itself if desired.</span>
 <span class="w">  </span><span class="n">TLdPipeline</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span>
 <span class="w">  </span><span class="c1">// Private implementation members omitted.</span>
 <span class="w">  </span><span class="kp">public</span>
-<span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Source</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Create an owner-thread pipeline over a capture source.</span>
+<span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Source</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span><span class="w"> </span><span class="n">AllowUnverified</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">False</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Append a frame processor to the processing chain.</span>
 <span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">AddProcessor</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">P</span><span class="o">:</span><span class="w"> </span><span class="n">ILdProcessor</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Append a complete-frame consumer.</span>
 <span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">AddSink</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">S</span><span class="o">:</span><span class="w"> </span><span class="n">ILdFrameSink</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Remove the specified complete-frame consumer.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">RemoveSink</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">S</span><span class="o">:</span><span class="w"> </span><span class="n">ILdFrameSink</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Remove the specified frame processor.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">RemoveProcessor</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">P</span><span class="o">:</span><span class="w"> </span><span class="n">ILdProcessor</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Remove the specified encoded-frame consumer.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">RemoveEncodedSink</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">S</span><span class="o">:</span><span class="w"> </span><span class="n">ILdEncodedSink</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Remove the configured frame, sample and encoded sinks.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">ClearSinks</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Remove the configured frame and sample processors.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">ClearProcessors</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Sample processors transform image+layout together. Sample sinks receive</span>
+<span class="w">    </span><span class="c1">// their output BEFORE legacy frame-only processors.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">AddSampleProcessor</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">P</span><span class="o">:</span><span class="w"> </span><span class="n">ILdSampleProcessor</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Remove a sample-aware processor from the processing chain.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">RemoveSampleProcessor</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">P</span><span class="o">:</span><span class="w"> </span><span class="n">ILdSampleProcessor</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Append a consumer of complete capture samples.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">AddSampleSink</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">S</span><span class="o">:</span><span class="w"> </span><span class="n">ILdSampleSink</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Remove a sample-aware consumer.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">RemoveSampleSink</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">S</span><span class="o">:</span><span class="w"> </span><span class="n">ILdSampleSink</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Set the encoder used by the encoded branch of the pipeline.</span>
 <span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetEncoder</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">E</span><span class="o">:</span><span class="w"> </span><span class="n">ILdEncoder</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Append an encoded-frame consumer.</span>
 <span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">AddEncodedSink</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">S</span><span class="o">:</span><span class="w"> </span><span class="n">ILdEncodedSink</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Acquire and process at most one sample, returning the pipeline operation status.</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Step</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Status of the most recent source acquisition.</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">LastSourceStatus</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FLastSourceStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Status observed while delivering to the pipeline sinks.</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">LastSinkStatus</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FLastSinkStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return a snapshot of pipeline statistics.</span>
 <span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">Stats</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPipelineStats</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FStats</span><span class="o">;</span>
 <span class="w">  </span><span class="k">end</span><span class="o">;</span>
 
+<span class="w">  </span><span class="c1">/// Adapter decoding encoded frames before forwarding them to a frame sink.</span>
 <span class="w">  </span><span class="n">TLdDecodeSink</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span><span class="p">(</span><span class="n">TInterfacedObject</span><span class="o">,</span><span class="w"> </span><span class="n">ILdEncodedSink</span><span class="p">)</span>
 <span class="w">  </span><span class="c1">// Private implementation members omitted.</span>
 <span class="w">  </span><span class="kp">public</span>
+<span class="w">    </span><span class="c1">/// Bind a decoder and the destination frame sink.</span>
 <span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Decoder</span><span class="o">:</span><span class="w"> </span><span class="n">ILdDecoder</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Dest</span><span class="o">:</span><span class="w"> </span><span class="n">ILdFrameSink</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Deliver an encoded frame to the consumer.</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ConsumeEncoded</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Encoded</span><span class="o">:</span><span class="w"> </span><span class="n">TLdEncoded</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
 <span class="w">  </span><span class="k">end</span><span class="o">;</span>
 
+<span class="w">  </span><span class="c1">/// Adapter applying a frame processor before forwarding to a frame sink.</span>
 <span class="w">  </span><span class="n">TLdProcessSink</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span><span class="p">(</span><span class="n">TInterfacedObject</span><span class="o">,</span><span class="w"> </span><span class="n">ILdFrameSink</span><span class="p">)</span>
 <span class="w">  </span><span class="c1">// Private implementation members omitted.</span>
 <span class="w">  </span><span class="kp">public</span>
+<span class="w">    </span><span class="c1">/// Bind a frame processor and the destination frame sink.</span>
 <span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Processor</span><span class="o">:</span><span class="w"> </span><span class="n">ILdProcessor</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Dest</span><span class="o">:</span><span class="w"> </span><span class="n">ILdFrameSink</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Deliver an immutable frame to the consumer.</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Consume</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Frame</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
 <span class="w">  </span><span class="k">end</span><span class="o">;</span>
 
+<span class="w">  </span><span class="c1">/// Adapter encoding frames before forwarding to an encoded sink.</span>
 <span class="w">  </span><span class="n">TLdEncodeSink</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span><span class="p">(</span><span class="n">TInterfacedObject</span><span class="o">,</span><span class="w"> </span><span class="n">ILdFrameSink</span><span class="p">)</span>
 <span class="w">  </span><span class="c1">// Private implementation members omitted.</span>
 <span class="w">  </span><span class="kp">public</span>
+<span class="w">    </span><span class="c1">/// Bind an encoder and the destination encoded sink.</span>
 <span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Encoder</span><span class="o">:</span><span class="w"> </span><span class="n">ILdEncoder</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Dest</span><span class="o">:</span><span class="w"> </span><span class="n">ILdEncodedSink</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Deliver an immutable frame to the consumer.</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Consume</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Frame</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
 <span class="w">  </span><span class="k">end</span><span class="o">;</span>
 
-<span class="w">  </span><span class="n">TLdLatestFrame</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span><span class="p">(</span><span class="n">TInterfacedObject</span><span class="o">,</span><span class="w"> </span><span class="n">ILdFrameSink</span><span class="p">)</span>
+<span class="w">  </span><span class="c1">/// Thread-safe latest-frame holder for a producer and snapshot reader.</span>
+<span class="w">  </span><span class="n">TLdLatestFrame</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span><span class="p">(</span><span class="n">TInterfacedObject</span><span class="o">,</span><span class="w"> </span><span class="n">ILdFrameSink</span><span class="o">,</span><span class="w"> </span><span class="n">ILdFrameClearSink</span><span class="p">)</span>
 <span class="w">  </span><span class="c1">// Private implementation members omitted.</span>
 <span class="w">  </span><span class="kp">public</span>
+<span class="w">    </span><span class="c1">/// Initialize the latest-frame holder and its lock.</span>
 <span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Release the retained frame and synchronization resources.</span>
 <span class="w">    </span><span class="k">destructor</span><span class="w"> </span><span class="nf">Destroy</span><span class="o">;</span><span class="w"> </span><span class="kp">override</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Deliver an immutable frame to the consumer.</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Consume</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Frame</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Discard retained or displayed frame state.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">ClearFrame</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Read the currently retained immutable frame, if available.</span>
 <span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Snapshot</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Frame</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
 <span class="w">  </span><span class="k">end</span><span class="o">;</span>
 </code></pre></div>
@@ -125,52 +246,64 @@
 <tbody>
 <tr>
   <td><code>TLdPipeline.Create</code></td>
-  <td style="text-align:right">90</td>
+  <td style="text-align:right">168</td>
   <td>—</td>
   <td>ELazDesk: Missing source</td>
 </tr>
 <tr>
   <td><code>TLdPipeline.AddProcessor</code></td>
-  <td style="text-align:right">98</td>
+  <td style="text-align:right">177</td>
   <td>—</td>
   <td>ELazDesk: Missing processor</td>
 </tr>
 <tr>
   <td><code>TLdPipeline.AddSink</code></td>
-  <td style="text-align:right">106</td>
+  <td style="text-align:right">185</td>
   <td>—</td>
   <td>ELazDesk: Missing sink</td>
 </tr>
 <tr>
+  <td><code>TLdPipeline.AddSampleProcessor</code></td>
+  <td style="text-align:right">266</td>
+  <td>—</td>
+  <td>ELazDesk: Missing sample processor</td>
+</tr>
+<tr>
+  <td><code>TLdPipeline.AddSampleSink</code></td>
+  <td style="text-align:right">289</td>
+  <td>—</td>
+  <td>ELazDesk: Missing sample sink</td>
+</tr>
+<tr>
   <td><code>TLdPipeline.AddEncodedSink</code></td>
-  <td style="text-align:right">119</td>
+  <td style="text-align:right">302</td>
   <td>—</td>
   <td>ELazDesk: Missing encoded sink</td>
 </tr>
 <tr>
   <td><code>TLdDecodeSink.Create</code></td>
-  <td style="text-align:right">181</td>
+  <td style="text-align:right">401</td>
   <td>—</td>
   <td>ELazDesk: Missing decoder/sink</td>
 </tr>
 <tr>
   <td><code>TLdProcessSink.Create</code></td>
-  <td style="text-align:right">199</td>
+  <td style="text-align:right">419</td>
   <td>—</td>
   <td>ELazDesk: Missing processor/sink</td>
 </tr>
 <tr>
   <td><code>TLdEncodeSink.Create</code></td>
-  <td style="text-align:right">217</td>
+  <td style="text-align:right">437</td>
   <td>—</td>
   <td>ELazDesk: Missing encoder/sink</td>
 </tr>
 <tr>
   <td><code>TLdLatestFrame.Consume</code></td>
-  <td style="text-align:right">247</td>
+  <td style="text-align:right">467</td>
   <td>lsInvalid, lsOk</td>
   <td>—</td>
 </tr>
 </tbody>
 </table></div>
-<div class="page-next"><a href="../reference/surface.pool.html">← Reusable immutable surfaces</a><a href="../reference/worker.html">Next: Pipeline worker</a></div><footer>LazDesk Next v0.3.9 · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#exact-interface-declarations" class="level2">Exact interface declarations</a><a href="#implementation-evidence" class="level2">Implementation evidence</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>
+<div class="page-next"><a href="../reference/surface.pool.html">← Reusable immutable surfaces</a><a href="../reference/worker.html">Next: Pipeline worker</a></div><footer>LazDesk v0.7.0-dev · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#shared-capture-development-update" class="level2">Shared-capture development update</a><a href="#choosing-the-right-branch-and-interpreting-status" class="level2">Choosing the right branch and interpreting status</a><a href="#exact-interface-declarations" class="level2">Exact interface declarations</a><a href="#implementation-evidence" class="level2">Implementation evidence</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

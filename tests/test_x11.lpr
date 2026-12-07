@@ -67,7 +67,7 @@ begin
     finally
       UnlockX11;
     end;
-    Sleep(300); // guard status is cached for up to 100 ms
+    Sleep(300);  // guard status is cached for up to 100 ms
     if Guard.CheckAccess <> lsDenied then
       raise Exception.Create('Changed X11 connection must revoke the share');
     if Guard.CheckAccess <> lsDenied then
@@ -114,7 +114,7 @@ begin
       UnlockX11;
     end;
     CloseX11Session;
-    CloseX11Session; // idempotent close
+    CloseX11Session;  // idempotent close
   end;
   WriteLn('PASS: XRandR/XFixes survive XCloseDisplay and reopen');
   TestDisabledSessionGuard;

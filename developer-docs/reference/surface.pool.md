@@ -24,7 +24,7 @@ end;
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.surface.pool.pas) · interface ends before line 38.
+[Read the complete Pascal source](../assets/source/lazdesk.surface.pool.pas) · interface ends before line 44.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -33,24 +33,30 @@ uses
   lazdesk.core;
 
 type
+  /// Counters for reusable compositor surfaces and their allocations.
   TLdSurfacePoolStats = record
     Allocations, Reuses, PrivateCopies, CopiedBytes: QWord;
   end;
 
+  /// One reusable surface and the metadata needed to track its current content.
   TLdSurfaceSlot = record
     Frame: TLdFrame;
     Left, Right: array of Integer;
   end;
 
-  // Owner-thread only. Source is a private canonical surface: call MarkDirty
+  /// Owner-thread only. Source is a private canonical surface: call MarkDirty
   // after every mutation and Reset on replacement/geometry change. Published
   // snapshots may be retained on other threads, but must never be mutated.
   TLdSurfacePool = class
   // Private implementation members omitted.
   public
+    /// Reset the pool's current base and associated surface state.
     procedure Reset;
+    /// Mark regions whose contents need refreshing in reusable surfaces.
     procedure MarkDirty(const Area: TLdRect);
+    /// Produce a frame snapshot from the current compositor surface state.
     function Snapshot(const Source: TLdFrame; out Frame: TLdFrame): Boolean;
+    /// Return pool allocation and reuse statistics.
     property Stats: TLdSurfacePoolStats read fStats;
   end;
 ```
@@ -61,6 +67,6 @@ Direct status literals and explicit raises in matching implementation routines (
 
 | Implementation | Line | Direct status literals | Explicit raises |
 |---|---:|---|---|
-| `TLdSurfacePool.MarkDirty` | 60 | — | ELazDesk: Invalid surface damage; ELazDesk: Surface damage outside geometry |
+| `TLdSurfacePool.MarkDirty` | 66 | — | ELazDesk: Invalid surface damage; ELazDesk: Surface damage outside geometry |
 
 <!-- END GENERATED API -->

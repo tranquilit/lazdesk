@@ -66,10 +66,10 @@ For the real reference viewer, compile the three applications and start the serv
 
 ```sh
 cd applications/server
-./LazDeskNextServer --backend=synthetic --codec=raw --no-tls
+./LazDeskServer --backend=synthetic --codec=raw --no-tls
 ```
 
-Type `SHARE`. Open `applications/client/LazDeskNextClient.lpi`, select host `127.0.0.1`, port `8443`, `RAW`, and `Sans TLS`; paste the generated token. Keep control and clipboard disabled. Press Enter in the server terminal to stop. Use verified TLS or OpenDirect for confidential sharing.
+Type `SHARE`. Open `applications/client/LazDeskClient.lpi`, select host `127.0.0.1`, port `8443`, `RAW`, and `Sans TLS`; paste the generated token. Keep control and clipboard disabled. Press Enter in the server terminal to stop. Use verified TLS or OpenDirect for confidential sharing.
 
 ## 5. Record and replay
 

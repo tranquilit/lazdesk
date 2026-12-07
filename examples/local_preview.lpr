@@ -17,7 +17,9 @@ uses
   lazdesk.capture,
   lazdesk.capture.worker,
   lazdesk.platform.native,
-  lazdesk.pipeline,
+  lazdesk.settings,
+  lazdesk.sharing,
+  Dialogs,
   lazdesk.renderer.lcl;
 
 type
@@ -25,7 +27,8 @@ type
   // be owned by a worker; native capture remains on the LCL owner thread.
   TPreview = class(TForm)
   private
-    fPipeline: TLdPipeline;
+    fSharing: TLdSharing;
+    fPreview: ILdCapture;
     fTimer: TTimer;
     fCapture: ILdCapture;
     fView: TLdView;
@@ -38,6 +41,7 @@ type
 constructor TPreview.Create(AOwner: TComponent);
 var
   Options: TLdCaptureOptions;
+  SDK: TLdSharingOptions;
 begin
   inherited CreateNew(AOwner, 1);
   Width := 800;
@@ -52,18 +56,27 @@ begin
   if Options.Backend = 'synthetic' then
     fCapture := CreateThreadedCapture(Options)
   else
+  begin
+    if MessageDlg('Preview the authorized local desktop?', mtConfirmation,
+      [mbYes, mbNo], 0) <> mrYes then
+      raise ELazDesk.Create('Capture not authorized');
     fCapture := CreateCapture(Options);
+  end;
   Caption := 'Local preview - ' + Options.Backend;
 
   fView := TLdView.Create(Self);
   fView.Parent := Self;
   fView.Align := alClient;
 
-  fPipeline := TLdPipeline.Create(fCapture);
-  fPipeline.AddSink(CreateLclRenderer(fView));
+  SDK := DefaultSharingOptions;
+  SDK.Capture := Options;
+  SDK.PreviewMaxFPS := 10;
+  fSharing := TLdSharing.Create(fCapture, SDK, True);
+  fCapture := nil;
+  fPreview := fSharing.CreatePreview(CreateLclRenderer(fView));
 
   fTimer := TTimer.Create(Self);
-  fTimer.Interval := 67;
+  fTimer.Interval := 20;
   fTimer.OnTimer := @Tick;
   fTimer.Enabled := True;
 end;
@@ -73,7 +86,8 @@ begin
   if fTimer <> nil then
     fTimer.Enabled := False;
   // Release sinks before destroying their visual targets.
-  FreeAndNil(fPipeline);
+  FreeAndNil(fSharing);
+  fPreview := nil;
   if fCapture <> nil then
     fCapture.Close;
   fCapture := nil;
@@ -85,8 +99,8 @@ var
   Status: TLdStatus;
 begin
   try
-    Status := fPipeline.Step;
-    if Status in [lsOk, lsAgain] then
+    Status := fSharing.Step;
+    if Status in [lsOk, lsAgain, lsFull] then
       Exit;
     fTimer.Enabled := False;
     Caption := 'Capture stopped: ' + StatusText(Status);

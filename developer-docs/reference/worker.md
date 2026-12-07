@@ -20,7 +20,7 @@ end;
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.worker.pas) · interface ends before line 34.
+[Read the complete Pascal source](../assets/source/lazdesk.worker.pas) · interface ends before line 43.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -32,16 +32,25 @@ uses
   lazdesk.pipeline;
 
 type
-  // Factory is invoked ON worker thread. Owns/free pipeline on same thread.
+  /// Factory is invoked ON worker thread. Owns/free pipeline on same thread.
   // Sink implementations must either be worker-safe or enqueue for UI.
   TLdPipelineFactory = function: TLdPipeline;
+
+  /// Background worker which creates and drives its own capture pipeline.
   TLdPipelineWorker = class(TThread)
   // Private implementation members omitted.
   protected
-    procedure Execute; override; public constructor Create(Factory: TLdPipelineFactory;
+    /// Construct and step the pipeline within its owner worker thread.
+    procedure Execute; override;
+  public
+    /// Create a suspended pipeline worker; the caller explicitly starts it after construction.
+    constructor Create(Factory: TLdPipelineFactory;
       FPS: Integer);
+    /// Terminate and join the worker before releasing its state.
     destructor Destroy; override;
+    /// Return the worker's recorded failure diagnostic.
     function ErrorText: string;
+    /// Return the most recently published pipeline statistics.
     function Stats: TLdPipelineStats;
   end;
 ```
@@ -52,7 +61,7 @@ Direct status literals and explicit raises in matching implementation routines (
 
 | Implementation | Line | Direct status literals | Explicit raises |
 |---|---:|---|---|
-| `TLdPipelineWorker.Create` | 36 | — | ELazDesk: Worker settings |
-| `TLdPipelineWorker.Execute` | 55 | — | ELazDesk; ELazDesk: Missing pipeline |
+| `TLdPipelineWorker.Create` | 45 | — | ELazDesk: Worker settings |
+| `TLdPipelineWorker.Execute` | 64 | — | ELazDesk; ELazDesk: Missing pipeline |
 
 <!-- END GENERATED API -->

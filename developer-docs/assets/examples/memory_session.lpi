@@ -13,17 +13,23 @@
     <BuildModes>
       <Item Name="Default" Default="True" />
     </BuildModes>
-    <RequiredPackages>
-      <Item>
-        <PackageName Value="LazDeskCore" />
-      </Item>
-    </RequiredPackages>
     <Units>
       <Unit>
         <Filename Value="memory_session.lpr" />
         <IsPartOfProject Value="True" />
       </Unit>
     </Units>
+    <RequiredPackages>
+      <Item>
+        <PackageName Value="LazDeskCore" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskEngine" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskSDK" />
+      </Item>
+    </RequiredPackages>
   </ProjectOptions>
   <CompilerOptions>
     <Version Value="11" />

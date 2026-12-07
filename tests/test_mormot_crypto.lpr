@@ -21,6 +21,11 @@ procedure TestRecording(const Protector: ILdProtector);
 var
   W: ILdSessionRecordingWriter;
   R: ILdSessionRecordingReader;
+  Index: ILdRecordingIndex;
+  CacheApi: ILdRecordingIndexCache;
+  Progress: TLdIndexProgress;
+  Cache, Bad: RawByteString;
+  S: TLdStatus;
   E: TLdRecordEvent;
   F: TLdFrame;
   C: ILdCapture;
@@ -48,7 +53,26 @@ begin
     Require(W.Finish, 'encrypted finish');
     W := nil;
     R := OpenSessionRecording(Name, Protector);
-    Require(R.BuildIndex, 'authenticated index');
+    Index := R as ILdRecordingIndex;
+    if Index.BeginIndex <> lsAgain then
+      raise Exception.Create('Index not pending');
+    repeat
+      S := Index.StepIndex(1, Progress);
+    until S <> lsAgain;
+    Require(S, 'incremental authenticated index');
+    CacheApi := R as ILdRecordingIndexCache;
+    Require(CacheApi.ExportIndex(CreateRecordingSha256, Protector, Cache), 'Export index');
+    CacheApi := nil; Index := nil;
+    R := nil;
+    R := OpenSessionRecording(Name, Protector);
+    CacheApi := R as ILdRecordingIndexCache;
+    Bad := Cache;
+    UniqueString(Bad);
+    Bad[Length(Bad)] := AnsiChar(Ord(Bad[Length(Bad)]) xor 1);
+    if CacheApi.ImportIndex(Bad, CreateRecordingSha256, Protector) = lsOk then
+      raise Exception.Create('Tampered index accepted');
+    Require(CacheApi.ImportIndex(Cache, CreateRecordingSha256, Protector), 'Import index');
+    CacheApi := nil;
     Player := TLdRecordingPlayback.Create(R);
     if not (Player.Seek(10) in [lsOk, lsClosed]) then
       raise Exception.Create('encrypted seek');
@@ -67,11 +91,16 @@ begin
       Stream.Free;
     end;
     R := OpenSessionRecording(Name, Protector);
+    CacheApi := R as ILdRecordingIndexCache;
+    if CacheApi.ImportIndex(Cache, CreateRecordingSha256, Protector) = lsOk then
+      raise Exception.Create('Stale index accepted after file tampering');
+    CacheApi := nil;
     if R.BuildIndex = lsOk then
       raise Exception.Create('tampered recording accepted');
   finally
     Player.Free;
     W := nil;
+    CacheApi := nil; Index := nil;
     R := nil;
     DeleteFile(Name);
   end;

@@ -1,0 +1,16 @@
+LazDesk 0.4.1 - Windows physical console guard hotfix
+Base: lazdesk-0.4.1-certificates-docs.zip; includes prior SpiUtf8 FillZero fix.
+
+PASS: native-only patch reverse applicability check against modified file.
+PASS: prior FillZero patch applicability and application.
+PASS: python -m unittest discover -s tests -p 'test_*.py' (15 tests).
+PASS: python tools/check_sources.py --mormot /mnt/data/work/mORMot2-master
+      49 LazDesk units, 130 Pascal files, 701 references, 8 packages, 21 example pairs.
+PASS: python tools/generate_developer_api.py (49 source snapshots).
+PASS: python tools/build_docs_offline.py (69 pages, offline fallback, not MkDocs Material).
+PASS: python tools/check_developer_docs.py (6095 links/anchors, exact source and example copies).
+
+NOT TESTED: FPC compilation, Lazarus compilation, native Windows GDI/DXGI,
+real console transitions, RDP, TermService stopped, actual exception frequency.
+FPC and Lazarus are unavailable in this environment. See docs/VALIDATION.md.
+No mORMot2 changes, protocol changes, or global exception filtering.

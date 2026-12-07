@@ -23,7 +23,9 @@ type
     FRest: TRestServerFullMemory;
     FHttp: TRestHttpServer;
   public
+    /// Initialize the standalone OpenDirect relay service.
     constructor Create(const BindAddress, RelaySecret: RawUtf8);
+    /// Release the relay's server and service resources.
     destructor Destroy; override;
   end;
 

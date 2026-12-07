@@ -18,7 +18,7 @@ end;
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.tunnel.relay.pas) · interface ends before line 30.
+[Read the complete Pascal source](../assets/source/lazdesk.tunnel.relay.pas) · interface ends before line 32.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -36,7 +36,9 @@ type
   TLdTunnelRelay = class
   // Private implementation members omitted.
   public
+    /// Initialize the standalone OpenDirect relay service.
     constructor Create(const BindAddress, RelaySecret: RawUtf8);
+    /// Release the relay's server and service resources.
     destructor Destroy; override;
   end;
 ```
@@ -47,6 +49,6 @@ Direct status literals and explicit raises in matching implementation routines (
 
 | Implementation | Line | Direct status literals | Explicit raises |
 |---|---:|---|---|
-| `TLdTunnelRelay.Create` | 43 | — | ELazDesk: Specify a relay bind address |
+| `TLdTunnelRelay.Create` | 45 | — | ELazDesk: Specify a relay bind address |
 
 <!-- END GENERATED API -->

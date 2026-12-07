@@ -1,8 +1,10 @@
-# LazDesk Next — Developer guide
+# LazDesk — Developer guide
 
-**Version 0.4.1 · Free Pascal / Lazarus · protocol 8 · LDREC001/002**
+**Version 0.7.0-dev · Free Pascal / Lazarus · protocol 9 · LDREC001/002**
 
-LazDesk Next is a modular toolkit for desktop capture, image processing, remote sessions and recording. Use the individual interfaces or combine them; the reference server and viewer are applications, not required dependencies.
+LazDesk replaces the original LazDesk, integrates its platform sources and retains its MIT license. Start with [SDK integration](guides/sdk.md), [migration](start/migration.md) and [performance](technical/performance.md). This is a development snapshot, not a validated release.
+
+LazDesk is a modular toolkit for desktop capture, image processing, remote sessions and recording. Use the individual interfaces or combine them; the reference server and viewer are applications, not required dependencies.
 
 | I want to… | Start here |
 |---|---|
@@ -10,6 +12,8 @@ LazDesk Next is a modular toolkit for desktop capture, image processing, remote 
 | Compile packages and examples in Lazarus | [Installation](start/install.md) |
 | Build a remote session step by step | [Complete tutorial](guides/full-session.md) |
 | Choose the native backend, codec or transport | [Configuration reference](guides/configuration.md) |
+| Embed capture, preview and several peers in an existing application | [SDK integration](guides/sdk.md) |
+| Authenticate OpenDirect endpoints with certificates | [Tunnel certificates](guides/tunnel-certificates.md) |
 | Capture and replay my desktop | [Recording](guides/recording.md) |
 | Look up a method or interface | [Component reference](reference/index.md) |
 | Diagnose a problem | [Troubleshooting](technical/troubleshooting.md) |
@@ -35,6 +39,11 @@ The repository includes MkDocs Material configuration (`mkdocs.yml`) and pinned 
 
 ## Documentation conventions
 
-- Exact declarations are extracted from `src/lazdesk.*.pas`; code excerpts omit unrelated declarations. Implementation notes identify explicit checks and status results; exceptions from dependencies and custom implementations can still propagate.
+- Exact declarations are extracted from `src/**/lazdesk.*.pas`; code excerpts omit unrelated declarations. Implementation notes identify explicit checks and status results; exceptions from dependencies and custom implementations can still propagate.
 - `lsOk` means success of the specific operation, not necessarily delivery, display or native input acceptance. See [statuses and value types](reference/core.md).
 - Paths in examples are relative to the repository root unless stated otherwise. The supplied `.lpi` and `.lpr` projects are the complete versions of the short snippets.
+
+## Shared-capture development update
+
+For integrated applications, the [shared capture and live configuration guide](guides/shared-capture.md) covers a single acquisition, independent preview and multi-peer sharing.
+

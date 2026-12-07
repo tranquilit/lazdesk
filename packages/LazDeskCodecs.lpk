@@ -4,22 +4,22 @@
     <Name Value="LazDeskCodecs" />
     <Type Value="RunTimeOnly" />
     <AutoUpdate Value="AsNeeded" />
-    <Description Value="LazDesk Next runtime package" />
-    <Version Major="0" Minor="4" Release="1" />
+    <Description Value="LazDesk runtime package" />
+    <Version Major="0" Minor="7" Release="0" />
     <CompilerOptions>
       <Version Value="11" />
       <SearchPaths>
-        <OtherUnitFiles Value="../src;../vendor/lazdesk/shared;../vendor/lazdesk/server;../vendor/lazdesk/client" />
+        <OtherUnitFiles Value="../src/media/codecs;../src/platform/host;../src/platform/shared;../src/platform/viewer" />
         <UnitOutputDirectory Value="lib/LazDeskCodecs/$(TargetCPU)-$(TargetOS)" />
       </SearchPaths>
     </CompilerOptions>
     <Files>
       <Item>
-        <Filename Value="../src/lazdesk.codec.jpeg.pas" />
+        <Filename Value="../src/media/codecs/lazdesk.codec.jpeg.pas" />
         <UnitName Value="lazdesk.codec.jpeg" />
       </Item>
       <Item>
-        <Filename Value="../src/lazdesk.codec.h264.pas" />
+        <Filename Value="../src/media/codecs/lazdesk.codec.h264.pas" />
         <UnitName Value="lazdesk.codec.h264" />
       </Item>
     </Files>

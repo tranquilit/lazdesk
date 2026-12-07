@@ -9,7 +9,7 @@ interface
 uses
   lazdesk.codec;
 
-// The provided native bridge produces SPS/PPS/IDR on every encoded frame.
+/// The provided native bridge produces SPS/PPS/IDR on every encoded frame.
 // A future inter-frame codec needs a streaming/flush and keyframe contract.
 function CreateH264Encoder(const Name, Device: string; FPS, Kbps: Integer): ILdEncoder;
 

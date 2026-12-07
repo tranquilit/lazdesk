@@ -11,20 +11,24 @@ uses
   lazdesk.codec;
 
 type
+  /// JPEG implementation preference: automatic, native TurboJPEG or Pascal fallback.
   TLdJpegBackend = (jbAuto, jbTurboJpeg, jbPascal);
 
+  /// Optional encoder interface identifying the JPEG implementation actually selected.
   ILdJpegEncoderInfo = interface
     ['{47A02F20-382C-42F8-BB56-B826DA42F982}']
+    /// Return the effective JPEG implementation name.
     function ImplementationName: string;
   end;
 
-// One encoder with a bounded persistent region pool (1 = sequential).
+/// One encoder with a bounded persistent region pool (1 = sequential).
 // Auto prefers TurboJPEG, falling back to the compiled-in FCL writer.
 function CreateJpegEncoder(Quality: Integer = 80; Threads: Integer = 3;
   Backend: TLdJpegBackend = jbAuto): ILdEncoder;
+/// Parse a textual JPEG backend preference.
 function ParseJpegBackend(const Name: string): TLdJpegBackend;
 
-// Link this unit to register JPEG. Decoding can use FCL without TurboJPEG.
+/// Link this unit to register JPEG. Decoding can use FCL without TurboJPEG.
 // ForcePascal is useful for portable tests and hosts without the native library.
 function CreateJpegDecoder(ForcePascal: Boolean = False): ILdDecoder;
 
@@ -45,6 +49,19 @@ uses
   kvm_jpeg_guard;
 
 type
+  // One workspace per encoder/worker. Never share mutable FCL state.
+  TLdJpegWorkspace = record
+    Image: TFPMemoryImage;
+    Writer: TFPWriterJPEG;
+    Stream: TMemoryStream;
+  end;
+  TLdJpegInputStream = class(TCustomMemoryStream)
+  private
+    FData: RawByteString;
+  public
+    constructor Create(const Data: RawByteString);
+    function Write(const Buffer; Count: LongInt): LongInt; override;
+  end;
   // Each worker owns a native handle and a private result array. The
   // coordinator waits for all submitted jobs, even on a partial failure.
   TLdJpegRegionWorker = class(TThread)
@@ -71,6 +88,7 @@ type
     ILdRegionEncoder, ILdJpegEncoderInfo)
   private
     FEncoder: TTurboJpegEncoder;
+    FWorkspace: TLdJpegWorkspace;
     FQuality: Integer;
     fThreads: Integer;
     fWorkers: array of TLdJpegRegionWorker;
@@ -87,7 +105,7 @@ type
       out Patches: TLdEncodedPatches): TLdStatus;
   end;
 
-  TLdJpegDecoder = class(TInterfacedObject, ILdDecoder)
+  TLdJpegDecoder = class(TInterfacedObject, ILdDecoder, ILdRegionDecoder)
   private
     FDecoder: TKvmTurboJpegDecoder;
   public
@@ -96,6 +114,9 @@ type
     function Codec: TLdCodec;
     procedure Reset;
     function Decode(const Encoded: TLdEncoded; out Frame: TLdFrame): TLdStatus;
+    function CanDecodeRegions: Boolean;
+    function DecodeRegion(const Encoded: TLdEncoded; const Area: TLdRect;
+      var Dest: TLdFrame): TLdStatus;
   end;
 
 function JpegSource(const Frame: TLdFrame; out R: TRgbFrame): TLdStatus;
@@ -119,14 +140,30 @@ begin
   Result := lsOk;
 end;
 
-// FCL is compiled into the application; no libjpeg or TurboJPEG at runtime.
-// The source is shared read-only by the region workers.
+procedure ClearWorkspace(var W: TLdJpegWorkspace);
+begin
+  FreeAndNil(W.Image);
+  FreeAndNil(W.Writer);
+  FreeAndNil(W.Stream);
+end;
+
+constructor TLdJpegInputStream.Create(const Data: RawByteString);
+begin
+  inherited Create;
+  FData := Data;
+  SetPointer(Pointer(FData), Length(FData));
+end;
+
+function TLdJpegInputStream.Write(const Buffer; Count: LongInt): LongInt;
+begin
+  raise EStreamError.Create('Read-only JPEG input');
+end;
+
+// FCL is compiled into the application; no libjpeg at runtime. Each
+// encoder/worker retains its own image, writer and stream until reset.
 function EncodePascalJpeg(const Source: TRgbFrame; const R: TLdRect;
-  Quality: Integer; out Jpeg: RawByteString): Boolean;
+  Quality: Integer; var W: TLdJpegWorkspace; out Jpeg: RawByteString): Boolean;
 var
-  Image: TFPMemoryImage;
-  Writer: TFPWriterJPEG;
-  Stream: TMemoryStream;
   X, Y: Integer;
   P: PByte;
   Color: TFPColor;
@@ -137,63 +174,65 @@ begin
      (Quality < 1) or (Quality > 100) or
      (Length(Source.RGB) <> Int64(Source.Width) * Source.Height * 3) then
     Exit;
-  Image := nil;
-  Writer := nil;
-  Stream := nil;
   try
-    try
-      Image := TFPMemoryImage.Create(R.W, R.H);
-      Writer := TFPWriterJPEG.Create;
-      Writer.CompressionQuality := Quality;
-      Writer.ProgressiveEncoding := False;
-      Writer.GrayScale := False;
-      Color.Alpha := $ffff;
-      for Y := 0 to R.H - 1 do
-      begin
-        P := PByte(Pointer(Source.RGB)) +
-          ((R.Y + Y) * Source.Width + R.X) * 3;
-        for X := 0 to R.W - 1 do
-        begin
-          if Source.Order = kpoBGR then
-          begin
-            Color.Blue := Word(P[0]) * 257;
-            Color.Red := Word(P[2]) * 257;
-          end
-          else
-          begin
-            Color.Red := Word(P[0]) * 257;
-            Color.Blue := Word(P[2]) * 257;
-          end;
-          Color.Green := Word(P[1]) * 257;
-          Image.Colors[X, Y] := Color;
-          Inc(P, 3);
-        end;
-      end;
-      Stream := TMemoryStream.Create;
-      Image.SaveToStream(Stream, Writer);
-      if (Stream.Size < 1) or (Stream.Size > LDMaxEncodedBytes) then
-        Exit;
-      SetLength(Jpeg, SizeInt(Stream.Size));
-      Move(Stream.Memory^, Jpeg[1], Length(Jpeg));
-      Result := True;
-    except
-      Jpeg := '';
+    if W.Image = nil then
+      W.Image := TFPMemoryImage.Create(R.W, R.H)
+    else if (W.Image.Width <> R.W) or (W.Image.Height <> R.H) then
+    begin
+      FreeAndNil(W.Image);
+      W.Image := TFPMemoryImage.Create(R.W, R.H);
     end;
-  finally
-    Stream.Free;
-    Writer.Free;
-    Image.Free;
+    if W.Writer = nil then
+      W.Writer := TFPWriterJPEG.Create;
+    if W.Stream = nil then
+      W.Stream := TMemoryStream.Create;
+    W.Writer.CompressionQuality := Quality;
+    W.Writer.ProgressiveEncoding := False;
+    W.Writer.GrayScale := False;
+    Color.Alpha := $ffff;
+    for Y := 0 to R.H - 1 do
+    begin
+      P := PByte(Pointer(Source.RGB)) +
+        ((R.Y + Y) * Source.Width + R.X) * 3;
+      for X := 0 to R.W - 1 do
+      begin
+        if Source.Order = kpoBGR then
+        begin
+          Color.Blue := Word(P[0]) * 257;
+          Color.Red := Word(P[2]) * 257;
+        end
+        else
+        begin
+          Color.Red := Word(P[0]) * 257;
+          Color.Blue := Word(P[2]) * 257;
+        end;
+        Color.Green := Word(P[1]) * 257;
+        W.Image.Colors[X, Y] := Color;
+        Inc(P, 3);
+      end;
+    end;
+    W.Stream.Size := 0;
+    W.Stream.Position := 0;
+    W.Image.SaveToStream(W.Stream, W.Writer);
+    if (W.Stream.Size < 1) or (W.Stream.Size > LDMaxEncodedBytes) then
+      Exit;
+    SetLength(Jpeg, SizeInt(W.Stream.Size));
+    Move(W.Stream.Memory^, Jpeg[1], Length(Jpeg));
+    Result := True;
+  except
+    Jpeg := '';
+    ClearWorkspace(W);
   end;
 end;
 
 function EncodeOne(Encoder: TTurboJpegEncoder; const Source: TRgbFrame;
   const Info: TLdFrameInfo; const R: TLdRect; Quality: Integer;
-  out Patch: TLdEncodedPatch): TLdStatus;
+  var Workspace: TLdJpegWorkspace; out Patch: TLdEncodedPatch): TLdStatus;
 begin
   Patch := Default(TLdEncodedPatch);
   if Encoder = nil then
   begin
-    if not EncodePascalJpeg(Source, R, Quality, Patch.Encoded.Data) then
+    if not EncodePascalJpeg(Source, R, Quality, Workspace, Patch.Encoded.Data) then
       Exit(lsFailed);
   end
   else if not Encoder.EncodeRect(Source, R.X, R.Y, R.W, R.H, Quality,
@@ -250,9 +289,11 @@ end;
 procedure TLdJpegRegionWorker.Execute;
 var
   Encoder: TTurboJpegEncoder;
+  Workspace: TLdJpegWorkspace;
   I, N: Integer;
 begin
   Encoder := nil;
+  Workspace := Default(TLdJpegWorkspace);
   try
     while not Terminated do
     begin
@@ -270,7 +311,7 @@ begin
         while I < Length(fRegions) do
         begin
           fStatus := EncodeOne(Encoder, fFrame, fInfo, fRegions[I],
-            fQuality, fResult[N]);
+            fQuality, Workspace, fResult[N]);
           if fStatus <> lsOk then
             Break;
           Inc(I, fStep);
@@ -286,6 +327,7 @@ begin
       fDone.SetEvent;
     end;
   finally
+    ClearWorkspace(Workspace);
     Encoder.Free;
   end;
 end;
@@ -328,6 +370,7 @@ var
 begin
   for I := 0 to High(fWorkers) do
     fWorkers[I].Free;
+  ClearWorkspace(FWorkspace);
   FEncoder.Free;
   inherited Destroy;
 end;
@@ -347,6 +390,7 @@ end;
 
 procedure TLdJpegEncoder.Reset;
 begin
+  ClearWorkspace(FWorkspace);
 end;
 
 function TLdJpegEncoder.Quality: Integer;
@@ -376,7 +420,7 @@ begin
   R.Y := 0;
   R.W := Source.Width;
   R.H := Source.Height;
-  Result := EncodeOne(FEncoder, Source, Frame.Info, R, FQuality, Patch);
+  Result := EncodeOne(FEncoder, Source, Frame.Info, R, FQuality, FWorkspace, Patch);
   if Result = lsOk then
     Encoded := Patch.Encoded;
 end;
@@ -440,7 +484,7 @@ begin
       while I < N do
       begin
         Result := EncodeOne(FEncoder, Source, Frame.Info, Regions[I],
-          FQuality, Work[I]);
+          FQuality, FWorkspace, Work[I]);
         if Result <> lsOk then
           Break;
         Inc(I, Step);
@@ -488,7 +532,7 @@ end;
 
 function DecodePascalJpeg(const Encoded: TLdEncoded; out Pixels: RawByteString): Boolean;
 var
-  Stream: TMemoryStream;
+  Stream: TLdJpegInputStream;
   Reader: TFPReaderJPEG;
   Image: TFPMemoryImage;
   X, Y: Integer;
@@ -505,11 +549,9 @@ begin
     Exit;
   try
     try
-      Stream := TMemoryStream.Create;
+      Stream := TLdJpegInputStream.Create(Encoded.Data);
       Reader := TFPReaderJPEG.Create;
       Image := TFPMemoryImage.Create(0, 0);
-      Stream.WriteBuffer(Encoded.Data[1], Length(Encoded.Data));
-      Stream.Position := 0;
       Image.LoadFromStream(Stream, Reader);
       if (Image.Width <> Encoded.Info.Width) or (Image.Height <> Encoded.Info.Height) then
         Exit;
@@ -558,6 +600,28 @@ begin
     Frame := Default(TLdFrame);
     Exit(lsInvalid);
   end;
+  Result := lsOk;
+end;
+
+function TLdJpegDecoder.CanDecodeRegions: Boolean;
+begin
+  Result := FDecoder <> nil;
+end;
+
+function TLdJpegDecoder.DecodeRegion(const Encoded: TLdEncoded; const Area: TLdRect;
+  var Dest: TLdFrame): TLdStatus;
+begin
+  if FDecoder = nil then
+    Exit(lsUnsupported);
+  if (Encoded.Codec <> lcJpeg) or not Encoded.KeyFrame or
+    (Encoded.Info.Format <> pfBGR24) or (Dest.Info.Format <> pfBGR24) or
+    not ValidFrame(Dest) or not ValidRect(Area, Dest.Info.Width, Dest.Info.Height) or
+    (Encoded.Info.Width <> Area.W) or (Encoded.Info.Height <> Area.H) or
+    (FrameSize(Encoded.Info) = 0) or not JpegMatchesSize(Encoded.Data, Area.W, Area.H) then
+    Exit(lsInvalid);
+  UniqueString(Dest.Pixels);
+  if not FDecoder.DecodeIntoBgr(Encoded.Data, Area.X, Area.Y, Area.W, Area.H,
+    Dest.Info.Width, Dest.Info.Height, Dest.Pixels) then Exit(lsInvalid);
   Result := lsOk;
 end;
 

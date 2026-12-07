@@ -10,10 +10,11 @@ uses
   lazdesk.core,
   lazdesk.transport,
   mormot.core.base,
+  mormot.crypt.factory,
   mormot.net.tunnel;
 
 type
-  // Host owns TTunnelLocal and relay. Construct receiver, pass it as
+  /// Host owns TTunnelLocal and relay. Construct receiver, pass it as
   // ITunnelTransmit to OpenDirect, Bind after successful handshake.
   // Owner must Close/Detach before destroying TTunnelLocal. No local socket.
   TLdDirectEndpoint = class(TInterfacedObject, ILdTransport, ITunnelTransmit, ILdTransportDiagnostics)
@@ -21,37 +22,56 @@ type
     FInbox: ILdMailbox;
     FTunnel: TTunnelLocal;
   public
-    constructor Create;
+    /// Initialize the OpenDirect plaintext endpoint and its bounded reception mailbox.
+    constructor Create(const Budget: ILdQueueBudget = nil);
+    /// Detach the endpoint and release its receive queue.
     destructor Destroy; override;
+    /// Attach an already authenticated, encrypted direct tunnel; reject non-direct or unverified
+    // tunnels.
     procedure Bind(Tunnel: TTunnelLocal; PeerVerified: Boolean);
+    /// Detach the tunnel pointer and close the receive mailbox.
     procedure Detach;
+    /// Transmit a plaintext LazDesk message through the bound encrypted tunnel.
     function Send(const Data: RawByteString): TLdStatus;
+    /// Retrieve an available plaintext message from the bounded receive queue.
     function Receive(out Data: RawByteString): TLdStatus;
+    /// Report whether the endpoint and bound tunnel are still usable.
     function Connected: Boolean;
+    /// Return the locally recorded tunnel or queue failure reason.
     function DisconnectReason: string;
+    /// Report the channel security classification of the bound tunnel.
     function Security: TLdChannelSecurity;
+    /// Return the supported maximum LazDesk message size.
     function MaxMessage: Integer;
+    /// Close the logical OpenDirect channel; the underlying relay WebSocket is not owned here.
     procedure Close;
+    /// Receive plaintext from the mORMot2 tunnel callback and enqueue it for the owner.
     procedure TunnelSend(const Frame: RawByteString);
+    /// Return the endpoint information requested by the tunnel interface.
     function TunnelInfo: Variant;
   end;
 
-// Open an authenticated, encrypted direct tunnel, with no local TCP port.
+/// Open an authenticated, encrypted direct tunnel, with no local TCP port.
 // The host must keep Tunnel (via ITunnelTransmit) and Relay alive until the
 // returned transport has been closed. Both endpoints use reciprocal roles.
+// SignCert holds the local signing key; VerifyCert is the trusted peer certificate.
+// nil preserves shared-secret authentication. No certificate discovery or PKI
+// validation is performed here: the caller must establish trust before opening.
+// A signature failure is terminal; never retry without the requested certificates.
 function OpenDirectTransport(Tunnel: TTunnelLocal; Session: TTunnelSession;
   const Relay: ITunnelTransmit; const Secret: RawUtf8;
-  TimeoutMS: Integer = 10000): ILdTransport;
+  TimeoutMS: Integer = 10000; const SignCert: ICryptCert = nil;
+  const VerifyCert: ICryptCert = nil; const Budget: ILdQueueBudget = nil): ILdTransport;
 
 implementation
 
 uses
   Variants;
 
-constructor TLdDirectEndpoint.Create;
+constructor TLdDirectEndpoint.Create(const Budget: ILdQueueBudget);
 begin
   inherited Create;
-  FInbox := CreateMailbox(512, 32 * 1024 * 1024);
+  FInbox := CreateMailbox(512, 32 * 1024 * 1024, Budget);
 end;
 
 destructor TLdDirectEndpoint.Destroy;
@@ -148,7 +168,8 @@ end;
 
 function OpenDirectTransport(Tunnel: TTunnelLocal; Session: TTunnelSession;
   const Relay: ITunnelTransmit; const Secret: RawUtf8;
-  TimeoutMS: Integer): ILdTransport;
+  TimeoutMS: Integer; const SignCert, VerifyCert: ICryptCert;
+  const Budget: ILdQueueBudget): ILdTransport;
 var
   Endpoint: TLdDirectEndpoint;
   Receiver: ITunnelTransmit;
@@ -157,12 +178,12 @@ begin
   if (Tunnel = nil) or (Relay = nil) or (Session = 0) or
      (Length(Secret) < 32) or (TimeoutMS < 1) then
     raise ELazDesk.Create('Invalid OpenDirect configuration');
-  Endpoint := TLdDirectEndpoint.Create;
+  Endpoint := TLdDirectEndpoint.Create(Budget);
   Receiver := Endpoint;
   Transport := Endpoint;
   try
     if not Tunnel.OpenDirect(Session, Relay, Receiver, [toEcdhe],
-      TimeoutMS, Secret, []) then
+      TimeoutMS, Secret, [], SignCert, VerifyCert) then
       raise ELazDesk.Create('OpenDirect handshake failed');
     Endpoint.Bind(Tunnel, True);
     Result := Transport;

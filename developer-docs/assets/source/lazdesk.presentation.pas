@@ -12,20 +12,22 @@ uses
   lazdesk.cursor;
 
 type
-  // Optional renderer capability. Frame is always a complete immutable
+  /// Optional renderer capability. Frame is always a complete immutable
   // snapshot. BaseSequence=0 requests a full refresh. A renderer must fall
   // back to a full refresh if it does not hold that exact base sequence.
   ILdFrameUpdateSink = interface
     ['{F31B238D-2C75-4AFB-A954-C25D286B0DA1}']
+    /// Present an updated frame using damage relative to the supplied base sequence.
     function ConsumeUpdate(const Frame: TLdFrame; BaseSequence: QWord;
       const Areas: TLdRects): TLdStatus;
   end;
 
+  /// Counters for submitted, presented, coalesced and fully refreshed frames.
   TLdPresentationStats = record
     Submitted, Presented, Coalesced, FullRefreshes: QWord;
   end;
 
-  // One pending snapshot plus one cursor. Owner-thread only; no network,
+  /// One pending snapshot plus one cursor. Owner-thread only; no network,
   // widgetset or codec dependency. Submit acknowledges ownership transfer,
   // not successful painting. Drain is called at the consumer's cadence.
   TLdPresentationQueue = class
@@ -39,16 +41,27 @@ type
     fCursorPending: Boolean;
     fStats: TLdPresentationStats;
   public
+    /// Initialize a presentation queue targeting the supplied frame sink.
     constructor Create(const Sink: ILdFrameSink);
+    /// Queue a frame for presentation, coalescing any obsolete pending update.
     function Submit(const Frame: TLdFrame; BaseSequence: QWord;
       const Areas: TLdRects): TLdStatus;
+    /// Queue cursor state for presentation independently of frame pixels.
     function SubmitCursor(const Cursor: TLdCursor): TLdStatus;
+    /// Present queued updates on the renderer's owner thread.
     function Drain: TLdStatus;
+    /// Discard pending frame/cursor data and invalidate the remembered presentation sequence.
     procedure Reset;
+    /// Return the sequence of the last successfully presented frame.
     property PresentedSequence: QWord read fPresented;
+    /// Return presentation counters and timing information.
     property Stats: TLdPresentationStats read fStats;
   end;
 
+/// Clear a sink if it implements the optional frame-clear interface.
+procedure ClearFrameSink(const Sink: ILdFrameSink);
+
+/// Use the update-aware sink when available, otherwise deliver the complete frame.
 function DeliverFrame(const Sink: ILdFrameSink; const Frame: TLdFrame;
   BaseSequence: QWord; const Areas: TLdRects): TLdStatus;
 
@@ -56,6 +69,17 @@ implementation
 
 uses
   SysUtils;
+
+procedure ClearFrameSink(const Sink: ILdFrameSink);
+var
+  C: ILdFrameClearSink;
+begin
+  if (Sink <> nil) and Supports(Sink, ILdFrameClearSink, C) then
+    try
+      C.ClearFrame;
+    except
+    end;
+end;
 
 function DeliverFrame(const Sink: ILdFrameSink; const Frame: TLdFrame;
   BaseSequence: QWord; const Areas: TLdRects): TLdStatus;

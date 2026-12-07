@@ -43,13 +43,13 @@ begin
       for I := 1 to 30 do
       begin
         Require(Pipeline.Step, 'record');
-        Sleep(40); // timestamps reflect a real, short capture interval
+        Sleep(40);  // timestamps reflect a real, short capture interval
       end;
       Require(Writer.Finish, 'finish');
     finally
       Pipeline.Free;
       Sink := nil;
-      Writer := nil; // close the file before reopening it
+      Writer := nil;  // close the file before reopening it
     end;
   finally
     Capture.Close;
@@ -61,7 +61,7 @@ begin
     repeat
       Status := Player.Next(Frame);
       if Status = lsClosed then
-        Break; // validated end marker
+        Break;  // validated end marker
       Require(Status, 'play');
       Inc(Count);
       if Count = 1 then

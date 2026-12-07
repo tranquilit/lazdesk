@@ -16,7 +16,7 @@ Use [tutorial_session](../guides/full-session.md) to test complete sessions, per
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.transport.memory.pas) · interface ends before line 13.
+[Read the complete Pascal source](../assets/source/lazdesk.transport.memory.pas) · interface ends before line 14.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -24,6 +24,7 @@ Private class fields/helpers are omitted; public and protected declarations are 
 uses
   lazdesk.transport;
 
+/// Create two connected in-memory message transports for portable tests and local sessions.
 procedure CreateMemoryPair(out A, B: ILdTransport; Capacity: Integer = 16);
 ```
 

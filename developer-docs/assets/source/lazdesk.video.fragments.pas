@@ -11,13 +11,17 @@ uses
   lazdesk.protocol;
 
 const
+  /// Preferred maximum fragment payload size in bytes.
   LDVideoChunk = 512 * 1024;
+  /// Maximum number of fragment-sized credits outstanding.
   LDVideoWindow = 3;
+  /// Byte size of the video fragment metadata preceding its payload.
   LDVideoFragmentHeader = 17;
+  /// Maximum logical video body size accepted by the fragment machinery.
   LDMaxVideoBody = LDMaxEncodedBytes + 35;
 
 type
-  // One ordered logical video update per peer. Credits are acknowledged
+  /// One ordered logical video update per peer. Credits are acknowledged
   // bytes copied into the reassembly buffer, NOT successfully decoded frames.
   TLdVideoTransfer = record
     Kind: TLdMessageKind;
@@ -26,6 +30,7 @@ type
     ChunkSize, Sent, Acked: Integer;
   end;
 
+  /// Receive-side state for one logical video body and its received byte count.
   TLdVideoAssembly = record
     Kind: TLdMessageKind;
     Sequence: QWord;
@@ -33,15 +38,19 @@ type
     Received: Integer;
   end;
 
+/// Validate a logical frame/delta body and initialize bounded fragment transfer state.
 function BeginVideoTransfer(Kind: TLdMessageKind; Sequence: QWord;
   const Data: RawByteString; MaxMessage: Integer; out T: TLdVideoTransfer): TLdStatus;
-// A retry is identical. Advance Sent only after transport acceptance.
+/// A retry is identical. Advance Sent only after transport acceptance.
 function NextVideoFragment(const T: TLdVideoTransfer;
   out Body: RawByteString; out NextOffset: Integer): TLdStatus;
+/// Validate a fragment-progress acknowledgement and advance acknowledged bytes.
 function AcceptVideoProgress(var T: TLdVideoTransfer; const Body: RawByteString): Boolean;
+/// Report whether the logical transfer has completed its fragment acknowledgements.
 function VideoTransferComplete(const T: TLdVideoTransfer): Boolean;
-// The caller validates the sequence against its session before allocating.
+/// The caller validates the sequence against its session before allocating.
 function VideoFragmentSequence(const Body: RawByteString; out Sequence: QWord): Boolean;
+/// Validate and append an ordered fragment, returning progress and any completed message.
 function ReceiveVideoFragment(var A: TLdVideoAssembly; const Body: RawByteString;
   out Complete: TLdMessage; out Progress: RawByteString): TLdStatus;
 

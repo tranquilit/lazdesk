@@ -10,16 +10,17 @@ uses
   {$ENDIF}
   SysUtils,
   mormot.core.base,
+  mormot.crypt.factory,
   mormot.net.tunnel,
   lazdesk.core,
   lazdesk.codec.jpeg,
   lazdesk.pipeline,
   lazdesk.protocol,
-  lazdesk.transport,
+  lazdesk.transport, lazdesk.transport.buffered,
   lazdesk.transport.websocket,
   lazdesk.tunnel.websocket,
   lazdesk.session,
-  lazdesk.renderer.ppm;
+  lazdesk.renderer.ppm, lazdesk.viewer, lazdesk.settings;
 
 function ParseCodec(const AName: string): TLdCodec;
 begin
@@ -34,27 +35,32 @@ end;
 
 // This is the entire media/session side of a headless client. A host may
 // pass any already connected transport, including OpenDirect or memory.
-procedure ReceiveSnapshot(const Transport: ILdTransport;
+procedure ReceiveSnapshot(const Attempt: ILdConnectionAttempt;
   const Token: RawByteString; Codec: TLdCodec; AllowCleartext: Boolean);
 var
-  Client: TLdRemoteClient;
+  Client: TLdViewer;
+  Options: TLdViewerOptions;
   Latest: TLdLatestFrame;
   Sink: ILdFrameSink;
   Frame: TLdFrame;
   Layout: TLdDisplayLayout;
   Item: TLdDisplay;
   Deadline: QWord;
+  S: TLdStatus;
 begin
   Latest := TLdLatestFrame.Create;
   Sink := Latest;
-  Client := TLdRemoteClient.Create(Transport, CreateProtocol, Sink,
-    Token, Codec, [lpView], AllowCleartext);
+  Options := DefaultViewerOptions;
+  Options.Codec := Codec;
+  Options.AllowUnprotected := AllowCleartext;
+  Client := TLdViewer.Create(Sink, Options);
   try
-    Client.EnableAsyncDecoding;
-    Deadline := GetTickCount64 + 15000;
+    Require(Client.BeginConnect(Attempt, Token), 'Connect viewer');
+    Deadline := GetTickCount64 + 30000;
     repeat
-      if Client.Poll <> lsOk then
-        raise ELazDesk.Create('Client: ' + Client.LastError);
+      S := Client.Step;
+      if not (S in [lsOk, lsAgain]) then
+        raise ELazDesk.Create('Client: ' + Client.LastError.Message);
       if Latest.Snapshot(Frame) then
       begin
         SavePpm('remote.ppm', Frame);
@@ -82,8 +88,10 @@ var
   Mode, Host, Port: string;
   Token: RawByteString;
   Transport: ILdTransport;
-  Tunnel: TLdWebSocketTunnel;
+  Attempt: ILdConnectionAttempt;
+  Invite: ILdOpenDirectInvite;
   RelaySecret, TunnelSecret: RawUtf8;
+  SignCert, VerifyCert: ICryptCert;
   SessionID: QWord;
   Codec: TLdCodec;
 begin
@@ -94,6 +102,7 @@ begin
     WriteLn('remote_snapshot ws host port [jpeg|raw|rle]');
     WriteLn('remote_snapshot wss host port CA.pem [jpeg|raw|rle]');
     WriteLn('remote_snapshot tunnel relay-host relay-port session-id [jpeg|raw|rle]');
+    WriteLn('Optional mutual certificates: see developer-docs/guides/tunnel-certificates.md.');
     WriteLn('Set LAZDESK_DEMO_TOKEN to the current authorized source token.');
     Exit;
   end;
@@ -102,7 +111,6 @@ begin
   Token := RawByteString(GetEnvironmentVariable('LAZDESK_DEMO_TOKEN'));
   if (Length(Token) < 32) or (Length(Token) > 256) then
     raise ELazDesk.Create('Set LAZDESK_DEMO_TOKEN');
-  Tunnel := nil;
   try
     if Mode = 'tunnel' then
     begin
@@ -112,16 +120,15 @@ begin
       RequireHexSecret(TunnelSecret, 'LAZDESK_TUNNEL_SECRET');
       if SameText(string(RelaySecret), string(TunnelSecret)) then
         raise ELazDesk.Create('Use independent relay and tunnel secrets');
+      LoadTunnelCertificatesFromEnvironment(SignCert, VerifyCert);
       if not TryStrToQWord(ParamStr(4), SessionID) or (SessionID = 0) or
          (SessionID > QWord(High(TTunnelSession))) then
         raise ELazDesk.Create('Invalid relay session ID');
       Codec := ParseCodec(ParamStr(5));
-      Tunnel := TLdWebSocketTunnel.Create(RawUtf8(Host), RawUtf8(Port),
-        RelaySecret, False);
-      Tunnel.OpenConsole(TTunnelSession(SessionID), TunnelSecret);
-      if not Tunnel.IsDirect then
-        raise ELazDesk.Create('Expected OpenDirect without TCP forwarding');
-      Transport := Tunnel.Transport;
+      Invite := StartOpenDirect(RawUtf8(Host), RawUtf8(Port), RelaySecret,
+        TunnelSecret, False, TTunnelSession(SessionID), SignCert, VerifyCert);
+      Attempt := Invite as ILdConnectionAttempt;
+      Invite := nil;
     end
     else if Mode = 'wss' then
     begin
@@ -137,12 +144,21 @@ begin
       Transport := ConnectWebSocket(Host, Port, '', False);
     end;
 
-    ReceiveSnapshot(Transport, Token, Codec, Mode = 'ws');
+    if Attempt = nil then
+    begin
+      Attempt := OwnConnectionAttempt(OwnTransport(Transport));
+      Transport := nil;
+    end;
+    ReceiveSnapshot(Attempt, Token, Codec, Mode = 'ws');
   finally
+    if Attempt <> nil then
+      Attempt.Cancel;
     if Transport <> nil then
       Transport.Close;
+    Attempt := nil;
     Transport := nil;
-    Tunnel.Free;
+    if Invite <> nil then
+      Invite.Cancel;
   end;
 end;
 

@@ -13,20 +13,23 @@
     <BuildModes>
       <Item Name="Default" Default="True" />
     </BuildModes>
-    <RequiredPackages>
-      <Item>
-        <PackageName Value="LazDeskCore" />
-      </Item>
-      <Item>
-        <PackageName Value="LazDeskCodecs" />
-      </Item>
-    </RequiredPackages>
     <Units>
       <Unit>
         <Filename Value="codec_roundtrip.lpr" />
         <IsPartOfProject Value="True" />
       </Unit>
     </Units>
+    <RequiredPackages>
+      <Item>
+        <PackageName Value="LazDeskCodecs" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskCore" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskEngine" />
+      </Item>
+    </RequiredPackages>
   </ProjectOptions>
   <CompilerOptions>
     <Version Value="11" />

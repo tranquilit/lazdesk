@@ -12,6 +12,8 @@ uses
   Classes,
   lazdesk.core,
   lazdesk.capture,
+  lazdesk.capture.feed,
+  lazdesk.capture.selection,
   lazdesk.processing,
   lazdesk.compositor,
   lazdesk.codec,
@@ -44,7 +46,7 @@ uses
   lazdesk.metrics;
 
 const
-  Token = '01234567890123456789012345678901'; // deterministic test fixture only
+  Token = '01234567890123456789012345678901';  // deterministic test fixture only
 procedure Check(B: Boolean; const Msg: string);
 begin
   if not B then
@@ -185,7 +187,7 @@ begin
   E.Y := 200;
   Require(A.Inject(E), 'first button');
   Require(B.Inject(E), 'shared button');
-  A := nil; // peer destructor must only release its own references
+  A := nil;  // peer destructor must only release its own references
   Check(Mock.Count = 4, 'disconnect preserves shared button');
   B.ReleaseAll;
   Check((Mock.Count = 5) and not Mock.Last.Down and (Mock.Last.X = 100), 'last button release');
@@ -1022,7 +1024,7 @@ begin
     E.Kind := rkMarker;
     E.Marker := 'x';
     Require(W.WriteEvent(E), 'diagnostic marker');
-    W := nil; // intentionally omit Finish
+    W := nil;  // intentionally omit Finish
     R := OpenSessionRecording(Name);
     Check(Supports(R, ILdRecordingDiagnostics, D), 'recording diagnostics supported');
     Check(R.BuildIndex = lsInvalid, 'reject missing terminator');
@@ -1521,7 +1523,7 @@ begin
   try
     State.Apply($11, True, @Trace.Event);
     State.Apply($a5, True, @Trace.Event);
-    State.Apply($a5, True, @Trace.Event); // no modifier autorepeat
+    State.Apply($a5, True, @Trace.Event);  // no modifier autorepeat
     State.Apply($11, False, @Trace.Event);
     State.Apply($51, True, @Trace.Event);
     State.Apply($51, False, @Trace.Event);
@@ -2010,7 +2012,7 @@ var
   Encoder: ILdEncoder;
   Deadline: QWord;
 begin
-  CreateMemoryPair(A, B, 2); // backpressure before the three-fragment window is full
+  CreateMemoryPair(A, B, 2);  // backpressure before the three-fragment window is full
   Latest := TLdLatestFrame.Create;
   Sink := Latest;
   Server := TLdServerSession.Create(A, CreateProtocol, CreateTokenAuthenticator(Token, [lpView]),
@@ -2392,7 +2394,8 @@ begin
   CheckOwner;
   CaptureReadOn := GetCurrentThreadID;
   Inc(fSequence);
-  if fSequence = 2 then Inc(fRevision); // revision crossing during acquisition
+  if fSequence = 2 then
+    Inc(fRevision);  // revision crossing during acquisition
   Frame := NewFrame(8, 8, pfRGB24, fSequence, fSequence);
   Result := lsOk;
 end;
@@ -2472,7 +2475,8 @@ var
     Deadline := GetTickCount64 + 3000;
     repeat
       Result := Source.Next(Frame);
-      if Pending.Pending then Sleep(1);
+      if Pending.Pending then
+        Sleep(1);
     until not Pending.Pending or (GetTickCount64 >= Deadline);
     Check(not Pending.Pending, 'desktop acquisition completed');
   end;
@@ -2493,7 +2497,9 @@ begin
     Require(LayoutProvider.DescribeLayout(Frame.Info, Layout), 'snapshot layout');
     Check((Layout.Width = 8) and (Layout.Height = 8), 'surface fallback');
     E := Default(TLdInputEvent);
-    E.Kind := ikKey; E.Code := 65; E.Down := True;
+    E.Kind := ikKey;
+    E.Code := 65;
+    E.Down := True;
     Require(Input.Inject(E), 'worker input');
     Input.ReleaseAll;
     S := TakeFrame;
@@ -2532,7 +2538,7 @@ begin
     Recorder := CreateAsyncSessionRecorder(CreateSessionRecordingWriter(Name),
       CreateEncoder(lcRaw), [], True, 1, 1);
     Check(Supports(Recorder, ILdRecorderQueue, Queue), 'queue diagnostics');
-    Recorder.Notice(0, 'too large'); // even a single job exceeds 1 byte
+    Recorder.Notice(0, 'too large');  // even a single job exceeds 1 byte
     Check(Recorder.LastStatus = lsFull, 'overflow latches');
     Check(Recorder.Finish = lsFull, 'overflow cannot publish');
     Stats := Queue.QueueStats;
@@ -2598,11 +2604,16 @@ begin
     Check(Mock.Count = 1, 'Initial input delivered');
 
     // Start a fragmented image, then change epoch while its data is in flight.
-    Frame := NewFrame(1024, 512, pfRGB24, 2, 2);
+    Frame := NewFrame(2048, 1024, pfRGB24, 2, 2);
     Require(Encoder.Encode(Frame, Encoded), 'Old large encode');
     Require(Server.Publish(Encoded), 'Old large publication');
     Server.Poll(True);
     Server.BeginDesktopEpoch(3);
+    // The old frame is over three fragment windows; no client credits yet.
+    // Once the epoch control is flushed, the server must be ready even
+    // though the old image cannot have been fully assembled.
+    Server.Poll(True);
+    Check(Server.ReadyForFrame, 'Epoch cancels unsent fragments without ACK');
     Check(Mock.Released > 0, 'Epoch releases held input');
     // A keyboard message queued before the marker arrives is not injected.
     Require(B.Send(Protocol.Pack(mkInput, PackAck(1) + PackInput(E))), 'Stale input');
@@ -2614,7 +2625,7 @@ begin
         Break;
     end;
     Check(Server.ReadyForFrame and (Server.LastAckSequence = 0),
-      'Obsolete frame ACK drained without restoring base');
+      'Canceled frame never restores base');
     Check(Client.DesktopPaused and (Target.Calls = 1), 'Obsolete frame not presented');
     Check(Client.ControlEnabled, 'control intent retained during same-desktop epoch');
     Check(Client.SendInput(E) = lsDenied, 'Input denied during pause');
@@ -2899,7 +2910,7 @@ begin
   Mock := TMockInput.Create;
   Input := Mock;
   P := [lpView, lpMouse];
-  CreateMemoryPair(A, B, 2); // metadata and video may fill the transport
+  CreateMemoryPair(A, B, 2);  // metadata and video may fill the transport
   Server := TLdRemoteServer.Create(Capture, CreateEncoder(lcRaw),
     CreateTokenAuthenticator(Token, P), CreateFixedAuthorization(P), 60, Input);
   Client := nil;
@@ -3103,7 +3114,8 @@ begin
     SawNewGeometry := False;
     repeat
       S := Reader.NextEvent(Event);
-      if S <> lsOk then Break;
+      if S <> lsOk then
+        Break;
       Inc(Counts[Event.Kind]);
       if Event.Kind = rkDelta then
         SawDelta := Event.Delta.BaseSequence = FirstSequence;
@@ -3179,17 +3191,24 @@ var
   begin
     Reader := OpenSessionRecording(Name);
     Require(Reader.BuildIndex, 'P1 index recording');
-    Video := 0; Keys := 0; Texts := 0; Receipts := 0; Attribution := 0;
+    Video := 0;
+    Keys := 0;
+    Texts := 0;
+    Receipts := 0;
+    Attribution := 0;
     repeat
       Status := Reader.NextEvent(Event);
-      if Status <> lsOk then Break;
+      if Status <> lsOk then
+        Break;
       case Event.Kind of
         rkFrame, rkDelta: Inc(Video);
         rkMarker: LastMarker := Event.Marker;
         rkInput:
           begin
-            if Event.Input.Kind = ikKey then Inc(Keys);
-            if Event.Input.Kind = ikText then Inc(Texts);
+            if Event.Input.Kind = ikKey then
+              Inc(Keys);
+            if Event.Input.Kind = ikText then
+              Inc(Texts);
             if Pos('peer=' + UIntToStr(Peer) + ' ', string(LastMarker)) = 1 then
               Inc(Attribution);
           end;
@@ -3202,7 +3221,9 @@ var
   end;
 
 begin
-  Server := nil; Client := nil; Sync := nil;
+  Server := nil;
+  Client := nil;
+  Sync := nil;
   ServerFile := GetTempFileName(GetTempDir(False), 'lds');
   ClientFile := GetTempFileName(GetTempDir(False), 'ldc');
   try
@@ -3228,7 +3249,8 @@ begin
     repeat
       Pump(25);
       SyncStats := Sync.Stats;
-      if Latest.Snapshot(F) and (SyncStats.Reads > 0) then Break;
+      if Latest.Snapshot(F) and (SyncStats.Reads > 0) then
+        Break;
     until GetTickCount64 >= Deadline;
     Check(Latest.Snapshot(F) and (SyncStats.Reads > 0), 'P1 initial baseline');
     Require(Local.ReadText(Value), 'local initial read');
@@ -3238,7 +3260,9 @@ begin
     Server.SetRecorder(ServerRecorder);
     Client.SetRecorder(ClientRecorder);
     E := Default(TLdInputEvent);
-    E.Kind := ikKey; E.Code := 65; E.Down := True;
+    E.Kind := ikKey;
+    E.Code := 65;
+    E.Down := True;
     Require(Client.SendInput(E), 'P1 key down');
     E.Down := False;
     Require(Client.SendInput(E), 'P1 key up');
@@ -3303,8 +3327,113 @@ begin
 end;
 
 
+procedure TestCaptureFeedAndSelection;
+var
+  O: TLdCaptureOptions;
+  Source, A, B, Selected: ILdCapture;
+  Feed: ILdCaptureFeed;
+  Sample, Other: TLdCaptureSample;
+  Options: TLdShareOptions;
+  S: ILdCaptureSelection;
+  G: ILdSelectionGeometry;
+  Geometry: TLdSelectionGeometry;
+  Rev: ILdShareRevision;
+  Epoch, FirstID: QWord;
+  X, Y: Word;
+  Cursor, Mapped: TLdCursor;
+  Guarded: TRecordingSource;
+  Access: TLdDesktopAccessInfo;
+  Pipe: TLdPipeline;
+  Sink: ILdSampleSink;
+begin
+  O := DefaultCaptureOptions;
+  O.Backend := 'synthetic-dual';
+  Source := CreateCapture(O);
+  Feed := CreateCaptureFeed(Source);
+  A := Feed.NewReader;
+  B := Feed.NewReader;
+  Require(Feed.Pump, 'feed pump');
+  Require(AcquireSample(A, Sample), 'reader A');
+  Check(AcquireSample(A, Other) = lsAgain, 'reader A sees publication once');
+  Require(AcquireSample(B, Other), 'reader B independent');
+  Check(Sample.Frame.Info.Sequence = Other.Frame.Info.Sequence, 'same physical acquisition');
+  FirstID := Sample.Layout.Items[0].Id;
+  Sample.Layout.Items[0].Id := 999;
+  Require(Feed.Snapshot(Sample), 'feed snapshot');
+  Check(Sample.Layout.Items[0].Id = FirstID, 'snapshot layout is detached');
+  A.Close;
+  Require(Feed.Pump, 'feed after reader close');
+  Require(AcquireSample(B, Other), 'reader B after A closes');
+
+  Options := Default(TLdShareOptions);
+  Options.Kind := skDisplay;
+  Options.DisplayID := Other.Layout.Items[0].Id;
+  Selected := CreateSelectedCapture(Feed, Options);
+  S := Selected as ILdCaptureSelection;
+  Rev := Selected as ILdShareRevision;
+  G := Selected as ILdSelectionGeometry;
+  Require(AcquireSample(Selected, Sample), 'selected first display');
+  Check((Length(Sample.Layout.Items) = 1) and (Sample.Layout.Bounds.X < 0), 'signed selected layout');
+  Epoch := Rev.ShareRevision;
+  Options.DisplayID := Other.Layout.Items[1].Id;
+  Options.MaxWidth := 320;
+  Require(S.ApplyOptions(Options), 'select second display and resize');
+  Check(Rev.ShareRevision > Epoch, 'share revision changed');
+  Require(AcquireSample(Selected, Sample), 'selected second display');
+  Check((Sample.Frame.Info.Width = 320) and (Sample.Layout.Items[0].Id = Options.DisplayID), 'resize preserves selected display');
+  Require(G.Geometry(Geometry), 'selection geometry');
+  Check(MapSelectedPoint(Geometry, 0, 0, X, Y) and (X >= 32768) and (Y = 0), 'mouse maps to second monitor');
+  Cursor := Default(TLdCursor);
+  Cursor.PositionKnown := True;
+  Cursor.VisibilityKnown := True;
+  Cursor.Visible := True;
+  Cursor.Width := 2;
+  Cursor.Height := 2;
+  Cursor.PremultipliedBGRA := StringOfChar(#0, 16);
+  Require(MapSelectedCursor(Geometry, Cursor, Mapped), 'cursor outside selection');
+  Check(not Mapped.Visible, 'outside cursor hidden');
+  Cursor.X := 65535;
+  Require(MapSelectedCursor(Geometry, Cursor, Mapped), 'cursor inside selection');
+  Check(Mapped.Visible and (Mapped.X = 65535) and (Mapped.Width = 1), 'scaled cursor');
+  Options.DisplayID := High(QWord);
+  Check(S.ApplyOptions(Options) = lsAgain, 'missing display is not silently replaced');
+  Check(S.Options.DisplayID = Other.Layout.Items[1].Id, 'failed apply preserves previous options');
+  Selected.Close;
+  Feed.Close;
+  Check(AcquireSample(B, Sample) = lsDenied, 'closed feed cannot publish');
+  Source.Close;
+
+  Guarded := TRecordingSource.Create;
+  Source := Guarded;
+  Guarded.Access := lsOk;
+  Guarded.Width := 32;
+  Guarded.Height := 24;
+  Guarded.HasLayout := True;
+  Feed := CreateCaptureFeed(Source);
+  Pipe := TLdPipeline.Create(Source);
+  try
+    Sink := Feed as ILdSampleSink;
+    Pipe.AddSampleSink(Sink);
+    Require(Pipe.Step, 'sample pipeline');
+    Require(Feed.Snapshot(Sample), 'guarded sample');
+    Check(Pipe.RemoveSampleSink(Sink), 'remove sample sink');
+    Check(not Pipe.RemoveSampleSink(Sink), 'remove absent sample sink');
+    Guarded.Access := lsDenied;
+    Access := QueryDesktopAccess(Guarded as ILdDesktopGuard);
+    Check((Access.Status = lsDenied) and (Access.Reason = darDenied), 'guard diagnostic status');
+    Check(Feed.Snapshot(Sample) = lsDenied, 'revocation invalidates retained sample');
+    Guarded.Access := lsOk;
+    Check(Feed.Snapshot(Sample) = lsDenied, 'revocation is terminal');
+  finally
+    Pipe.Free;
+    Feed.Close;
+    Source.Close;
+  end;
+end;
+
 begin
   TestFrames;
+  TestCaptureFeedAndSelection;
   TestGroupedDamage;
   TestP1RemoteRecordingAndClipboard;
   TestSurfacePool;

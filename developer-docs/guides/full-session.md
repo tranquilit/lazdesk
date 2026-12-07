@@ -1,167 +1,115 @@
-# Complete remote session — step by step
+# Complete remote session — SDK walkthrough
 
-Start with `examples/tutorial_session.lpi` / `.lpr` ([source](../assets/examples/tutorial_session.lpr)). It uses a private memory transport, two simulated displays, JPEG Pascal, a mock injector and an in-memory clipboard. No remote connections or OS input. This makes the lifecycle reproducible before introducing platform and network dependencies.
+Start with `examples/tutorial_session.lpi` / `.lpr` ([source](../assets/examples/tutorial_session.lpr)). It uses a private memory transport, two simulated displays, a mock injector and an in-memory clipboard. No remote connections or OS input. This makes the lifecycle reproducible before introducing platform and network dependencies.
 
-**Build:** Core + Compat + Codecs; add `cthreads` on Unix. Run with no arguments, or `--codec=raw`, `--codec=rle`, `--codec=jpeg`, `--shared-control`, `--sync-video`, `--full-frames`. These are tutorial-specific flags, not the complete server CLI. Default: JPEG, async encode/decode, tile cache, deferred presentation, exclusive control.
+**Build:** LazDeskSDK, LazDeskCodecs (and their runtime dependencies). Run with no arguments, or `--codec=raw`, `--codec=rle`, `--codec=jpeg`, `--shared-control`, `--sync-video`, `--full-frames`. These are tutorial-specific flags, not the complete server CLI. Default: JPEG Pascal, asynchronous encode/decode, tile cache, deferred presentation and exclusive control.
 
-## 1. Choose a capture source
+## 1. Configure and prepare the SDK
 
-```pascal
-O := DefaultCaptureOptions;
-O.Backend := 'synthetic-dual';
-O.FPS := 10;
-Source := CreateCapture(O);
-```
-
-Use `CreateSyntheticCapture(W,H)` for an arbitrary synthetic size. Use `CreateCapture(O)` with the native adapter linked for an actual desktop. Set `AllowInput := True` only with explicit local authorization; `SeparateCursor := True` requests a separate cursor. `DisableSessionGuard` is a Linux-only opt-out, not a requirement. [All capture options](../reference/capture.md).
-
-## 2. Select a codec and processing policy
+The sample explicitly creates a synthetic source and supplies it to the SDK. It retains responsibility for `Source.Close`.
 
 ```pascal
-Encoder := CreateJpegEncoder(80, 1, jbPascal);
+Options := DefaultCaptureOptions;
+Options.Backend := 'synthetic-dual';
+Options.FPS := 10;
+Source := CreateCapture(Options);
+SDK := DefaultSharingOptions;
+SDK.Capture := Options;
+SDK.Capture.AllowInput := True; // only the fictional injector in this demo
+SDK.Codec := Codec;
+SDK.Stream.Quality := 0; // keep the custom encoder's quality
+SDK.CaptureMaxFPS := Options.FPS;
+SDK.Stream.FPS := Options.FPS;
+SDK.SharedControl := Shared;
+SDK.AsyncEncoding := not SyncVideo;
+SDK.Stream.EnableDamage := not FullFrames;
+SDK.Stream.EnableTileCache := not SyncVideo and not FullFrames;
+Server := TLdSharing.Create(Source, SDK, False);
 ```
 
-RAW and byte RLE: `CreateEncoder(lcRaw/lcRle)`. JPEG quality 1–100, region threads 1–8, auto/TurboJPEG/Pascal. H.264 requires the native bridge and uses `CreateH264Encoder(Name, Device, FPS, Kbps)`; current frames are independent IDRs, not long-GOP streaming. Both endpoints must select the same codec.
+Keep calling `Server.Step` and `Server.Prepare` until readiness is `lsOk`, or a finite timeout/failure occurs. `Prepare` requests a sample if one is needed and validates the initial selection. No network sharing starts before that point. A real desktop must be authorized and use explicit native services; see the [SDK guide](sdk.md).
 
-For local recording/preview, use `CropFrame`, `CreateResize` and `TLdPipeline.AddProcessor`. The remote server does not expose a processor chain; a host-supplied transformed capture must supply consistent layout, revision, cursor and input mapping. Do not independently resize only the input reference. [Codecs](../reference/codec.md) · [Processing](../reference/processing.md).
-
-## 3. Authorize the session and construct the server
+## 2. Grant explicit permissions and start sharing
 
 ```pascal
-P := [lpView, lpKeyboard, lpMouse, lpClipboardRead, lpClipboardWrite];
-Server := TLdRemoteServer.Create(Source, Encoder,
-  CreateTokenAuthenticator(DemoToken, P), CreateFixedAuthorization(P),
-  10, Input, Clipboard);
-Server.OnDiagnostic := @Diagnostic;
+Input := TDemoInput.Create;
+Clip := CreateMemoryClipboard;
+Require(Clip.WriteText('Tutorial clipboard'), 'seed clipboard');
+Server.StartConfiguredSharing(Encoder,
+  CreateTokenAuthenticator(DemoToken, DemoPermissions),
+  CreateFixedAuthorization(DemoPermissions), Input, Clip);
+Server.SetDiagnostic(@Diagnostic);
 ```
 
-Here `Input` is `TDemoInput` and `Clipboard` is `CreateMemoryClipboard`. The tutorial uses a fixed token **only in memory**. For a network share use `RandomToken` from `lazdesk.security.mormot` after local consent. Authenticator permissions, requested permissions, policy and actual adapter availability all matter. Omit input/clipboard for view-only. A missing guard is accepted for synthetic/custom sources; the host must establish authorization for real sources.
+The tutorial chooses `CreateJpegEncoder(80, 1, jbPascal)` or `CreateEncoder(Codec)`. The encoder must match the configured codec. The fixed token is a private in-process fixture only; for network sessions use a securely provisioned token. Do not treat the selection as isolation of global native input/clipboard. Exclusive control is the default. The `--shared-control` flag changes policy explicitly. The tutorial uses `EnableAdaptive(3, 45)` for JPEG, `EnableAdaptive(3)` otherwise; this must precede peers. The current protocol is v9, with matching codec on both sides (no negotiation).
 
-Native version (after consent, same owner thread):
-
-```pascal
-O.AllowInput := True;
-O.SeparateCursor := True;
-Source := CreateCapture(O); // O.Backend = 'auto'
-Input := CreateNativeInput(Source);
-Clip := CreateNativeClipboard;
-// Create Server with Source, Input, Clip, then:
-if Supports(Source, ILdDesktopGuard, Guard) then
-  Server.SetDesktopGuard(Guard, False);
-if Supports(Source, ILdDesktopContext, Desktop) then
-  Server.SetCursorProvider(CreateNativeCursor(Desktop));
-```
-
-`AllowUnprotected` is the final server constructor parameter, default False. Leave it False for memory, verified TLS and authenticated direct tunnels. Native creation can raise; check the guard and diagnostics. See [native reference](../reference/platform.native.md) and [security](../reference/security.md).
-
-## 4. Configure performance and control before accepting peers
-
-```pascal
-Server.EnableSharedControl;     // optional; requires Input
-Server.EnableDamage(True);      // enabled for non-H264 by default
-Server.EnableAsyncEncoding(256);// worker; before peers
-Server.EnableTileCache;         // only with async encoding
-Server.EnableAdaptive(3, 45);   // JPEG: min FPS and min quality
-```
-
-Exclusive control is default. Async encoding is explicit; a slow encoder must not be used concurrently by the host. Tile size 64–1024. Disable damage for full frames; omit async and tile cache for synchronous processing. `EnableAdaptive(3)` changes FPS only; quality 0 disables quality adaptation. Rate policy is shared, not per viewer. H.264 disables damage; reference app avoids async H.264. [Session API](../reference/session.md).
-
-## 5. Connect the transport
-
-Memory (tutorial):
+## 3. Attach a connection and construct a viewer
 
 ```pascal
 CreateMemoryPair(A, B, 32);
-Server.AddPeer(A);
-```
-
-TLS server (actual applications):
-
-```pascal
-Listener := ListenWebSocket('127.0.0.1', '8443', Cert, Key);
-Server.SetListener(Listener);
-// viewer process:
-B := ConnectWebSocket(Host, '8443', CAFile);
-```
-
-`SetListener` lets `Step` accept peers; no explicit `AddPeer` required for listeners. OpenDirect uses `TLdWebSocketTunnel` or an existing `TTunnelLocal`; close the session before the tunnel owner. See [network guide](transports.md) and [all application options](configuration.md).
-
-## 6. Construct the client and sink
-
-```pascal
+Require(Server.TryAddConnection(OwnTransport(A), PeerID), 'Admit peer');
 Latest := TLdLatestFrame.Create;
-Sink := Latest; // hold interface reference; do not Latest.Free
-Client := TLdRemoteClient.Create(B, CreateProtocol, Sink, Token,
-  lcJpeg, P, False, False); // protected transport; initially view-only
-Client.EnableAsyncDecoding;
-Client.EnableDeferredPresentation;
+Sink := Latest; // holds the reference-counted sink; never free Latest directly
+VO := DefaultViewerOptions;
+VO.Codec := Codec;
+VO.Requested := DemoPermissions;
+VO.StartControl := False;
+VO.AsyncDecoding := not SyncVideo;
+Client := TLdViewer.Create(Sink, VO);
+Client.Connect(OwnTransport(B), DemoToken);
 ```
 
-The constructor sends Hello and enters `ssWaiting`. `StartControl=False` requests capabilities but starts without control. In exclusive mode a second client asking for immediate control while another controls loses keyboard/mouse permissions for that session; start view-only to retain the capability for a later request. The server may still deny. For a GUI, `Sink := CreateLclRenderer(View)`; LCL calls remain on the main thread. The protocol is fixed v8, no codec negotiation.
+`TryAddConnection` admits a transport, not an authenticated user. `ConnectionState` transitions to `vsConnected` after application authentication. The client asks for capabilities but starts without control. A GUI can use `CreateLclRenderer(View)` instead of `TLdLatestFrame`; keep LCL operations in the GUI owner thread and close the SDK before destroying the control.
 
-## 7. Drive the owner-thread loops
+`SetListener` can accept TLS connections. `QueueConnection`/`BeginConnect` can attach asynchronous attempts, including `StartOpenDirect`. To reuse a host-owned WebSocket see [advanced integration](sdk-advanced.md).
+
+## 4. Drive the owner-thread loops
 
 ```pascal
 S := Server.Step;
-if not (S in [lsOk, lsAgain, lsFull]) then Require(S, 'server');
+if not (S in [lsOk, lsAgain, lsFull]) then
+  Require(S, 'server step');
 S := Client.Poll;
-if S <> lsOk then raise ELazDesk.Create(Client.LastError);
-S := Client.PresentPending; // if deferred presentation enabled
-if not (S in [lsOk, lsAgain, lsFull]) then Require(S, 'present');
+if S <> lsOk then
+  raise ELazDesk.Create('Client: ' + Client.LastError.Message);
+S := Client.Present;
+if not (S in [lsOk, lsAgain, lsFull]) then
+  Require(S, 'presentation');
 ```
 
-In the memory tutorial call all three repeatedly with short sleep and deadlines. In separate processes each runs its own loop. The reference GUI has 15 ms poll and 33 ms presentation timers, both on LCL's main thread. `Step` also pumps listener, control, heartbeats, clipboard and cursor; never run it only at video FPS. `Poll` processes a bounded message burst and may close on timeout or invalid traffic. Wait for `ssActive` and a presented frame before input.
+This explicit Poll/Present split demonstrates independently scheduled presentation. `Client.Step` is the simpler equivalent with configured presentation cadence. Run loops regularly rather than only at video FPS; they also service authentication, ACKs, input, and heartbeat. While connecting asynchronously, `lsAgain` is expected. Wait for `vsConnected` and an actually presented image with a coherent layout before requesting input.
 
 ```pascal
 if Latest.Snapshot(Frame) and Client.DisplayLayout(Layout) then
   SavePpm('tutorial-desktop.ppm', Frame);
 ```
 
-`DisplayLayout` is available only when current video geometry is coherent; use `DisplayArea` for viewport pixel rectangles. [Rendering and multi-display](rendering.md).
-
-## 8. Input and clipboard
+## 5. Control, Unicode and clipboard
 
 ```pascal
-Require(Client.RequestControl(True), 'control request');
-// Keep pumping until ControlPending=False and ControlEnabled=True.
-// Also wait for not DesktopPaused and a presented image.
+Require(Client.RequestControl(True), 'request control');
+// Pump until ControlPending=False, ControlEnabled=True and current video is visible.
 Require(Client.SendText('.,/@' + #$C3#$A9), 'queue text');
-// Pump; if Client.TakeTextReceipt(Receipt) then inspect Receipt.Status,
-// Receipt.Requested and Receipt.Injected.
+// Pump; if Client.TakeTextReceipt(Receipt) then inspect Receipt.Status and counts.
 Require(Client.RequestClipboardRead, 'clipboard request');
 // Pump; if Client.ClipboardReply(Status, Reply) then inspect Status.
 ```
 
-Input acceptance into the FIFO is not native injection success. A receipt can contain a partial prefix; never automatically replay. Use `SendInput` for normalized mouse positions, buttons, wheel and logical keys. Call `ResetInput` on focus loss and before teardown; release control with `RequestControl(False)` and pump until acknowledged. Only one clipboard request is pending per client. [Input](../reference/input.md) · [Clipboard](../reference/clipboard.md).
+The sample injector never calls OS input APIs. A receipt can contain a partial prefix; never automatically replay it. For grouped shortcuts use `SendShortcut` and `TakeShortcutReceipt`. `SendInput` handles normalized mouse and logical key events; release held input on focus loss. Clipboard synchronization is separately opt-in; see `recorded_session` for a fictional bidirectional clipboard using `EnableClipboardSync` before any manual request.
 
-## 9. Record, inspect and close
+## 6. Observe, record and close
 
-For optional remote-session recording, attach `CreateAsyncSessionRecorder` to the server/client (also during an active session). Use `TLdCaptureRecorder` for local capture; see [recording tutorial](recording.md). Do not create a second native capture on the same legacy lease. The GUI `recording_viewer` reads finalized cleartext LDREC001/002; it never reinjects events.
+Use `Server.Stats` and `Client.Stats` to inspect counts and durations. For managed recording examples use `preview_record` (local) and `recorded_session` (server plus viewer). `StopSessionRecording` / `StopRecording` return finalization status; do not publish failed `.part` files. Input tracks must be explicitly requested. For a graphical laboratory use `sdk_lab`.
 
 ```pascal
-Stats := Server.Stats;
-// Client.Free; releases transport and workers; stop its timers first.
 Client.Free;
-Server.Free; // revokes peers and joins encode worker
+Server.Free;
+A := nil;
+B := nil;
+Sink := nil;
 Source.Close;
 ```
 
-Release remaining native interface references on their owner thread. `StopSharing` permanently stops a server instance; recreate it for a new locally authorized share. Network owners (e.g. `TLdWebSocketTunnel`) outlive sessions. Use `try/finally` in real programs as in the supplied tutorial.
+Close the sessions before their external resources, stop timers first, and use `try/finally`. `StopSharing` keeps a local preview alive; `StopCapture` permanently closes the context. See the [SDK API](sdk.md) and [example catalog](examples.md).
 
-## Next: full native/network configuration
-
-The complete existing reference applications `applications/server/LazDeskNextServer.lpi`, `applications/client/LazDeskNextClient.lpi` and `applications/relay/LazDeskNextRelay.lpi` demonstrate every actual CLI/GUI option. Their exact option matrix is [here](configuration.md), and the [transport guide](transports.md) gives working launch sequences. The tutorial is intentionally smaller and never performs native injection.
-
-## Optional native worker and grouped keyboard requests
-
-Use `CreateNativeDesktopWorker(O, NeedClipboard, AllowUnverified)` and query the optional interfaces instead of creating independent input or cursor contexts. See [worker API](../reference/desktop.worker.md). It is opt-in (`--async-capture`); do not use it as an authorization override.
-
-After receiving a current frame and control, submit one grouped shortcut and continue polling:
-
-```pascal
-Require(Client.SendShortcut([$11, $43]), 'queue Ctrl+C');
-// Poll until Client.TakeShortcutReceipt(ShortcutReceipt) returns True.
-Require(ShortcutReceipt.Status, 'logical shortcut result');
-```
-
-On partial injection do not retry automatically. A shared controller holding a key/button causes `lsAgain`. The logical group does not guarantee OS-level atomicity.
+The exact project and Pascal files are included in the repository. They are static-checked, not compiled in this delivery environment.

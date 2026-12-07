@@ -1,6 +1,6 @@
 # Exemple : prise en main distante par tunnel mORMot2 WebSocket
 
-Le mode tunnel de LazDesk Next 0.2.2 utilise les classes `TTunnelRelay`,
+Le mode tunnel de LazDesk 0.2.2 utilise les classes `TTunnelRelay`,
 `TTunnelLocalClient`, `TTunnelLocalServer` et `OpenDirect()` de mORMot2.
 Il ne transporte pas du TCP/VNC : les messages binaires LazDesk v8 sont les
 payloads OpenDirect. Il n'y a aucun listener TCP sur le poste partagé ni sur
@@ -10,7 +10,7 @@ source éphémères ordinaires de l'OS) vers un seul port d'écoute sur le relai
 
 ```text
  Poste partagé                     Relais                  Poste administrateur
- LazDeskNextServer              LazDeskNextRelay            LazDeskNextClient
+ LazDeskServer              LazDeskRelay            LazDeskClient
  capture / injection              TTunnelRelay              affichage / saisie
  TLdRemoteServer                ITunnelAgent                TLdRemoteClient
  ILdTransport                   ITunnelConsole              ILdTransport
@@ -32,8 +32,8 @@ Utiliser l'archive mORMot2 fournie avec le projet, qui contient `OpenDirect`,
 python tools/build.py apps --mormot /chemin/mORMot2-master
 ```
 
-Cette commande réenregistre les paquets et compile `LazDeskNextRelay`,
-`LazDeskNextServer`, `LazDeskNextClient` et `local_preview`. Les trois premières
+Cette commande réenregistre les paquets et compile `LazDeskRelay`,
+`LazDeskServer`, `LazDeskClient` et `local_preview`. Les trois premières
 applications se trouvent respectivement sous `applications/relay`,
 `applications/server` et `applications/client`. On peut également ouvrir les
 `.lpi` correspondants dans Lazarus.
@@ -42,14 +42,14 @@ Pour le relais console seul (sans Lazarus/LCL ni backend natif) :
 
 ```sh
 python tools/build.py relay --mormot /chemin/mORMot2-master
-# exécutable dans build/LazDeskNextRelay/
+# exécutable dans build/LazDeskRelay/
 ```
 
 ## 1. Générer les deux secrets indépendants
 
 Dans un environnement de test, utiliser deux valeurs aléatoires de 32 octets,
 encodées en hexadécimal. Sous Linux, `openssl rand -hex 32` deux fois, ou
-`LazDeskNextRelay --generate-secret` deux fois (sans démarrer le relais).
+`LazDeskRelay --generate-secret` deux fois (sans démarrer le relais).
 Ne pas réutiliser les exemples de mots de passe de mORMot2.
 
 - `LAZDESK_RELAY_SECRET` : connu du relais, de l'agent et du viewer. Il sert au
@@ -76,7 +76,7 @@ Terminal A (seul `LAZDESK_RELAY_SECRET` est requis) :
 
 ```sh
 cd applications/relay
-./LazDeskNextRelay --port=8444
+./LazDeskRelay --port=8444
 ```
 
 Par défaut, écoute uniquement sur `127.0.0.1:8444` pour une démonstration
@@ -84,7 +84,7 @@ locale. Pour une recette sur plusieurs machines, écouter sur l'adresse IP
 du relais accessible depuis les deux postes, par exemple :
 
 ```sh
-./LazDeskNextRelay --bind=192.168.1.10 --port=8444
+./LazDeskRelay --bind=192.168.1.10 --port=8444
 ```
 
 Remplacer cette adresse d'exemple par l'adresse du relais. Autoriser le port
@@ -100,7 +100,7 @@ Terminal B (les deux variables sont requises) :
 
 ```sh
 cd applications/server
-./LazDeskNextServer --relay=127.0.0.1 --relay-port=8444 \
+./LazDeskServer --relay=127.0.0.1 --relay-port=8444 \
   --backend=synthetic --codec=raw --fps=15
 ```
 
@@ -117,10 +117,10 @@ Pour une capture native, commencer en lecture seule. Sous Linux, depuis la
 racine du projet, compiler le garde logind :
 
 ```sh
-sh vendor/lazdesk/native/session/build.sh
+sh native/session/build.sh
 ```
 
-Le bridge doit être dans le répertoire de `LazDeskNextServer`. Depuis la version
+Le bridge doit être dans le répertoire de `LazDeskServer`. Depuis la version
 0.2.3, une session X11/XRDP peut être identifiée même si le terminal n'est pas
 rattaché à son scope logind, à condition que la correspondance UID + DISPLAY
 soit unique et que la session soit active et non verrouillée. Depuis cette
@@ -128,7 +128,7 @@ session graphique :
 
 ```sh
 cd applications/server
-./LazDeskNextServer --relay=127.0.0.1 --relay-port=8444 \
+./LazDeskServer --relay=127.0.0.1 --relay-port=8444 \
   --backend=auto --codec=jpeg --fps=15
 ```
 
@@ -159,7 +159,7 @@ Terminal C (les deux variables sont requises) :
 
 ```sh
 cd applications/client
-./LazDeskNextClient
+./LazDeskClient
 ```
 
 1. Cocher `Tunnel mORMot2 (OpenDirect)` : le port par défaut passe à 8444,
@@ -231,11 +231,11 @@ capturé ni contrôlé par ce test. Le test est livré non exécuté (FPC absent
 Pour confirmer l'absence de listener sur les postes Linux :
 
 ```sh
-ss -ltnp | grep LazDeskNext
-ss -tnp | grep LazDeskNext
+ss -ltnp | grep LazDesk
+ss -tnp | grep LazDesk
 ```
 
-Le seul socket d'écoute attendu appartient à `LazDeskNextRelay`. Les deux
+Le seul socket d'écoute attendu appartient à `LazDeskRelay`. Les deux
 connexions établies doivent se diriger vers le relais, sur des ports source
 éphémères. Une vérification équivalente est possible avec `netstat -ano` sous
 Windows. Cette recette manuelle reste à effectuer.
@@ -265,3 +265,13 @@ Windows. Cette recette manuelle reste à effectuer.
 - Aucun test de compilation ou de réseau Pascal n'a été exécuté dans
   l'environnement de livraison. Les étapes ci-dessus sont la recette attendue,
   pas des résultats certifiés. Utiliser un réseau de test de confiance.
+
+## Evolution capture mutualisee
+
+Chaque tunnel OpenDirect conserve son proprietaire applicatif; associer son instance au PeerID de `TryAddPeer` et la liberer apres `RemovePeer` ou la disparition du peer. Le relay v8 est inchange.
+
+## Authentification par certificats des extrémités
+
+L'adaptateur `OpenDirectTransport` transmet les deux paramètres optionnels `SignCert` et `VerifyCert` (`ICryptCert`) à mORMot2. Ils sont également accessibles via `TLdWebSocketTunnel.OpenAgent` et `OpenConsole`. Le certificat de signature est local et contient la clé privée ; celui de vérification est le certificat public attendu du pair. Le secret du tunnel, le secret du relay et le token restent distincts et nécessaires. Le relay ne change pas.
+
+Voir le [guide détaillé](../developer-docs/guides/tunnel-certificates.md) pour les paramètres, les formats, les variables d'environnement, le chargement à partir d'une PKI existante et la recette de test. L'authentification par certificat ne remplace pas la vérification TLS du relay, ni l'autorisation de partage du bureau.

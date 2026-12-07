@@ -1,6 +1,6 @@
 # Conventions de présentation
 
-La référence retenue est la disposition des unités de mORMot2 fournies, notamment `mormot.core.threads.pas`, avec une adaptation aux identifiants déjà publics dans LazDesk Next.
+La référence retenue est la disposition des unités de mORMot2 fournies, notamment `mormot.core.threads.pas`, avec une adaptation aux identifiants déjà publics dans LazDesk.
 
 - Pascal : indentation de deux espaces, aucun onglet ; `begin`, `end`, `try`, `finally` et `except` sur leurs propres lignes. Une instruction par ligne.
 - `uses` aéré, un nom d’unité par ligne dans les listes longues ; `var`, `type`, `const` et les visibilités des classes séparés de leurs déclarations.

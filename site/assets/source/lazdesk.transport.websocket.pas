@@ -9,12 +9,14 @@ interface
 uses
   lazdesk.transport;
 
-// TLS is default and verified. Cleartext requires explicit UseTLS=False.
+/// TLS is default and verified. Cleartext requires explicit UseTLS=False.
 // Binding and connecting use the same address policy in both modes.
-function ConnectWebSocket(const Host, Port, CAFile: string; UseTLS: Boolean = True): ILdTransport;
+function ConnectWebSocket(const Host, Port, CAFile: string; UseTLS: Boolean = True;
+  const Budget: ILdQueueBudget = nil): ILdTransport;
+/// Create a LazDesk WebSocket listener using the configured bind and security settings.
 function ListenWebSocket(const Bind, Port, CertFile, KeyFile: string;
   const KeyPassword: RawByteString = ''; MaxClients: Integer = 4; UseTLS: Boolean =
-  True): ILdListener;
+  True; const Budget: ILdQueueBudget = nil): ILdListener;
 
 implementation
 
@@ -33,7 +35,7 @@ uses
   kvm_transport;
 
 const
-  SubProtocol = 'lazdesk-next-8';
+  SubProtocol = 'lazdesk-9';
   Route = 'ldnext';
   Path = '/ldnext';
 
@@ -46,7 +48,7 @@ type
     procedure Incoming(Sender: TWebSocketProcess; const Frame: TWebSocketFrame);
     procedure Closed(Sender: TObject);
   public
-    constructor Create(const Host, Port, CAFile: string; UseTLS: Boolean);
+    constructor Create(const Host, Port, CAFile: string; UseTLS: Boolean; const Budget: ILdQueueBudget);
     destructor Destroy; override;
     function Send(const Data: RawByteString): TLdStatus;
     function Receive(out Data: RawByteString): TLdStatus;
@@ -64,7 +66,7 @@ type
     FInbox: ILdMailbox;
     FUseTLS: Boolean;
   public
-    constructor Create(Server: TKvmWebSocketServer; Id: THttpServerConnectionID; UseTLS: Boolean);
+    constructor Create(Server: TKvmWebSocketServer; Id: THttpServerConnectionID; UseTLS: Boolean; const Budget: ILdQueueBudget);
     destructor Destroy; override;
     function Send(const Data: RawByteString): TLdStatus;
     function Receive(out Data: RawByteString): TLdStatus;
@@ -89,18 +91,19 @@ type
     FGuard: TRTLCriticalSection;
     FEntries: array of TLdWsEntry;
     FClosed, FUseTLS: Boolean;
+    FBudget: ILdQueueBudget;
     function Upgrade(Protocol: TWebSocketProtocol): Integer;
     procedure RemoteClosed(Protocol: TWebSocketProtocol);
     procedure Incoming(Sender: TWebSocketProcess; const Frame: TWebSocketFrame);
   public
     constructor Create(const Bind, Port, CertFile, KeyFile: string;
-      const KeyPassword: RawByteString; MaxClients: Integer; UseTLS: Boolean);
+      const KeyPassword: RawByteString; MaxClients: Integer; UseTLS: Boolean; const Budget: ILdQueueBudget);
     destructor Destroy; override;
     function Accept(out Peer: ILdTransport): TLdStatus;
     procedure Close;
   end;
 
-constructor TLdWsClient.Create(const Host, Port, CAFile: string; UseTLS: Boolean);
+constructor TLdWsClient.Create(const Host, Port, CAFile: string; UseTLS: Boolean; const Budget: ILdQueueBudget);
 var
   Proto: TWebSocketProtocolChat;
   Uri: TUri;
@@ -110,7 +113,7 @@ var
 begin
   inherited Create;
   // Video is ACK-limited; leave room for cursor and control bursts.
-  FInbox := CreateMailbox(64, 32 * 1024 * 1024);
+  FInbox := CreateMailbox(64, 32 * 1024 * 1024, Budget);
   FUseTLS := UseTLS;
   if not TryStrToInt(Port, P) or (P < 1) or (P > 65535) then
     raise ELazDesk.Create('Invalid port');
@@ -247,7 +250,7 @@ begin
 end;
 
 constructor TLdWsPeer.Create(Server: TKvmWebSocketServer; Id: THttpServerConnectionID;
-  UseTLS: Boolean);
+  UseTLS: Boolean; const Budget: ILdQueueBudget);
 begin
   inherited Create;
   FServer := Server;
@@ -255,7 +258,7 @@ begin
   FUseTLS := UseTLS;
   // A capture/encode step may take longer than a burst of input events.
   // Keep reliable ordered input; never drop a key-up to recover space.
-  FInbox := CreateMailbox(512, 16 * 1024 * 1024);
+  FInbox := CreateMailbox(512, 16 * 1024 * 1024, Budget);
 end;
 
 destructor TLdWsPeer.Destroy;
@@ -339,7 +342,7 @@ begin
 end;
 
 constructor TLdWsListener.Create(const Bind, Port, CertFile, KeyFile: string;
-  const KeyPassword: RawByteString; MaxClients: Integer; UseTLS: Boolean);
+  const KeyPassword: RawByteString; MaxClients: Integer; UseTLS: Boolean; const Budget: ILdQueueBudget);
 var
   Proto: TWebSocketProtocolChat;
   Opt: THttpServerOptions;
@@ -347,8 +350,9 @@ var
 begin
   inherited Create;
   InitCriticalSection(FGuard);
+  FBudget := Budget;
   FUseTLS := UseTLS;
-  if (MaxClients < 1) or (MaxClients > 16) then
+  if (MaxClients < 1) or (MaxClients > LDMaxPeers) then
     raise ELazDesk.Create('Invalid client limit');
   if not TryStrToInt(Port, P) or (P < 1) or (P > 65535) then
     raise ELazDesk.Create('Invalid port');
@@ -361,7 +365,7 @@ begin
   end;
   SetLength(FEntries, MaxClients);
   WebSocketsMaxFrameMB := 8;
-  FServer := TKvmWebSocketServer.Create(RawUtf8(Bind + ':' + IntToStr(P)), nil, nil, 'LazDeskNext',
+  FServer := TKvmWebSocketServer.Create(RawUtf8(Bind + ':' + IntToStr(P)), nil, nil, 'LazDesk',
     2, 30000, Opt);
   FServer.Settings^.NotifyAllFrames := True;
   // Reduce idle polling latency; the application already has heartbeats.
@@ -397,7 +401,7 @@ begin
     for I := 0 to High(FEntries) do
       if FEntries[I].Obj = nil then
       begin
-        P := TLdWsPeer.Create(FServer, Protocol.ConnectionID, FUseTLS);
+        P := TLdWsPeer.Create(FServer, Protocol.ConnectionID, FUseTLS, FBudget);
         FEntries[I].Obj := P;
         FEntries[I].Keep := P;
         FEntries[I].Accepted := False;
@@ -500,19 +504,21 @@ begin
   finally
     LeaveCriticalSection(FGuard);
   end;
-  FreeAndNil(FServer); // joins socket callbacks before releasing their targets
+  FreeAndNil(FServer);  // joins socket callbacks before releasing their targets
   SetLength(FEntries, 0);
 end;
 
-function ConnectWebSocket(const Host, Port, CAFile: string; UseTLS: Boolean): ILdTransport;
+function ConnectWebSocket(const Host, Port, CAFile: string; UseTLS: Boolean;
+  const Budget: ILdQueueBudget): ILdTransport;
 begin
-  Result := TLdWsClient.Create(Host, Port, CAFile, UseTLS);
+  Result := TLdWsClient.Create(Host, Port, CAFile, UseTLS, Budget);
 end;
 
 function ListenWebSocket(const Bind, Port, CertFile, KeyFile: string;
-  const KeyPassword: RawByteString; MaxClients: Integer; UseTLS: Boolean): ILdListener;
+  const KeyPassword: RawByteString; MaxClients: Integer; UseTLS: Boolean;
+  const Budget: ILdQueueBudget): ILdListener;
 begin
-  Result := TLdWsListener.Create(Bind, Port, CertFile, KeyFile, KeyPassword, MaxClients, UseTLS);
+  Result := TLdWsListener.Create(Bind, Port, CertFile, KeyFile, KeyPassword, MaxClients, UseTLS, Budget);
 end;
 
 end.

@@ -7,7 +7,7 @@ uses
   SysUtils, lazdesk.core, lazdesk.capture, lazdesk.codec, lazdesk.codec.jpeg,
   lazdesk.input, lazdesk.clipboard, lazdesk.pipeline, lazdesk.protocol,
   lazdesk.security, lazdesk.transport, lazdesk.transport.memory,
-  lazdesk.session, lazdesk.renderer.ppm;
+  lazdesk.session.types, lazdesk.renderer.ppm, lazdesk.settings, lazdesk.sharing, lazdesk.viewer;
 
 // A private, in-process demonstration. No sockets or native input injection.
 const
@@ -39,7 +39,7 @@ begin
   WriteLn('Session: ', Message);
 end;
 
-procedure Pump(Server: TLdRemoteServer; Client: TLdRemoteClient);
+procedure Pump(Server: TLdSharing; Client: TLdViewer);
 var
   S: TLdStatus;
 begin
@@ -48,8 +48,8 @@ begin
     Require(S, 'server step');
   S := Client.Poll;
   if S <> lsOk then
-    raise ELazDesk.Create('Client: ' + Client.LastError);
-  S := Client.PresentPending;
+    raise ELazDesk.Create('Client: ' + Client.LastError.Message);
+  S := Client.Present;
   if not (S in [lsOk, lsAgain, lsFull]) then
     Require(S, 'presentation');
   Sleep(5);
@@ -65,8 +65,8 @@ var
   A, B: ILdTransport;
   Latest: TLdLatestFrame;
   Sink: ILdFrameSink;
-  Server: TLdRemoteServer;
-  Client: TLdRemoteClient;
+  Server: TLdSharing;
+  Client: TLdViewer;
   Frame: TLdFrame;
   Layout: TLdDisplayLayout;
   Receipt: TLdTextReceipt;
@@ -77,6 +77,9 @@ var
   I: Integer;
   Shared, SyncVideo, FullFrames: Boolean;
   Codec: TLdCodec;
+  SDK: TLdSharingOptions;
+  VO: TLdViewerOptions;
+  PeerID: QWord;
 begin
   Shared := False;
   SyncVideo := False;
@@ -114,19 +117,33 @@ begin
     Input := TDemoInput.Create;
     Clip := CreateMemoryClipboard;
     Require(Clip.WriteText('Tutorial clipboard'), 'seed clipboard');
-    Server := TLdRemoteServer.Create(Source, Encoder,
+    SDK := DefaultSharingOptions;
+    SDK.Capture := Options;
+    SDK.Capture.AllowInput := True;
+    SDK.Codec := Codec;
+    SDK.Stream.Quality := 0;
+    SDK.CaptureMaxFPS := Options.FPS;
+    SDK.Stream.FPS := Options.FPS;
+    SDK.SharedControl := Shared;
+    SDK.AsyncEncoding := not SyncVideo;
+    SDK.Stream.EnableDamage := not FullFrames;
+    SDK.Stream.EnableTileCache := not SyncVideo and not FullFrames;
+    Server := TLdSharing.Create(Source, SDK, False);
+    Deadline := GetTickCount64 + 5000;
+    repeat
+      Status := Server.Step;
+      if not (Status in [lsOk, lsAgain, lsFull]) then
+        Require(Status, 'Prepare capture');
+      if Server.Prepare = lsOk then
+        Break;
+      if GetTickCount64 >= Deadline then
+        raise ELazDesk.Create('Capture timeout');
+      Sleep(5);
+    until False;
+    Server.StartConfiguredSharing(Encoder,
       CreateTokenAuthenticator(DemoToken, DemoPermissions),
-      CreateFixedAuthorization(DemoPermissions), Options.FPS, Input, Clip);
-    Server.OnDiagnostic := @Diagnostic;
-    if Shared then
-      Server.EnableSharedControl;
-    Server.EnableDamage(not FullFrames);
-    if not SyncVideo then
-    begin
-      Server.EnableAsyncEncoding(256);
-      if not FullFrames then
-        Server.EnableTileCache;
-    end;
+      CreateFixedAuthorization(DemoPermissions), Input, Clip);
+    Server.SetDiagnostic(@Diagnostic);
     if Codec = lcJpeg then
       Server.EnableAdaptive(3, 45)
     else
@@ -134,14 +151,16 @@ begin
 
     // 3. Connect an ordered, in-process transport and retain the frame sink.
     CreateMemoryPair(A, B, 32);
-    Server.AddPeer(A);
+    Require(Server.TryAddConnection(OwnTransport(A), PeerID), 'Admit peer');
     Latest := TLdLatestFrame.Create;
     Sink := Latest;
-    Client := TLdRemoteClient.Create(B, CreateProtocol, Sink, DemoToken,
-      Codec, DemoPermissions, False, False); // start view-only, retain capability
-    if not SyncVideo then
-      Client.EnableAsyncDecoding;
-    Client.EnableDeferredPresentation;
+    VO := DefaultViewerOptions;
+    VO.Codec := Codec;
+    VO.Requested := DemoPermissions;
+    VO.StartControl := False;
+    VO.AsyncDecoding := not SyncVideo;
+    Client := TLdViewer.Create(Sink, VO);
+    Client.Connect(OwnTransport(B), DemoToken);
 
     // 4. Pump both endpoints. Wait for a presented image and layout.
     Deadline := GetTickCount64 + 15000;

@@ -1,11 +1,11 @@
-# Wire protocol — version 8
+# Wire protocol — version 9
 
-Reliable ordered binary messages, independent of transport. All integers little-endian. WebSocket route `/ldnext`, subprotocol `lazdesk-next-8`. No negotiation with older Next or original LazDesk. Source: [protocol](../reference/protocol.md), [serialization](../reference/serialization.md), [fragmentation](../reference/video.fragments.md), [session](../reference/session.md).
+Reliable ordered binary messages, independent of transport. All integers little-endian. WebSocket route `/ldnext`, subprotocol `lazdesk-9`. No negotiation with v8 or earlier LazDesk. Source: [protocol](../reference/protocol.md), [serialization](../reference/serialization.md), [fragmentation](../reference/video.fragments.md), [session](../reference/session.md).
 
 | Offset (zero-based) | Size | Meaning |
 |---:|---:|---|
 | 0 | 2 | ASCII LD |
-| 2 | 1 | Version 8 |
+| 2 | 1 | Version 9 |
 | 3 | 1 | Message kind |
 | 4 | 4 | Body length |
 | 8 | variable | Body, total message <= 8 MiB |
@@ -41,7 +41,7 @@ Permissions bits 0..4: view, keyboard, mouse, clipboard read/write. Other bits r
 
 ## Media header
 
-`PackEncoded` (35 bytes + data): codec u8, format u8, key flag u8, width/height/stride u32, sequence/time u64, data length u32. `PackDelta`: base/new sequence/time u64, count u32 (<=128), then X/Y/W/H/encoded length u32 + encoded record per patch. All patches validated before application; base must match. Full serialized data may exceed wire size: fragment with at most three credits and one logical update in flight. ACK refers to decoded frame, not completion of GPU/window painting. Epoch invalidates old base/inputs; drain old fragments without restoring input rights.
+`PackEncoded` (35 bytes + data): codec u8, format u8, key flag u8, width/height/stride u32, sequence/time u64, data length u32. `PackDelta`: base/new sequence/time u64, count u32 (<=128), then X/Y/W/H/encoded length u32 + encoded record per patch. All patches validated before application; base must match. Full serialized data may exceed wire size: fragment with at most three credits and one logical update in flight. ACK refers to decoded frame, not completion of GPU/window painting. Epoch invalidates old base/inputs; v9 cancels unsent suffixes as described below.
 
 Cursor: flags u8, normalized X/Y, width/height, hotspot X/Y, revision u32; max 256² BGRA. XOR marker is reserved. Layout carries surface dimensions, signed desktop bounds and display IDs/names/geometries. See exact Pack/Unpack implementations in [serialization source](../assets/source/lazdesk.serialization.pas).
 
@@ -50,3 +50,8 @@ Cursor: flags u8, normalized X/Y, width/height, hotspot X/Y, revision u32; max 2
 ## Grouped keyboard requests (v8)
 
 Keys are logical VK 1–255, not physical scan codes. Request IDs start at 1 and increment by 1 independently of text requests. Repeat of the last byte-identical request returns its cached receipt without reinjection. Different or nonconsecutive IDs, malformed key sets and unauthorized keyboard capability fail the session. A stale base or disabled control returns `lsDenied`; held logical input or exhausted input budget returns `lsAgain`. After checks, key-downs run in list order and key-ups in reverse order. Partial failures suspend/release logical input and return the applied prefix count; do not replay automatically. Success requires `Applied = Requested = 2 * key count`. Receipt length 11 bytes, 16 outstanding per client. No other peer input is processed inside the request, but the OS may interleave local input. LDREC002 records individual logical events and a result marker; no storage format change.
+
+## Epoch cancellation (v9)
+
+When a partial fragmented update is active, the server stops sending its remaining suffix, clears the outstanding logical ACK and emits `DesktopEpoch`. The reliable ordered transport guarantees already accepted fragments precede that marker. The receiver discards its partial assembly on the marker. In-flight `VideoProgress` for canceled sequences is ignored and cannot credit a later transfer. A fully sent logical update still drains all credits and its final ACK/NACK, which cannot restore the old base or input rights. The next valid epoch starts with an independent frame and updated layout. All previously accepted bytes are irrevocable; closing on guard revocation is still mandatory. The marker has the same wire body, but the behavioral change requires protocol v9 at both endpoints. Codec negotiation remains fixed for the session.
+

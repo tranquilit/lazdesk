@@ -28,7 +28,7 @@ end;
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.recording.timeline.pas) · interface ends before line 53.
+[Read the complete Pascal source](../assets/source/lazdesk.recording.timeline.pas) · interface ends before line 72.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -38,37 +38,56 @@ uses
   lazdesk.recording;
 
 const
+  /// Number of fixed bins used by the recording timeline summary.
   LDRecordingTimelineBins = 512;
+  /// Maximum number of retained timeline events.
   LDMaxTimelineEvents = 1000000;
 
 type
-  // Presentation categories, not new LDREC block identifiers.
+  /// Presentation categories, not new LDREC block identifiers.
   TLdTimelineTrack = (ttFrame, ttDelta, ttCursor, ttMove, ttButton,
     ttWheel, ttKey, ttText, ttReceipt, ttLayout, ttEpoch, ttMarker);
+
+  /// Timeline entry describing a recording event and its time/track.
   TLdTimelineItem = record
     TimeMs: QWord;
     Track: TLdTimelineTrack;
-    Detail: string; // bounded summary, never stores video or cursor payloads
+    Detail: string;  // bounded summary, never stores video or cursor payloads
   end;
+
+  /// Collection of recording timeline entries.
   TLdTimelineItems = array of TLdTimelineItem;
+
+  /// Counters indexed by timeline track.
   TLdTimelineCounts = array[TLdTimelineTrack] of Integer;
+
+  /// Fixed-bin representation of event activity across the recording duration.
   TLdTimelineBins = array[TLdTimelineTrack, 0..LDRecordingTimelineBins - 1] of Integer;
+
+  /// Read-only timeline summary built from a recording's events.
   TLdRecordingTimeline = class
   // Private implementation members omitted.
   public
+    /// Discard the current timeline and its summary counters.
     procedure Clear;
-    // Uses the validated reader sequentially, then rewinds it. Call before
+    /// Uses the validated reader sequentially, then rewinds it. Call before
     // constructing/using a playback instance, not during active playback.
     function Build(const Reader: ILdSessionRecordingReader): TLdStatus;
-    // Number of events at or before TimeMs, including ties in file order.
+    /// Number of events at or before TimeMs, including ties in file order.
     function Through(TimeMs: QWord): Integer;
+    /// Return the number of events in the specified track.
     function TrackCount(Track: TLdTimelineTrack): Integer;
+    /// Return the event count in the specified timeline bin and track.
     function BinCount(Track: TLdTimelineTrack; Bin: Integer): Integer;
+    /// Number of retained timeline entries.
     property Count: Integer read GetCount;
+    /// Indexed access to retained timeline entries.
     property Items[Index: Integer]: TLdTimelineItem read GetItem; default;
+    /// Duration of the analyzed recording in milliseconds.
     property DurationMs: QWord read fDuration;
   end;
 
+/// Return a display name for a timeline track.
 function TimelineTrackName(Track: TLdTimelineTrack): string;
 ```
 
@@ -78,6 +97,6 @@ Direct status literals and explicit raises in matching implementation routines (
 
 | Implementation | Line | Direct status literals | Explicit raises |
 |---|---:|---|---|
-| `TLdRecordingTimeline.Build` | 159 | lsFull, lsInvalid, lsOk | — |
+| `TLdRecordingTimeline.Build` | 178 | lsFull, lsInvalid, lsOk | — |
 
 <!-- END GENERATED API -->

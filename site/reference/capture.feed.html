@@ -1,0 +1,180 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Shared capture feed | LazDesk</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk</a><span class="version">v0.7.0-dev · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li><li><a href="../start/migration.html">Migration</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/sdk.html">SDK integration</a></li><li><a href="../guides/sdk-advanced.html">Advanced SDK integration</a></li><li><a href="../guides/integration.html">Application integration and lifecycle</a></li><li><a href="../guides/shared-capture.html">Shared capture and live configuration</a></li><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/tunnel-certificates.html">OpenDirect certificate authentication</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details open><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.feed.html" aria-current="page" class="current">Shared capture feed</a></li><li><a href="../reference/capture.selection.html">Capture selection</a></li><li><a href="../reference/capture.displays.html">Independent display capture set</a></li><li><a href="../reference/sharing.html">Sharing facade</a></li><li><a href="../reference/scheduler.html">Capture scheduler</a></li><li><a href="../reference/settings.html">SDK settings</a></li><li><a href="../reference/viewer.html">Viewer facade</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/desktop.worker.html">Desktop services worker</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.html">CPU surface leases</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li><li><a href="../reference/metrics.html">Timing counters</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li><li><a href="../reference/clipboard.sync.html">Automatic clipboard synchronization</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.buffered.html">Buffered transport</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v9</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — compatibility API</a></li><li><a href="../reference/session.types.html">Session types</a></li><li><a href="../reference/session.server.html">Session server</a></li><li><a href="../reference/session.client.html">Session client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.session.html">Remote session recording</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/coding-style.html">Coding style</a></li><li><a href="../technical/performance.html">Performance</a></li><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v9</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Core and capture / Shared capture feed</div><h1 id="shared-capture-feed">Shared capture feed<a class="anchor" aria-label="Link to section" href="#shared-capture-feed">#</a></h1>
+<p><code>lazdesk.capture.feed</code> bridges an acquisition and multiple independent pull consumers. Create a feed bound to one <code>ILdCapture</code>; call <code>Pump</code> <strong>or</strong> attach it as an <code>ILdSampleSink</code> to a pipeline bound to the same source. Never use both producers. <code>Snapshot</code> is non-consuming; <code>NewReader</code> returns an independent <code>ILdCapture</code> implementing the sample, layout, guard and revision interfaces. A reader returns <code>lsAgain</code> if no newer publication is available; closing a reader does not close the feed. Closing the feed invalidates all readers but does not close the physical capture.</p>
+<p>The feed uses latest-wins publication (not an archival queue), one monotone generation, immutable pixel buffers and detached layout arrays. By default snapshots expire after 1000 ms. Native or upstream share revision changes invalidate the old snapshot. Guard failures invalidate the snapshot and latch denial; create a new explicitly authorized source/feed after revocation. A source without a guard is treated as host-owned/synthetic, as in the session API. An explicit <code>AllowUnverified</code> only allows <code>lsUnsupported</code>, never denial.</p>
+<p><strong>Ownership:</strong> owner-thread only, including reader calls. A native desktop worker can run acquisition internally; callers must not use a feed concurrently. Submit original samples associated with the bound physical source if using geometry/input adapters. Do not retain or publish snapshots after authorization loss. See <a href="../guides/shared-capture.html">shared capture guide</a>.</p>
+<h2 id="constructor-and-operation-details">Constructor and operation details<a class="anchor" aria-label="Link to section" href="#constructor-and-operation-details">#</a></h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Parameter</th>
+  <th>Default</th>
+  <th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>Source</code></td>
+  <td>Required</td>
+  <td>One physical source; non-nil. The feed retains a reference but does not close it.</td>
+</tr>
+<tr>
+  <td><code>AllowUnverified</code></td>
+  <td>False</td>
+  <td>Tolerate only an unavailable (<code>lsUnsupported</code>) guard. Never allows explicit denial or revocation.</td>
+</tr>
+<tr>
+  <td><code>MaxAgeMs</code></td>
+  <td>1000</td>
+  <td>Positive age limit of stored publication, in monotonic milliseconds. This is snapshot expiry, not a desktop permission cache or a frame-rate setting.</td>
+</tr>
+</tbody>
+</table></div>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Method</th>
+  <th>What to expect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>Pump</code></td>
+  <td>Acquire one coherent sample and publish it; returns source or publication status. Use only if no pipeline pumps the same source.</td>
+</tr>
+<tr>
+  <td><code>Snapshot(out Sample)</code></td>
+  <td>Non-consuming latest publication, <code>lsOk</code> if valid and not expired, <code>lsAgain</code> when absent/expired or invalidated. Guard error is terminal.</td>
+</tr>
+<tr>
+  <td><code>NewReader</code></td>
+  <td>Independent pull cursor; use <code>AcquireSample</code>/<code>NextSample</code>; a slow reader skips intermediate frames.</td>
+</tr>
+<tr>
+  <td><code>CheckAccess</code></td>
+  <td>Checks bound guard and revisions; invalidates stale samples; denial latches.</td>
+</tr>
+<tr>
+  <td><code>Revision</code> / <code>ShareRevision</code></td>
+  <td>Last observed upstream epochs, not time or peer ID. Call after access check.</td>
+</tr>
+<tr>
+  <td><code>Close</code></td>
+  <td>Invalidate feed and readers, release references; caller still owns physical capture.</td>
+</tr>
+</tbody>
+</table></div>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="n">Feed</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">CreateCaptureFeed</span><span class="p">(</span><span class="n">Source</span><span class="o">,</span><span class="w"> </span><span class="k">False</span><span class="o">,</span><span class="w"> </span><span class="mi">1000</span><span class="p">)</span><span class="o">;</span>
+<span class="n">Pipeline</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">TLdPipeline</span><span class="o">.</span><span class="n">Create</span><span class="p">(</span><span class="n">Source</span><span class="p">)</span><span class="o">;</span>
+<span class="n">Pipeline</span><span class="o">.</span><span class="n">AddSampleSink</span><span class="p">(</span><span class="n">Feed</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="n">ILdSampleSink</span><span class="p">)</span><span class="o">;</span>
+<span class="n">ReaderA</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">Feed</span><span class="o">.</span><span class="n">NewReader</span><span class="o">;</span>
+<span class="n">ReaderB</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">Feed</span><span class="o">.</span><span class="n">NewReader</span><span class="o">;</span>
+<span class="c1">// One Pipeline.Step per acquisition; each reader can independently</span>
+<span class="c1">// AcquireSample(ReaderA, SampleA) / AcquireSample(ReaderB, SampleB).</span>
+</code></pre></div>
+<p>Use a latest-wins feed for interactive preview or remote sharing, not as a lossless recorder buffer. Do not set expiry so long that a stalled producer can display outdated content indefinitely. See <a href="../guides/integration.html">application integration</a>.</p>
+<h2 id="shared-derived-surfaces-and-counters">Shared derived surfaces and counters<a class="anchor" aria-label="Link to section" href="#shared-derived-surfaces-and-counters">#</a></h2>
+<p>The feed caches one transformed sample for an identical source generation, rectangle, dimensions and format. The cache may reuse immutable source-identical buffers across successive generations. It is bounded to one derived result, not a general-purpose surface pool. Readers retain layout/sequence metadata rather than keeping old pixels solely for <code>DescribeLayout</code>. Revocation and revision changes invalidate cached samples. Query <code>ILdCaptureFeedMetrics</code> for access checks, published samples, snapshots and transform hits/misses; these are counters, not CPU measurements.</p>
+<h2 id="shared-retained-byte-budget">Shared retained-byte budget<a class="anchor" aria-label="Link to section" href="#shared-retained-byte-budget">#</a></h2>
+<p><code>CreateCaptureFeed(Source, AllowUnverified=False, MaxAgeMs=1000, Budget=nil)</code> may share an <code>ILdQueueBudget</code> with other components. The feed accounts for the retained source sample and its one derived entry; a derived frame sharing the same immutable buffer is not charged twice. Under budget pressure, it first evicts the optional derived entry. If source retention still fails, publication returns <code>lsFull</code> and invalidates the old sample. A derived result that cannot be cached can still be returned to its caller. Counters <code>RetainedBytes</code>, <code>BudgetDrops</code>, <code>UncachedTransforms</code> describe this behavior. <code>Close</code>/destruction releases reservations. Caller-held buffers, transient transformations, native and GPU allocations are outside this accounting. <code>AccessDetails</code> on the feed and its readers reports the last check, without a new native call; <code>CheckAccess</code> retains its existing fail-closed behavior.</p>
+<h2 id="revocation-and-unchanged-samples">Revocation and unchanged samples<a class="anchor" aria-label="Link to section" href="#revocation-and-unchanged-samples">#</a></h2>
+<p>The optional trailing <code>Revocation</code> argument to <code>CreateCaptureFeed</code> lets a host invalidate its context independently of the native guard. A set signal is terminal; retained frames, derived cache and their budget reservations are released on the next check. Exact unchanged hints can reuse the previous immutable buffer even when a backend supplies a different allocation. <code>UnchangedReuses</code> counts that path; stale damage references never authorize reuse. Managed SDK previews keep the last rendered sequence separate from skipped unchanged samples and rebase their next update accordingly. If an application clears a sink independently, reset/recreate its managed preview rather than relying on a skipped unchanged sample to repaint it.</p>
+<h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
+<p><a href="../assets/source/lazdesk.capture.feed.pas">Read the complete Pascal source</a> · interface ends before line 65.</p>
+<p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
+<span class="w">  </span><span class="n">SysUtils</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">core</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">capture</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">desktop</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">pipeline</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">transport</span><span class="o">;</span>
+
+<span class="k">type</span>
+<span class="w">  </span><span class="c1">/// Owner-thread only, like ILdCapture. Frames are immutable. Each reader has</span>
+<span class="w">  </span><span class="c1">// its own publication cursor; slow readers skip intermediate samples.</span>
+<span class="w">  </span><span class="n">TLdCaptureFeedStats</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">AccessChecks</span><span class="o">,</span><span class="w"> </span><span class="kp">Published</span><span class="o">,</span><span class="w"> </span><span class="n">Snapshots</span><span class="o">,</span><span class="w"> </span><span class="n">TransformHits</span><span class="o">,</span><span class="w"> </span><span class="n">TransformMisses</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="n">BudgetDrops</span><span class="o">,</span><span class="w"> </span><span class="n">UncachedTransforms</span><span class="o">,</span><span class="w"> </span><span class="n">RetainedBytes</span><span class="o">,</span><span class="w"> </span><span class="n">UnchangedReuses</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// Optional feed interface exposing retained-buffer and reuse statistics.</span>
+<span class="w">  </span><span class="n">ILdCaptureFeedMetrics</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{C7849273-5CA0-4A56-A429-690D5523C8B5}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="c1">/// Return the current capture-feed counters.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Stats</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCaptureFeedStats</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// Optional feed service for sharing a derived frame between consumers.</span>
+<span class="w">  </span><span class="n">ILdDerivedFrameCache</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{C7849273-5CA0-4A56-A429-690D5523C8B6}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="c1">/// Obtain a transformed sample frame, reusing an identical cached transformation when</span>
+<span class="w">    </span><span class="c1">// possible.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Transform</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Source</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCaptureSample</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Area</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRect</span><span class="o">;</span>
+<span class="w">      </span><span class="n">W</span><span class="o">,</span><span class="w"> </span><span class="n">H</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span><span class="w"> </span><span class="n">Fmt</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPixelFormat</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">Frame</span><span class="o">:</span><span class="w"> </span><span class="n">TLdFrame</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// Owner-thread latest-sample feed with independent capture readers.</span>
+<span class="w">  </span><span class="n">ILdCaptureFeed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{910F36B5-59A7-4F86-9CC9-BC9438C22702}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="c1">/// Acquire and publish a sample directly from the source; do not also pump it through a</span>
+<span class="w">    </span><span class="c1">// pipeline.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Pump</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return the current fresh authorized sample without advancing a reader.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Snapshot</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Sample</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCaptureSample</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Create an independent reader of this feed&#39;s latest published samples.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">NewReader</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Check authorization and invalidate retained data on loss of access.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">CheckAccess</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return the native desktop revision observed by the feed.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Revision</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return the source selection revision observed by the feed.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ShareRevision</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Invalidate the feed and all readers; release retained sample references.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">Close</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="c1">/// Create a feed over Source with a maximum sample age and optional retention budget.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">CreateCaptureFeed</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Source</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span>
+<span class="w">  </span><span class="n">AllowUnverified</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">False</span><span class="o">;</span><span class="w"> </span><span class="n">MaxAgeMs</span><span class="o">:</span><span class="w"> </span><span class="kt">Cardinal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1000</span><span class="o">;</span>
+<span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="n">Budget</span><span class="o">:</span><span class="w"> </span><span class="n">ILdQueueBudget</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span>
+<span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="n">Revocation</span><span class="o">:</span><span class="w"> </span><span class="n">ILdDesktopRevocation</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCaptureFeed</span><span class="o">;</span>
+</code></pre></div>
+<h2 id="implementation-evidence">Implementation evidence<a class="anchor" aria-label="Link to section" href="#implementation-evidence">#</a></h2>
+<p>Direct status literals and explicit raises in matching implementation routines (including internal adapter implementations). This is a source inventory, <strong>not an exhaustive result/exception list</strong>: delegated calls, dependencies, allocations and I/O can return other statuses or raise. Line numbers refer to the full source linked above.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Implementation</th>
+  <th style="text-align:right">Line</th>
+  <th>Direct status literals</th>
+  <th>Explicit raises</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>TLdCaptureFeed.CheckAccess</code></td>
+  <td style="text-align:right">215</td>
+  <td>lsClosed, lsDenied, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdCaptureFeed.Snapshot</code></td>
+  <td style="text-align:right">392</td>
+  <td>lsAgain</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdCaptureFeed.Transform</code></td>
+  <td style="text-align:right">412</td>
+  <td>lsAgain, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdFeedReader.CheckAccess</code></td>
+  <td style="text-align:right">484</td>
+  <td>lsClosed</td>
+  <td>—</td>
+</tr>
+</tbody>
+</table></div>
+<div class="page-next"><a href="../reference/capture.html">← Capture — source contracts and factories</a><a href="../reference/capture.selection.html">Next: Capture selection</a></div><footer>LazDesk v0.7.0-dev · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#constructor-and-operation-details" class="level2">Constructor and operation details</a><a href="#shared-derived-surfaces-and-counters" class="level2">Shared derived surfaces and counters</a><a href="#shared-retained-byte-budget" class="level2">Shared retained-byte budget</a><a href="#revocation-and-unchanged-samples" class="level2">Revocation and unchanged samples</a><a href="#exact-interface-declarations" class="level2">Exact interface declarations</a><a href="#implementation-evidence" class="level2">Implementation evidence</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

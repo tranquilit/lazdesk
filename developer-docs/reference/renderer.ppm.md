@@ -21,7 +21,7 @@ Private class fields/helpers are omitted; public and protected declarations are 
 uses
   lazdesk.core;
 
-// PPM P6 is a portable uncompressed image, no codec/LCL/transport.
+/// PPM P6 is a portable uncompressed image, no codec/LCL/transport.
 procedure SavePpm(const FileName: string; const Frame: TLdFrame);
 ```
 

@@ -1,0 +1,212 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Configurable capture selection | LazDesk</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk</a><span class="version">v0.7.0-dev · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li><li><a href="../start/migration.html">Migration</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/sdk.html">SDK integration</a></li><li><a href="../guides/sdk-advanced.html">Advanced SDK integration</a></li><li><a href="../guides/integration.html">Application integration and lifecycle</a></li><li><a href="../guides/shared-capture.html">Shared capture and live configuration</a></li><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/tunnel-certificates.html">OpenDirect certificate authentication</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details open><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.feed.html">Shared capture feed</a></li><li><a href="../reference/capture.selection.html" aria-current="page" class="current">Capture selection</a></li><li><a href="../reference/capture.displays.html">Independent display capture set</a></li><li><a href="../reference/sharing.html">Sharing facade</a></li><li><a href="../reference/scheduler.html">Capture scheduler</a></li><li><a href="../reference/settings.html">SDK settings</a></li><li><a href="../reference/viewer.html">Viewer facade</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/desktop.worker.html">Desktop services worker</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.html">CPU surface leases</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li><li><a href="../reference/metrics.html">Timing counters</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li><li><a href="../reference/clipboard.sync.html">Automatic clipboard synchronization</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.buffered.html">Buffered transport</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v9</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — compatibility API</a></li><li><a href="../reference/session.types.html">Session types</a></li><li><a href="../reference/session.server.html">Session server</a></li><li><a href="../reference/session.client.html">Session client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.session.html">Remote session recording</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/coding-style.html">Coding style</a></li><li><a href="../technical/performance.html">Performance</a></li><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v9</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Core and capture / Capture selection</div><h1 id="configurable-capture-selection">Configurable capture selection<a class="anchor" aria-label="Link to section" href="#configurable-capture-selection">#</a></h1>
+<p><code>lazdesk.capture.selection</code> supplies virtual captures from a shared feed. <code>TLdShareOptions</code> selects the entire captured surface, an existing display by stable ID, or a pixel rectangle relative to the source. <code>MaxWidth</code> and <code>MaxHeight</code> limit the output dimensions without upscaling; zero means no limit. Layout bounds remain in source desktop-logical coordinates.</p>
+<p><code>CreateSelectedCapture</code> returns <code>ILdCapture</code>; query <code>ILdCaptureSelection</code> to validate and apply options. Applying needs a currently authorized sample. Invalid or unavailable selections leave the old configuration unchanged; an applied display which disappears never falls back to the full desktop. Each selection has its own sequence and share revision, separate from the native desktop revision. <code>TLdRemoteServer</code> automatically starts a video epoch on a revision change. Preview and sharing can be independent instances.</p>
+<p><code>SelectSample</code> and <code>CreateSelectionProcessor</code> transform a coherent sample. <code>CreateSelectedInput</code> and <code>CreateSelectedCursor</code> map coordinates using the same geometry, and refuse stale geometry. The input adapter is <strong>not a security sandbox</strong>: keyboard, shortcuts and clipboard can affect the complete desktop. The application must explicitly authorize remote control of that desktop. Cursor shapes/hotspots are resized for the selected output. All calls are owner-thread only. The physical backend must already capture the requested area; the selection cannot request unapproved Wayland surfaces or bypass the source size limit. See <a href="../guides/shared-capture.html">shared capture guide</a>.</p>
+<h2 id="selection-options-and-status-handling">Selection options and status handling<a class="anchor" aria-label="Link to section" href="#selection-options-and-status-handling">#</a></h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Field</th>
+  <th>Default</th>
+  <th>Unit / validation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>Kind</code></td>
+  <td><code>skEntireDesktop</code></td>
+  <td>One of entire captured surface, <code>skDisplay</code>, <code>skRegion</code>.</td>
+</tr>
+<tr>
+  <td><code>DisplayID</code></td>
+  <td>0</td>
+  <td>Match <code>Layout.Items[I].Id</code>, not UI index; used only for <code>skDisplay</code>. Missing display returns <code>lsAgain</code>.</td>
+</tr>
+<tr>
+  <td><code>Region</code></td>
+  <td>Zero rect</td>
+  <td>For <code>skRegion</code>, X/Y/W/H in source-frame pixels, fully contained and positive. Not signed logical screen coordinates.</td>
+</tr>
+<tr>
+  <td><code>MaxWidth</code>, <code>MaxHeight</code></td>
+  <td>0</td>
+  <td>Output pixel constraints, each 0 (unlimited) to <code>LDMaxSide</code>; preserve aspect ratio, never upscale.</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>ValidateOptions</code> tests without applying. <code>ApplyOptions</code> revalidates against a current sample, invalidates the previous reader state and increments <code>ShareRevision</code> on success. Failed validation leaves prior options unchanged. Even a same-size monitor switch is a new revision. <code>Options</code> returns a copy. Invalid rectangle/limit returns <code>lsInvalid</code>; missing sample/display or race with a changed revision returns <code>lsAgain</code>; guard/closed failures propagate. A selected reader returns new samples only as feed generations change, except after an explicit selection reset. <code>Geometry(out Value)</code> needs a matching published sample and current source layout; stale geometry returns <code>lsAgain</code>.</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="n">O</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="kp">Default</span><span class="p">(</span><span class="n">TLdShareOptions</span><span class="p">)</span><span class="o">;</span>
+<span class="n">O</span><span class="o">.</span><span class="n">Kind</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">skDisplay</span><span class="o">;</span>
+<span class="n">O</span><span class="o">.</span><span class="n">DisplayID</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">Layout</span><span class="o">.</span><span class="n">Items</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">Id</span><span class="o">;</span><span class="w"> </span><span class="c1">// ensure a second display exists</span>
+<span class="n">O</span><span class="o">.</span><span class="n">MaxWidth</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="mi">1280</span><span class="o">;</span>
+<span class="n">O</span><span class="o">.</span><span class="n">MaxHeight</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="mi">720</span><span class="o">;</span>
+<span class="n">S</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">Selection</span><span class="o">.</span><span class="n">ApplyOptions</span><span class="p">(</span><span class="n">O</span><span class="p">)</span><span class="o">;</span>
+<span class="c1">// Check S; on lsAgain keep the previous selection and retry after acquisition.</span>
+</code></pre></div>
+<p><code>SelectSample(Source, Options, out Dest)</code> performs the pure pixel/layout transformation. Entire surface may reuse the immutable buffer; a crop allocates/copies pixels, resize preserves proportions. For region selection the layout becomes opaque while retaining logical bounds. <code>MapSelectedPoint</code> maps a normalized <code>Word</code> (0..65535) point in selected surface to normalized source coordinates. <code>MapSelectedCursor</code> performs the inverse geometry operation for cursor position and shape. <code>CreateSelectedInput(Selection, Native)</code> and <code>CreateSelectedCursor(Selection, Native)</code> consume the same geometry; keep the selection and native context alive. They reject stale mapping but are not an authorization sandbox. See <a href="../guides/integration.html">integration</a> and <a href="../guides/rendering.html">rendering</a>.</p>
+<h2 id="demand-aware-preview">Demand-aware preview<a class="anchor" aria-label="Link to section" href="#demand-aware-preview">#</a></h2>
+<p>A selection created with an optional demand lease follows the reader's independent cadence. <code>ILdPreviewControl</code> allows enabling/disabling the demand and updating its FPS. Selection changes force a fresh eligible read. The selection resolves geometry once and uses the fused transform; identical derived frames can be shared by the feed. A disabled preview does not disable sharing or recording. Release the reader when it is no longer needed.</p>
+<h2 id="prepare-and-commit">Prepare and commit<a class="anchor" aria-label="Link to section" href="#prepare-and-commit">#</a></h2>
+<p><code>ValidShareOptions</code> checks static shape; <code>SameShareOptions</code> compares effective options (unused region/display fields are ignored). <code>ILdSelectionPreparation.PrepareOptions(Value, Prepared)</code> validates against the current authorized layout and returns a single-use <code>ILdPreparedSelection</code>. <code>Commit</code> succeeds only for its still-open owner and unchanged known selection/native revision; stale tokens return <code>lsAgain</code>, consumed tokens return <code>lsClosed</code>. Preparation and commit must be in the same owner-thread operation, not across a UI wait or an asynchronous job. No native I/O occurs in commit; later acquisition and publication still recheck native access and geometry. <code>ApplyOptions</code> remains a convenient prepare/commit wrapper. <code>ILdDesktopAccessDetails</code> exposes the last checked feed metadata without starting a native query.</p>
+<h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
+<p><a href="../assets/source/lazdesk.capture.selection.pas">Read the complete Pascal source</a> · interface ends before line 115.</p>
+<p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
+<span class="w">  </span><span class="n">SysUtils</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">core</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">capture</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">desktop</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">capture</span><span class="o">.</span><span class="n">feed</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">processing</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">pipeline</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">cursor</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">input</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">scheduler</span><span class="o">;</span>
+
+<span class="k">type</span>
+<span class="w">  </span><span class="c1">/// Select the complete authorized surface, one display or a pixel region.</span>
+<span class="w">  </span><span class="n">TLdSelectionKind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">skEntireDesktop</span><span class="o">,</span><span class="w"> </span><span class="n">skDisplay</span><span class="o">,</span><span class="w"> </span><span class="n">skRegion</span><span class="p">)</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// Selection geometry and maximum output dimensions; zero limits mean no resizing limit.</span>
+<span class="w">  </span><span class="n">TLdShareOptions</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Kind</span><span class="o">:</span><span class="w"> </span><span class="n">TLdSelectionKind</span><span class="o">;</span>
+<span class="w">    </span><span class="n">DisplayID</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Region</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRect</span><span class="o">;</span><span class="w">  </span><span class="c1">// pixel coordinates relative to the complete source</span>
+<span class="w">    </span><span class="n">MaxWidth</span><span class="o">,</span><span class="w"> </span><span class="n">MaxHeight</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span><span class="w">  </span><span class="c1">// zero = no limit; never upscale</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// Resolved source rectangle, output dimensions and source/selection revisions.</span>
+<span class="w">  </span><span class="n">TLdSelectionGeometry</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Area</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRect</span><span class="o">;</span>
+<span class="w">    </span><span class="n">SourceWidth</span><span class="o">,</span><span class="w"> </span><span class="n">SourceHeight</span><span class="o">,</span><span class="w"> </span><span class="n">TargetWidth</span><span class="o">,</span><span class="w"> </span><span class="n">TargetHeight</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">    </span><span class="n">DesktopRevision</span><span class="o">,</span><span class="w"> </span><span class="n">ShareRevision</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// Optional interface exposing the current resolved selection geometry.</span>
+<span class="w">  </span><span class="n">ILdSelectionGeometry</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{910F36B5-59A7-4F86-9CC9-BC9438C22707}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="c1">/// Return valid resolved geometry for the current authorized sample.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Geometry</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Value</span><span class="o">:</span><span class="w"> </span><span class="n">TLdSelectionGeometry</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// Optional demand controls for an independently scheduled capture reader.</span>
+<span class="w">  </span><span class="n">ILdPreviewControl</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{C7849273-5CA0-4A56-A429-690D5523C8B4}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="c1">/// Enable or suspend this preview&#39;s frame demand.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetEnabled</span><span class="p">(</span><span class="n">Value</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Report whether the preview&#39;s demand is active.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Enabled</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Set the preview&#39;s maximum frame cadence.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetMaxFPS</span><span class="p">(</span><span class="n">Value</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return the preview&#39;s configured maximum cadence.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">MaxFPS</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// A prepared selection is single-use, bound to its owner and revision.</span>
+<span class="w">  </span><span class="c1">// Commit is owner-thread only, without further native queries. The capture</span>
+<span class="w">  </span><span class="c1">// still validates authorization and geometry before emitting any sample.</span>
+<span class="w">  </span><span class="n">ILdPreparedSelection</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{D83142F5-1475-4A3C-A40A-55512BB29641}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="c1">/// Apply the prepared selection transaction.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Commit</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// Optional interface for validating a selection before committing it.</span>
+<span class="w">  </span><span class="n">ILdSelectionPreparation</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{D83142F5-1475-4A3C-A40A-55512BB29642}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="c1">/// Validate and prepare a selection change without applying it immediately.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">PrepareOptions</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Value</span><span class="o">:</span><span class="w"> </span><span class="n">TLdShareOptions</span><span class="o">;</span>
+<span class="w">      </span><span class="n">out</span><span class="w"> </span><span class="n">Prepared</span><span class="o">:</span><span class="w"> </span><span class="n">ILdPreparedSelection</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// Owner-thread interface for querying and changing a capture selection.</span>
+<span class="w">  </span><span class="n">ILdCaptureSelection</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">interface</span>
+<span class="w">    </span><span class="p">[</span><span class="s">&#39;{910F36B5-59A7-4F86-9CC9-BC9438C22705}&#39;</span><span class="p">]</span>
+<span class="w">    </span><span class="c1">/// Return the currently applied selection options.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Options</span><span class="o">:</span><span class="w"> </span><span class="n">TLdShareOptions</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Check the requested selection against current authorized source geometry.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ValidateOptions</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Value</span><span class="o">:</span><span class="w"> </span><span class="n">TLdShareOptions</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Apply a validated selection and invalidate its previous frame reference.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ApplyOptions</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Value</span><span class="o">:</span><span class="w"> </span><span class="n">TLdShareOptions</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="c1">/// A stable capture adapter. It never acquires the native desktop.</span>
+<span class="c1">// Input/cursor adapters are explicit opt-ins. Keyboard/clipboard permissions</span>
+<span class="c1">// are NOT isolated to the selected display or region.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">ValidShareOptions</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Value</span><span class="o">:</span><span class="w"> </span><span class="n">TLdShareOptions</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="c1">/// Compare the selection and output-size parameters for equality.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">SameShareOptions</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">A</span><span class="o">,</span><span class="w"> </span><span class="n">B</span><span class="o">:</span><span class="w"> </span><span class="n">TLdShareOptions</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="c1">/// Zero means the full approved desktop, including pixel-coordinate regions.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">SelectionDisplayID</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Value</span><span class="o">:</span><span class="w"> </span><span class="n">TLdShareOptions</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="c1">/// Create an independently selected reader over the shared capture feed.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">CreateSelectedCapture</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Feed</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCaptureFeed</span><span class="o">;</span>
+<span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="n">Options</span><span class="o">:</span><span class="w"> </span><span class="n">TLdShareOptions</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Demand</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCaptureDemand</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span>
+<span class="c1">/// Create a sample processor that applies the supplied selection.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">CreateSelectionProcessor</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Options</span><span class="o">:</span><span class="w"> </span><span class="n">TLdShareOptions</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdSampleProcessor</span><span class="o">;</span>
+<span class="c1">/// Map normalized pointer input to the selected source; other input remains native-context scoped.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">CreateSelectedInput</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Selection</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span>
+<span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="n">Native</span><span class="o">:</span><span class="w"> </span><span class="n">ILdInputInjector</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdInputInjector</span><span class="o">;</span>
+<span class="c1">/// Map a native cursor into the selected pixel surface.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">CreateSelectedCursor</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Selection</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span>
+<span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="n">Native</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCursorProvider</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCursorProvider</span><span class="o">;</span>
+<span class="c1">/// Project a normalized point in the selection into source coordinates.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">MapSelectedPoint</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Value</span><span class="o">:</span><span class="w"> </span><span class="n">TLdSelectionGeometry</span><span class="o">;</span><span class="w"> </span><span class="n">X</span><span class="o">,</span><span class="w"> </span><span class="n">Y</span><span class="o">:</span><span class="w"> </span><span class="kt">Word</span><span class="o">;</span>
+<span class="w">  </span><span class="n">out</span><span class="w"> </span><span class="n">NX</span><span class="o">,</span><span class="w"> </span><span class="n">NY</span><span class="o">:</span><span class="w"> </span><span class="kt">Word</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="c1">/// Transform cursor position and shape into the selected surface geometry.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">MapSelectedCursor</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Value</span><span class="o">:</span><span class="w"> </span><span class="n">TLdSelectionGeometry</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Source</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCursor</span><span class="o">;</span>
+<span class="w">  </span><span class="n">out</span><span class="w"> </span><span class="n">Dest</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCursor</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="c1">/// Resolve selection geometry and return transformed pixels and metadata.</span>
+<span class="k">function</span><span class="w"> </span><span class="nf">SelectSample</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Source</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCaptureSample</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Options</span><span class="o">:</span><span class="w"> </span><span class="n">TLdShareOptions</span><span class="o">;</span>
+<span class="w">  </span><span class="n">out</span><span class="w"> </span><span class="n">Dest</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCaptureSample</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+</code></pre></div>
+<h2 id="implementation-evidence">Implementation evidence<a class="anchor" aria-label="Link to section" href="#implementation-evidence">#</a></h2>
+<p>Direct status literals and explicit raises in matching implementation routines (including internal adapter implementations). This is a source inventory, <strong>not an exhaustive result/exception list</strong>: delegated calls, dependencies, allocations and I/O can return other statuses or raise. Line numbers refer to the full source linked above.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Implementation</th>
+  <th style="text-align:right">Line</th>
+  <th>Direct status literals</th>
+  <th>Explicit raises</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>TLdCaptureSelection.ValidateOptions</code></td>
+  <td style="text-align:right">658</td>
+  <td>lsAgain, lsInvalid</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdPreparedSelection.Commit</code></td>
+  <td style="text-align:right">702</td>
+  <td>lsClosed</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdCaptureSelection.PrepareOptions</code></td>
+  <td style="text-align:right">714</td>
+  <td>lsFull</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdCaptureSelection.Geometry</code></td>
+  <td style="text-align:right">836</td>
+  <td>lsAgain</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdCaptureSelection.SetEnabled</code></td>
+  <td style="text-align:right">914</td>
+  <td>—</td>
+  <td>ELazDesk: Not a scheduled preview</td>
+</tr>
+<tr>
+  <td><code>TLdCaptureSelection.SetMaxFPS</code></td>
+  <td style="text-align:right">931</td>
+  <td>—</td>
+  <td>ELazDesk: Not a scheduled preview</td>
+</tr>
+</tbody>
+</table></div>
+<div class="page-next"><a href="../reference/capture.feed.html">← Shared capture feed</a><a href="../reference/capture.displays.html">Next: Independent display capture set</a></div><footer>LazDesk v0.7.0-dev · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#selection-options-and-status-handling" class="level2">Selection options and status handling</a><a href="#demand-aware-preview" class="level2">Demand-aware preview</a><a href="#prepare-and-commit" class="level2">Prepare and commit</a><a href="#exact-interface-declarations" class="level2">Exact interface declarations</a><a href="#implementation-evidence" class="level2">Implementation evidence</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

@@ -12,24 +12,41 @@ uses
   lazdesk.input;
 
 const
-  LdMaxEncoded = LDMaxEncodedBytes; // raw/RLE record bound, separate from network
+  /// Upper bound for serialized encoded-frame payloads.
+  LdMaxEncoded = LDMaxEncodedBytes;  // raw/RLE record bound, separate from network
+/// Write a 32-bit little-endian value at a one-based buffer position; caller checks capacity.
 procedure Put32(var S: RawByteString; P: Integer; V: Cardinal);
+/// Write a 64-bit little-endian value at a one-based buffer position; caller checks capacity.
 procedure Put64(var S: RawByteString; P: Integer; V: QWord);
+/// Read a 32-bit little-endian value at a one-based buffer position; caller checks bounds.
 function Get32(const S: RawByteString; P: Integer): Cardinal;
+/// Read a 64-bit little-endian value at a one-based buffer position; caller checks bounds.
 function Get64(const S: RawByteString; P: Integer): QWord;
+/// Serialize frame metadata and encoded frame bytes.
 function PackEncoded(const E: TLdEncoded): RawByteString;
+/// Parse and validate an encoded frame representation.
 function UnpackEncoded(const S: RawByteString; out E: TLdEncoded): Boolean;
+/// Serialize a differential update including its base and encoded regions.
 function PackDelta(const U: TLdEncodedUpdate): RawByteString;
+/// Parse and validate the regions and metadata of a differential update.
 function UnpackDelta(const S: RawByteString; out U: TLdEncodedUpdate): Boolean;
+/// Serialize a validated cursor state and optional shape.
 function PackCursor(const C: TLdCursor): RawByteString;
+/// Parse and validate serialized cursor metadata and shape bytes.
 function UnpackCursor(const S: RawByteString; out C: TLdCursor): Boolean;
 
+/// Serialize a validated input event.
 function PackInput(const E: TLdInputEvent): RawByteString;
+/// Parse and validate a serialized input event.
 function UnpackInput(const S: RawByteString; out E: TLdInputEvent): Boolean;
+/// Serialize a text input receipt.
 function PackTextReceipt(const Receipt: TLdTextReceipt): RawByteString;
+/// Parse and validate a text input receipt.
 function UnpackTextReceipt(const S: RawByteString; out Receipt: TLdTextReceipt): Boolean;
 
+/// Serialize a validated display layout.
 function PackDisplayLayout(const L: TLdDisplayLayout): RawByteString;
+/// Parse and validate a serialized display layout.
 function UnpackDisplayLayout(const S: RawByteString;
   out L: TLdDisplayLayout): Boolean;
 
@@ -72,62 +89,83 @@ end;
 const
   Header = 35;
 
-function PackEncoded(const E: TLdEncoded): RawByteString;
+function EncodedSize(const E: TLdEncoded): Integer;
 begin
-  Result := '';
+  Result := 0;
   if (FrameSize(E.Info) = 0) or (Length(E.Data) < 1) or (Length(E.Data) > LdMaxEncoded) then
     Exit;
-  SetLength(Result, Header + Length(E.Data));
-  Result[1] := AnsiChar(Ord(E.Codec));
-  Result[2] := AnsiChar(Ord(E.Info.Format));
-  Result[3] := AnsiChar(Ord(E.KeyFrame));
-  Put32(Result, 4, E.Info.Width);
-  Put32(Result, 8, E.Info.Height);
-  Put32(Result, 12, E.Info.Stride);
-  Put64(Result, 16, E.Info.Sequence);
-  Put64(Result, 24, E.Info.TimeMs);
-  Put32(Result, 32, Length(E.Data));
-  Move(E.Data[1], Result[Header + 1], Length(E.Data));
+  Result := Header + Length(E.Data);
 end;
 
-function UnpackEncoded(const S: RawByteString; out E: TLdEncoded): Boolean;
+procedure WriteEncoded(var S: RawByteString; P: Integer; const E: TLdEncoded);
+begin
+  S[P] := AnsiChar(Ord(E.Codec));
+  S[P + 1] := AnsiChar(Ord(E.Info.Format));
+  S[P + 2] := AnsiChar(Ord(E.KeyFrame));
+  Put32(S, P + 3, E.Info.Width);
+  Put32(S, P + 7, E.Info.Height);
+  Put32(S, P + 11, E.Info.Stride);
+  Put64(S, P + 15, E.Info.Sequence);
+  Put64(S, P + 23, E.Info.TimeMs);
+  Put32(S, P + 31, Length(E.Data));
+  Move(E.Data[1], S[P + Header], Length(E.Data));
+end;
+
+function PackEncoded(const E: TLdEncoded): RawByteString;
+var
+  N: Integer;
+begin
+  Result := '';
+  N := EncodedSize(E);
+  if N = 0 then
+    Exit;
+  SetLength(Result, N);
+  WriteEncoded(Result, 1, E);
+end;
+
+function ReadEncoded(const S: RawByteString; P, Size: Integer; out E: TLdEncoded): Boolean;
 var
   W, H, B, N: Cardinal;
   I: TLdFrameInfo;
 begin
   E := Default(TLdEncoded);
   Result := False;
-  if (Length(S) <= Header) or (Length(S) > Header + LdMaxEncoded) then
-    Exit;
-  if (Ord(S[1]) > Ord(High(TLdCodec))) or (Ord(S[2]) > Ord(High(TLdPixelFormat))) or
-    (Ord(S[3]) > 1) then
-    Exit;
-  W := Get32(S, 4);
-  H := Get32(S, 8);
-  B := Get32(S, 12);
-  N := Get32(S, 32);
-  if (W > LDMaxSide) or (H > LDMaxSide) or (B > LDMaxSide * 4) or (N <> Cardinal(Length(S) -
-    Header)) then
-    Exit;
+  if (P < 1) or (Size <= Header) or (Size > Header + LdMaxEncoded) or
+    (P > Length(S)) or (Size > Length(S) - P + 1) then
+      Exit;
+  if (Ord(S[P]) > Ord(High(TLdCodec))) or (Ord(S[P + 1]) > Ord(High(TLdPixelFormat))) or
+    (Ord(S[P + 2]) > 1) then
+      Exit;
+  W := Get32(S, P + 3);
+  H := Get32(S, P + 7);
+  B := Get32(S, P + 11);
+  N := Get32(S, P + 31);
+  if (W > LDMaxSide) or (H > LDMaxSide) or (B > LDMaxSide * 4) or
+    (N <> Cardinal(Size - Header)) then
+      Exit;
   I.Width := W;
   I.Height := H;
   I.Stride := B;
-  I.Format := TLdPixelFormat(Ord(S[2]));
-  I.Sequence := Get64(S, 16);
-  I.TimeMs := Get64(S, 24);
+  I.Format := TLdPixelFormat(Ord(S[P + 1]));
+  I.Sequence := Get64(S, P + 15);
+  I.TimeMs := Get64(S, P + 23);
   if FrameSize(I) = 0 then
     Exit;
   E.Info := I;
-  E.Codec := TLdCodec(Ord(S[1]));
-  E.KeyFrame := Ord(S[3]) = 1;
-  E.Data := Copy(S, Header + 1, N);
+  E.Codec := TLdCodec(Ord(S[P]));
+  E.KeyFrame := Ord(S[P + 2]) = 1;
+  E.Data := Copy(S, P + Header, N);
   Result := True;
+end;
+
+function UnpackEncoded(const S: RawByteString; out E: TLdEncoded): Boolean;
+begin
+  Result := ReadEncoded(S, 1, Length(S), E);
 end;
 // Body: base/new/time u64, count u32, then x/y/w/h/length u32 and encoded frame.
 
 function PackDelta(const U: TLdEncodedUpdate): RawByteString;
 var
-  Parts: array of RawByteString;
   I, P, N: Integer;
   Total, TotalArea: Int64;
 begin
@@ -137,7 +175,6 @@ begin
     Exit;
   Total := 28;
   TotalArea := 0;
-  SetLength(Parts, Length(U.Patches));
   for I := 0 to High(U.Patches) do
     with U.Patches[I] do
     begin
@@ -149,10 +186,10 @@ begin
       Inc(TotalArea, Int64(U.Patches[I].Area.W) * U.Patches[I].Area.H);
       if TotalArea > LDMaxPixels then
         Exit;
-      Parts[I] := PackEncoded(Encoded);
-      if Parts[I] = '' then
+      N := EncodedSize(Encoded);
+      if N = 0 then
         Exit;
-      Inc(Total, 20 + Int64(Length(Parts[I])));
+      Inc(Total, 20 + Int64(N));
       if Total > LDMaxPayload - 8 then
         Exit;
     end;
@@ -160,19 +197,19 @@ begin
   Put64(Result, 1, U.BaseSequence);
   Put64(Result, 9, U.Sequence);
   Put64(Result, 17, U.TimeMs);
-  Put32(Result, 25, Length(Parts));
+  Put32(Result, 25, Length(U.Patches));
   P := 29;
-  for I := 0 to High(Parts) do
+  for I := 0 to High(U.Patches) do
     with U.Patches[I].Area do
     begin
       Put32(Result, P, X);
       Put32(Result, P + 4, Y);
       Put32(Result, P + 8, W);
       Put32(Result, P + 12, H);
-      N := Length(Parts[I]);
+      N := EncodedSize(U.Patches[I].Encoded);
       Put32(Result, P + 16, N);
       Inc(P, 20);
-      Move(Parts[I][1], Result[P], N);
+      WriteEncoded(Result, P, U.Patches[I].Encoded);
       Inc(P, N);
     end;
 end;
@@ -219,7 +256,7 @@ begin
     Work.Patches[I].Area.Y := Y;
     Work.Patches[I].Area.W := W;
     Work.Patches[I].Area.H := H;
-    if not UnpackEncoded(Copy(S, P, N), Work.Patches[I].Encoded) then
+    if not ReadEncoded(S, P, Integer(N), Work.Patches[I].Encoded) then
       Exit;
     with Work.Patches[I].Encoded do
       if (Info.Width <> Work.Patches[I].Area.W) or (Info.Height <> Work.Patches[I].Area.H) or

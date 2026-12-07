@@ -11,21 +11,33 @@ uses
   lazdesk.recording;
 
 const
+  /// Number of fixed bins used by the recording timeline summary.
   LDRecordingTimelineBins = 512;
+  /// Maximum number of retained timeline events.
   LDMaxTimelineEvents = 1000000;
 
 type
-  // Presentation categories, not new LDREC block identifiers.
+  /// Presentation categories, not new LDREC block identifiers.
   TLdTimelineTrack = (ttFrame, ttDelta, ttCursor, ttMove, ttButton,
     ttWheel, ttKey, ttText, ttReceipt, ttLayout, ttEpoch, ttMarker);
+
+  /// Timeline entry describing a recording event and its time/track.
   TLdTimelineItem = record
     TimeMs: QWord;
     Track: TLdTimelineTrack;
-    Detail: string; // bounded summary, never stores video or cursor payloads
+    Detail: string;  // bounded summary, never stores video or cursor payloads
   end;
+
+  /// Collection of recording timeline entries.
   TLdTimelineItems = array of TLdTimelineItem;
+
+  /// Counters indexed by timeline track.
   TLdTimelineCounts = array[TLdTimelineTrack] of Integer;
+
+  /// Fixed-bin representation of event activity across the recording duration.
   TLdTimelineBins = array[TLdTimelineTrack, 0..LDRecordingTimelineBins - 1] of Integer;
+
+  /// Read-only timeline summary built from a recording's events.
   TLdRecordingTimeline = class
   private
     fItems: TLdTimelineItems;
@@ -35,19 +47,26 @@ type
     function GetCount: Integer;
     function GetItem(Index: Integer): TLdTimelineItem;
   public
+    /// Discard the current timeline and its summary counters.
     procedure Clear;
-    // Uses the validated reader sequentially, then rewinds it. Call before
+    /// Uses the validated reader sequentially, then rewinds it. Call before
     // constructing/using a playback instance, not during active playback.
     function Build(const Reader: ILdSessionRecordingReader): TLdStatus;
-    // Number of events at or before TimeMs, including ties in file order.
+    /// Number of events at or before TimeMs, including ties in file order.
     function Through(TimeMs: QWord): Integer;
+    /// Return the number of events in the specified track.
     function TrackCount(Track: TLdTimelineTrack): Integer;
+    /// Return the event count in the specified timeline bin and track.
     function BinCount(Track: TLdTimelineTrack; Bin: Integer): Integer;
+    /// Number of retained timeline entries.
     property Count: Integer read GetCount;
+    /// Indexed access to retained timeline entries.
     property Items[Index: Integer]: TLdTimelineItem read GetItem; default;
+    /// Duration of the analyzed recording in milliseconds.
     property DurationMs: QWord read fDuration;
   end;
 
+/// Return a display name for a timeline track.
 function TimelineTrackName(Track: TLdTimelineTrack): string;
 
 implementation
@@ -163,9 +182,11 @@ var
   N, Capacity, Bin: Integer;
 begin
   Clear;
-  if Reader = nil then Exit(lsInvalid);
+  if Reader = nil then
+    Exit(lsInvalid);
   Result := Reader.BuildIndex;
-  if Result <> lsOk then Exit;
+  if Result <> lsOk then
+    Exit;
   fDuration := Reader.DurationMs;
   N := 0;
   Reader.Rewind;
@@ -178,7 +199,8 @@ begin
         Result := lsOk;
         Break;
       end;
-      if Result <> lsOk then Break;
+      if Result <> lsOk then
+        Break;
       if N >= LDMaxTimelineEvents then
       begin
         Result := lsFull;
@@ -187,8 +209,10 @@ begin
       if N = Length(fItems) then
       begin
         Capacity := Length(fItems) * 2;
-        if Capacity < 256 then Capacity := 256;
-        if Capacity > LDMaxTimelineEvents then Capacity := LDMaxTimelineEvents;
+        if Capacity < 256 then
+          Capacity := 256;
+        if Capacity > LDMaxTimelineEvents then
+          Capacity := LDMaxTimelineEvents;
         SetLength(fItems, Capacity);
       end;
       Item := Summary(E);
@@ -198,13 +222,16 @@ begin
       Bin := 0;
       if fDuration <> 0 then
         Bin := Trunc((Item.TimeMs / fDuration) * (LDRecordingTimelineBins - 1));
-      if Bin < 0 then Bin := 0;
-      if Bin >= LDRecordingTimelineBins then Bin := LDRecordingTimelineBins - 1;
+      if Bin < 0 then
+        Bin := 0;
+      if Bin >= LDRecordingTimelineBins then
+        Bin := LDRecordingTimelineBins - 1;
       Inc(fBins[Item.Track, Bin]);
     until False;
   finally
     Reader.Rewind;
-    if Result <> lsOk then Clear;
+    if Result <> lsOk then
+      Clear;
   end;
 end;
 
@@ -227,8 +254,10 @@ begin
   while L < H do
   begin
     M := L + (H - L) div 2;
-    if fItems[M].TimeMs <= TimeMs then L := M + 1
-    else H := M;
+    if fItems[M].TimeMs <= TimeMs then
+      L := M + 1
+    else
+      H := M;
   end;
   Result := L;
 end;

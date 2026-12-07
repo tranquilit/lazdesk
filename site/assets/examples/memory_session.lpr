@@ -19,7 +19,10 @@ uses
   lazdesk.security,
   lazdesk.transport,
   lazdesk.transport.memory,
-  lazdesk.session,
+  lazdesk.session.types,
+  lazdesk.settings,
+  lazdesk.sharing,
+  lazdesk.viewer,
   lazdesk.renderer.ppm;
 
 const
@@ -48,7 +51,7 @@ begin
   WriteLn('Simulated release of held input');
 end;
 
-procedure Pump(Server: TLdRemoteServer; First, Second: TLdRemoteClient);
+procedure Pump(Server: TLdSharing; First, Second: TLdViewer);
 var
   Status: TLdStatus;
 begin
@@ -57,14 +60,14 @@ begin
     Require(Status, 'server step');
   if First <> nil then
     if First.Poll <> lsOk then
-      raise ELazDesk.Create('First client: ' + First.LastError);
+      raise ELazDesk.Create('First client: ' + First.LastError.Message);
   if Second <> nil then
     if Second.Poll <> lsOk then
-      raise ELazDesk.Create('Second client: ' + Second.LastError);
+      raise ELazDesk.Create('Second client: ' + Second.LastError.Message);
   Sleep(5);
 end;
 
-procedure WaitForImage(Server: TLdRemoteServer; First, Second: TLdRemoteClient;
+procedure WaitForImage(Server: TLdSharing; First, Second: TLdViewer;
   Latest: TLdLatestFrame; out Frame: TLdFrame);
 var
   Deadline: QWord;
@@ -74,7 +77,7 @@ begin
     Pump(Server, First, Second);
     if Latest.Snapshot(Frame) then
     begin
-      Pump(Server, First, Second); // process the video acknowledgement
+      Pump(Server, First, Second);  // process the video acknowledgement
       Exit;
     end;
   until GetTickCount64 >= Deadline;
@@ -83,8 +86,8 @@ end;
 
 procedure Run;
 var
-  Server: TLdRemoteServer;
-  Controller, Observer: TLdRemoteClient;
+  Server: TLdSharing;
+  Controller, Observer: TLdViewer;
   ServerA, ClientA, ServerB, ClientB: ILdTransport;
   Capture: ILdCapture;
   Input: ILdInputInjector;
@@ -96,7 +99,9 @@ var
   Receipt: TLdTextReceipt;
   ReplyStatus: TLdStatus;
   ReplyText: RawByteString;
-  Deadline: QWord;
+  Deadline, PeerID: QWord;
+  Options: TLdSharingOptions;
+  VO: TLdViewerOptions;
 begin
   Server := nil;
   Controller := nil;
@@ -107,31 +112,48 @@ begin
     Clipboard := CreateMemoryClipboard;
     Require(Clipboard.WriteText('Clipboard inside this process'), 'clipboard seed');
     ControllerLatest := TLdLatestFrame.Create;
-    ControllerSink := ControllerLatest; // keeps the object alive
+    ControllerSink := ControllerLatest;  // keeps the object alive
     ObserverLatest := TLdLatestFrame.Create;
     ObserverSink := ObserverLatest;
 
-    Server := TLdRemoteServer.Create(Capture, CreateEncoder(lcRaw),
-      CreateTokenAuthenticator(DemoToken, DemoPermissions),
-      CreateFixedAuthorization(DemoPermissions), 20, Input, Clipboard);
-    Server.EnableAsyncEncoding(64);
-    Server.EnableTileCache;
+    Options := DefaultSharingOptions;
+    Options.Capture.Backend := 'synthetic';
+    Options.Capture.AllowInput := True;
+    Options.Codec := lcRaw;
+    Options.Stream.Quality := 0;
+    Options.Stream.FPS := 20;
+    Options.CaptureMaxFPS := 20;
+    Options.TileSize := 64;
+    Server := TLdSharing.Create(Capture, Options, False);
+    Deadline := GetTickCount64 + 5000;
+    repeat
+      Pump(Server, nil, nil);
+      if Server.Prepare = lsOk then
+        Break;
+      if GetTickCount64 >= Deadline then
+        raise ELazDesk.Create('Capture timeout');
+    until False;
+    Server.StartSharing(CreateTokenAuthenticator(DemoToken, DemoPermissions),
+      CreateFixedAuthorization(DemoPermissions), Input, Clipboard);
+    VO := DefaultViewerOptions;
+    VO.Codec := lcRaw;
+    VO.Requested := DemoPermissions;
+    VO.StartControl := True;
+    VO.PresentMaxFPS := 0;
 
     CreateMemoryPair(ServerA, ClientA, 32);
-    Server.AddPeer(ServerA);
-    Controller := TLdRemoteClient.Create(ClientA, CreateProtocol,
-      ControllerSink, DemoToken, lcRaw, DemoPermissions);
-    Controller.EnableAsyncDecoding;
+    Require(Server.TryAddConnection(OwnTransport(ServerA), PeerID), 'Admit controller');
+    Controller := TLdViewer.Create(ControllerSink, VO);
+    Controller.Connect(OwnTransport(ClientA), DemoToken);
     WaitForImage(Server, Controller, nil, ControllerLatest, Frame);
     SavePpm('memory-controller.ppm', Frame);
     if not (lpKeyboard in Controller.Permissions) then
       raise ELazDesk.Create('Controller did not obtain keyboard permission');
 
     CreateMemoryPair(ServerB, ClientB, 32);
-    Server.AddPeer(ServerB);
-    Observer := TLdRemoteClient.Create(ClientB, CreateProtocol,
-      ObserverSink, DemoToken, lcRaw, DemoPermissions);
-    Observer.EnableAsyncDecoding;
+    Require(Server.TryAddConnection(OwnTransport(ServerB), PeerID), 'Admit observer');
+    Observer := TLdViewer.Create(ObserverSink, VO);
+    Observer.Connect(OwnTransport(ClientB), DemoToken);
     WaitForImage(Server, Controller, Observer, ObserverLatest, Frame);
     SavePpm('memory-observer.ppm', Frame);
     if lpKeyboard in Observer.Permissions then

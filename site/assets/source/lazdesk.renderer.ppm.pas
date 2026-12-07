@@ -8,7 +8,7 @@ interface
 uses
   lazdesk.core;
 
-// PPM P6 is a portable uncompressed image, no codec/LCL/transport.
+/// PPM P6 is a portable uncompressed image, no codec/LCL/transport.
 procedure SavePpm(const FileName: string; const Frame: TLdFrame);
 
 implementation

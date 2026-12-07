@@ -15,7 +15,8 @@ args = parser.parse_args()
 # Generated documentation contains read-only snapshots, not additional units.
 def source_files(pattern):
     return [p for p in ROOT.rglob(pattern)
-            if p.relative_to(ROOT).parts[0] not in ('developer-docs', 'site', 'build')]
+            if p.relative_to(ROOT).parts[0] not in ('developer-docs', 'site', 'build', '.dependencies')
+            and 'backup' not in p.relative_to(ROOT).parts]
 
 
 files = source_files('*.pas') + source_files('*.lpr')
@@ -89,8 +90,8 @@ if set(graph) - listed:
 # explicit Lazarus dependencies cover its direct imports and that project
 # outputs cannot conflict with those of another example in the same folder.
 examples = ROOT / 'examples'
-programs = {f.stem: f for f in examples.glob('*.lpr')}
-projects = {f.stem: f for f in examples.glob('*.lpi')}
+programs = {f.stem: f for f in examples.rglob('*.lpr')}
+projects = {f.stem: f for f in examples.rglob('*.lpi')}
 if programs.keys() != projects.keys():
     errors.append('Unpaired example .lpr/.lpi: ' +
                   str(sorted(programs.keys() ^ projects.keys())))
@@ -112,6 +113,21 @@ def dependency_closure(names):
             pending.append(dep)
     return result
 
+
+# Check that a package can see every Lazarus unit it directly imports.
+for name, members in package_units.items():
+    closure = dependency_closure({name})
+    provided = set().union(*(package_units.get(dep,set()) for dep in closure))
+    for unit in members:
+        if unit in graph:
+            for dep in graph[unit] - provided:
+                errors.append(name + ': missing dependency for ' + unit + ' -> ' + dep)
+# Exactly one package must own every public lazdesk.* unit.
+for unit in graph:
+    if sum(unit in members for members in package_units.values()) != 1:
+        errors.append(unit + ': missing or duplicate package ownership')
+if (ROOT/'vendor').exists() or not (ROOT/'LICENSE').is_file():
+    errors.append('Repository layout or root license missing')
 
 outputs = set()
 for name, path in projects.items():
@@ -151,6 +167,62 @@ for el in core.findall('.//UnitName'):
     if re.search(r'(?im)^\s*uses\s+[^;]*\b(Controls|Graphics|Forms|Interfaces|Windows|IntfGraphics)\b', s):
         errors.append(u + ': platform/GUI dependency in core')
 
+# Catch the common FPC "Fields cannot appear after a method or property
+# definition" regression in simple top-level class declarations. This is
+# deliberately conservative (no nested types or conditional-branch parsing),
+# not a substitute for compiling the packages with FPC.
+def class_field_order(text):
+    text = re.sub(r"'(?:(?:'')|[^'\n])*'", "''", text)
+    text = re.sub(r'\{[^}]*\}|\(\*.*?\*\)|//[^\n]*',
+                  lambda m: '\n' * m.group().count('\n'), text, flags=re.S)
+    section = None
+    method_seen = False
+    parens = 0
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if re.match(r'^\w+\s*=\s*class(?:\s*\(|\s*$|\s+abstract\b)', line, re.I):
+            section = line.split('=')[0].strip()
+            method_seen = False
+            parens = 0
+            continue
+        if section is None:
+            continue
+        if line.lower() == 'end;':
+            section = None
+            continue
+        if not parens:
+            if re.match(r'^(?:(?:strict )?(?:private|protected)|public|published|automated)\b', line, re.I):
+                method_seen = False
+            elif re.match(r'^(?:class\s+)?(?:procedure|function|constructor|destructor|property|operator)\b', line, re.I):
+                method_seen = True
+            elif (method_seen and line.endswith(';') and
+                  re.match(r'^\w+(?:\s*,\s*\w+)*\s*:\s*[\w^]', line)):
+                yield number, section, line
+        parens = max(0, parens + line.count('(') - line.count(')'))
+
+# Negative fixture: this exact declaration order is invalid in FPC 3.2.x.
+assert list(class_field_order('TExample = class\nprivate\nprocedure P;\nF: Integer;\nend;'))
+assert not list(class_field_order('TExample = class\nprivate\nprocedure P;\nprivate\nF: Integer;\nend;'))
+for f in files:
+    if f.relative_to(ROOT).parts[:2] == ('src', 'platform') and f.stem.startswith('kvm_'):
+        continue
+    for line, cls, field in class_field_order(f.read_text(encoding='utf-8-sig')):
+        errors.append(f'{f.name}:{line}: {cls}: field after method/property: {field}')
+
+# QueryInterface uses GUID identity, not the Pascal name. Duplicate GUIDs
+# across otherwise unrelated interfaces are silent runtime type confusion.
+interface_guids = {}
+for f in (ROOT / 'src').rglob('lazdesk.*.pas'):
+    source = f.read_text(encoding='utf-8-sig')
+    for match in re.finditer(r"\b(\w+)\s*=\s*interface(?:\s*\([^)]*\))?\s*\[\s*'({[0-9a-fA-F-]{36}})'\s*\]", source, re.I):
+        name, guid = match.groups()
+        guid = guid.upper()
+        label = f'{f.name}:{name}'
+        if guid in interface_guids:
+            errors.append(f'Duplicate interface GUID {guid}: {interface_guids[guid]} and {label}')
+        else:
+            interface_guids[guid] = label
+
 for f in source_files('*.py'):
     ast.parse(f.read_text(), filename=str(f))
 for u in ['kvm_server', 'kvm_view_form', 'kvm_desktop']:
@@ -164,4 +236,6 @@ print(f'PASS: {len(graph)} new units; {len(files)} Pascal source/program files; 
       f'{refs} checked internal/external unit references; {len(package_names)} packages.')
 print('PASS: package/project paths, new-unit dependency graph, core isolation, Python syntax.')
 print(f'PASS: {len(projects)} paired Lazarus example projects, package coverage and isolated outputs.')
-print('NOT TESTED: Pascal syntax, compilation, runtime behaviour, native platforms, security and performance.')
+print('PASS: conservative class field-order check (includes positive/negative fixtures).')
+print(f'PASS: {len(interface_guids)} unique LazDesk interface GUIDs.')
+print('NOT TESTED: general Pascal syntax, compilation, runtime behaviour, native platforms, security and performance.')

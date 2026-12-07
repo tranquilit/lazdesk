@@ -11,10 +11,10 @@ Use the same session API with any `ILdTransport` implementing ordered reliable b
 Build reference apps. In `applications/server`:
 
 ```sh
-./LazDeskNextServer --backend=synthetic-dual --codec=jpeg --jpeg-backend=pascal --no-tls
+./LazDeskServer --backend=synthetic-dual --codec=jpeg --jpeg-backend=pascal --no-tls
 ```
 
-Type `SHARE`, copy token to viewer, select JPEG, host 127.0.0.1, port 8443, `Sans TLS`. The route is `/ldnext`, subprotocol `lazdesk-next-8`. For the minimal network examples, in separate terminals under `examples/`:
+Type `SHARE`, copy token to viewer, select JPEG, host 127.0.0.1, port 8443, `Sans TLS`. The route is `/ldnext`, subprotocol `lazdesk-9`. For the minimal network examples, in separate terminals under `examples/`:
 
 ```sh
 ./synthetic_share ws 127.0.0.1 18443
@@ -32,7 +32,7 @@ Obtain a server certificate and private key with the correct DNS/IP SAN; the cli
 openssl req -x509 -newkey rsa:2048 -nodes -days 7 \
   -keyout server.key -out server.crt -subj '/CN=localhost' \
   -addext 'subjectAltName=DNS:localhost'
-./LazDeskNextServer --backend=synthetic --codec=jpeg --jpeg-backend=pascal \
+./LazDeskServer --backend=synthetic --codec=jpeg --jpeg-backend=pascal \
   --bind=127.0.0.1 --cert=server.crt --key=server.key
 ```
 
@@ -48,13 +48,13 @@ On Windows mORMot may use system Schannel for default trust, OpenSSL for an expl
 
 ## OpenDirect: no local listener at endpoints
 
-The agent and viewer make outbound WebSocket connections to a SOA relay. `TTunnelLocal.OpenDirect` carries LazDesk messages end-to-end; no forwarding TCP port. Generate two independent 256-bit random hex secrets (e.g. `LazDeskNextRelay --generate-secret` twice). Relay knows `LAZDESK_RELAY_SECRET`; agent and viewer know both that and `LAZDESK_TUNNEL_SECRET`. Set them in process environments without logging them; the token is separate.
+The agent and viewer make outbound WebSocket connections to a SOA relay. `TTunnelLocal.OpenDirect` carries LazDesk messages end-to-end; no forwarding TCP port. Generate two independent 256-bit random hex secrets (e.g. `LazDeskRelay --generate-secret` twice). Relay knows `LAZDESK_RELAY_SECRET`; agent and viewer know both that and `LAZDESK_TUNNEL_SECRET`. Set them in process environments without logging them; the token is separate.
 
 ```sh
 # terminal A, relay secret only
-./LazDeskNextRelay --bind=127.0.0.1 --port=8444
+./LazDeskRelay --bind=127.0.0.1 --port=8444
 # terminal B, both secrets
-./LazDeskNextServer --relay=127.0.0.1 --relay-port=8444 --backend=synthetic --codec=raw
+./LazDeskServer --relay=127.0.0.1 --relay-port=8444 --backend=synthetic --codec=raw
 ```
 
 Type `SHARE`; copy the public relay session ID and private token. In viewer enable Tunnel, port 8444, enter ID, RAW and token. Relay wait is 120 s; handshake limit is 10 s per call plus RPC delays. Use `WaitForPeer` with a short deadline and recheck consent while waiting. The tunnel is one-shot; recreate for a new share.
@@ -75,3 +75,19 @@ end;
 A host already owning `TTunnelLocal` and `ITunnelTransmit` can call `OpenDirectTransport`. Keep relay and tunnel objects alive until the session closes; `TLdDirectEndpoint.Bind` must not label an unverified peer as verified. See [direct adapter](../reference/transport.direct.md), [rendezvous](../reference/tunnel.websocket.md), [relay](../reference/tunnel.relay.md).
 
 > **Compatibility:** use the supplied mORMot2 archive with `OpenDirect`, `WaitForHandshake` and tunnel rendezvous methods; older mORMot2 may not compile. Production device authentication, access lists, quotas, revocation and relay hardening are out of scope of the demo.
+
+## Shared-capture development update
+
+For multiple established OpenDirect tunnels, keep their owners in an application list keyed by `TryAddPeer` IDs. Remove the server peer before freeing its tunnel; use `GetPeerInfo` after each step to detect disconnections. See [shared capture](shared-capture.md).
+
+## Signed OpenDirect endpoints
+
+The transport adapter and WebSocket rendezvous wrapper accept optional `SignCert` and `VerifyCert` interfaces. The first is the local signing identity, the second is the expected peer's public certificate. For mutual authentication exchange only the public certificates and reverse the roles on the viewer. Keep the existing tunnel secret, relay credentials and application token.
+
+```pascal
+Agent.OpenAgent(TunnelSecret, AgentIdentity, ViewerPublic);
+// At the other endpoint, with the same invitation ID:
+Viewer.OpenConsole(SessionID, TunnelSecret, ViewerIdentity, AgentPublic);
+```
+
+These calls occur in different applications. See [OpenDirect certificates](tunnel-certificates.md) for provisioning, the direct adapter signature, error handling and an end-to-end example.

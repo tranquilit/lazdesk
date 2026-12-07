@@ -2,7 +2,7 @@
 
 Le conteneur reste indépendant du transport, de LCL et des backends natifs.
 La version 0.3.5 écrit LDREC002 par défaut ; le lecteur reconnaît également
-LDREC001. Le protocole réseau est en version 8. Les types de fichier ne sont
+LDREC001. Le protocole réseau est en version 9. Les types de fichier ne sont
 pas les identifiants de messages réseau. Aucun struct Pascal n'est écrit
 brut : tous les champs numériques sont little-endian.
 
@@ -44,7 +44,7 @@ l'intégrateur doit sérialiser les appels de plusieurs producteurs.
 | 7 | `rkEpoch` | u64 non nul, identifiant d'époque propre à l'hôte |
 | 8 | `rkMarker` | 1..4096 octets, texte UTF-8 fourni par l'hôte |
 
-Voir [PROTOCOL.md](PROTOCOL.md) et `src/lazdesk.serialization.pas` pour les
+Voir [PROTOCOL.md](PROTOCOL.md) et `src/session/lazdesk.serialization.pas` pour les
 payloads communs. Un delta doit référencer la dernière séquence vidéo du
 fichier. Un changement d'époque invalide la référence, le curseur et la
 layout ; une nouvelle image complète est requise avant tout delta. Une
@@ -212,7 +212,7 @@ desktop.ldrec auto 0 30 5 delta
 
 Le moniteur 0 sélectionne la surface autorisée par le backend. Le garde natif
 est strict par défaut ; sur Linux placer `liblazdesk_session.so` près de
-l'exécutable (ex. `sh vendor/lazdesk/native/session/build.sh examples` depuis
+l'exécutable (ex. `sh native/session/build.sh examples` depuis
 la racine). L'option `allow-unverified-session` ne tolère que `lsUnsupported`,
 jamais un refus explicite. Aucune capture réelle de touches/clics locaux.
 Certains backends incorporent le curseur à l'image, d'autres ne fournissent

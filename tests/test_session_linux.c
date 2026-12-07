@@ -1,7 +1,7 @@
 /* Exercise the production resolver and poll path with deterministic logind
  * metadata. No desktop, D-Bus daemon or real session is modified by this test.
  */
-#include "../vendor/lazdesk/native/session/kvm_session_linux.c"
+#include "../native/session/kvm_session_linux.c"
 #include <assert.h>
 
 typedef struct

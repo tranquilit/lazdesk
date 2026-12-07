@@ -29,7 +29,7 @@ Require(Writer.Finish, 'finish');
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.recording.capture.pas) · interface ends before line 56.
+[Read the complete Pascal source](../assets/source/lazdesk.recording.capture.pas) · interface ends before line 62.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -44,23 +44,29 @@ uses
   lazdesk.recording;
 
 type
-  // Owner-thread adapter from a capture to LDREC. No native input monitoring,
+  /// Owner-thread adapter from a capture to LDREC. No native input monitoring,
   // network or LCL dependency. Caller owns the capture and finalizes the writer.
   // Stop using this instance after a terminal error (including a write error).
   TLdCaptureRecorder = class
   // Private implementation members omitted.
   public
+    /// Bind an authorized capture, encoder and recording writer for owner-thread acquisition.
     constructor Create(const Source: ILdCapture; const Encoder: ILdEncoder;
       const Writer: ILdSessionRecordingWriter; const CursorProvider: ILdCursorProvider;
       Differential, AllowUnverified: Boolean);
-    // lsOk = acquired frame (possibly no changed pixels). lsAgain = no frame.
+    /// lsOk = acquired frame (possibly no changed pixels). lsAgain = no frame.
     function CaptureFrame(out Frame: TLdFrame): TLdStatus;
-    // lsOk = a changed cursor snapshot was written. lsAgain = no update.
+    /// lsOk = a changed cursor snapshot was written. lsAgain = no update.
     function SampleCursor: TLdStatus;
+    /// Append a marker to the capture recording.
     function AddMarker(const Value: RawByteString): TLdStatus;
+    /// Return the latest sampled cursor state.
     property Cursor: TLdCursor read fCursor;
+    /// Number of frames acquired by the capture recorder.
     property Captured: QWord read fCaptured;
+    /// Number of video updates written by the capture recorder.
     property VideoUpdates: QWord read fVideoUpdates;
+    /// Number of recording blocks produced by the capture recorder.
     property Blocks: QWord read fBlocks;
   end;
 ```
@@ -71,9 +77,9 @@ Direct status literals and explicit raises in matching implementation routines (
 
 | Implementation | Line | Direct status literals | Explicit raises |
 |---|---:|---|---|
-| `TLdCaptureRecorder.Create` | 63 | — | ELazDesk: Missing recording capture, encoder or writer |
-| `TLdCaptureRecorder.CaptureFrame` | 102 | lsAgain, lsDenied, lsInvalid, lsOk, lsUnsupported | — |
-| `TLdCaptureRecorder.SampleCursor` | 208 | lsAgain, lsDenied, lsInvalid, lsUnsupported | — |
-| `TLdCaptureRecorder.AddMarker` | 254 | lsDenied, lsInvalid | — |
+| `TLdCaptureRecorder.Create` | 69 | — | ELazDesk: Missing recording capture, encoder or writer |
+| `TLdCaptureRecorder.CaptureFrame` | 108 | lsAgain, lsDenied, lsInvalid, lsOk, lsUnsupported | — |
+| `TLdCaptureRecorder.SampleCursor` | 214 | lsAgain, lsDenied, lsInvalid, lsUnsupported | — |
+| `TLdCaptureRecorder.AddMarker` | 260 | lsDenied, lsInvalid | — |
 
 <!-- END GENERATED API -->

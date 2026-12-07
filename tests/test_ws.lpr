@@ -23,7 +23,7 @@ uses
   lazdesk.session;
 
 const
-  Token = '01234567890123456789012345678901'; // synthetic test fixture only
+  Token = '01234567890123456789012345678901';  // synthetic test fixture only
 
 type
   TMockGuard = class(TInterfacedObject, ILdDesktopGuard)
@@ -90,6 +90,8 @@ var
   Reply, ClipValue: RawByteString;
   Status: TLdStatus;
   Received: Boolean;
+  Budget: ILdQueueBudget;
+  BudgetStats: TLdQueueBudgetStats;
 begin
   if UseTLS then
     Port := '18444'
@@ -115,14 +117,15 @@ begin
   Client := nil;
   Latest := TLdLatestFrame.Create;
   Sink := Latest;
-  Listener := ListenWebSocket(Bind, Port, CertFile, KeyFile, '', 1, UseTLS);
+  Budget := CreateQueueBudget(8 * 1024 * 1024);
+  Listener := ListenWebSocket(Bind, Port, CertFile, KeyFile, '', 1, UseTLS, Budget);
   try
     Server := TLdRemoteServer.Create(CreateSyntheticCapture(128, 64), CreateEncoder(lcRaw),
       CreateTokenAuthenticator(Token, Permissions), CreateFixedAuthorization(Permissions),
       30, Input, Clip, not UseTLS);
     Server.SetDesktopGuard(Guard, AllowUnverified);
     Server.SetListener(Listener);
-    T := ConnectWebSocket(Host, Port, CAFile, UseTLS);
+    T := ConnectWebSocket(Host, Port, CAFile, UseTLS, Budget);
     if UseTLS then
       Check((T.Security = csTLS) and SecureChannel(T), 'Incorrect TLS channel security')
     else
@@ -222,8 +225,15 @@ begin
   finally
     Client.Free;
     Server.Free;
+    if T <> nil then
+      T.Close;
+    T := nil;
     Listener.Close;
+    Listener := nil;
   end;
+  BudgetStats := Budget.Stats;
+  Check((BudgetStats.Used = 0) and (BudgetStats.Peak > 0) and
+    (BudgetStats.Peak <= BudgetStats.Limit), 'WebSocket shared budget accounting');
 end;
 
 var

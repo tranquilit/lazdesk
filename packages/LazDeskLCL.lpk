@@ -4,28 +4,28 @@
     <Name Value="LazDeskLCL" />
     <Type Value="RunTimeOnly" />
     <AutoUpdate Value="AsNeeded" />
-    <Description Value="LazDesk Next runtime package" />
-    <Version Major="0" Minor="4" Release="1" />
+    <Description Value="LazDesk runtime package" />
+    <Version Major="0" Minor="7" Release="0" />
     <CompilerOptions>
       <Version Value="11" />
       <SearchPaths>
-        <OtherUnitFiles Value="../src" />
+        <OtherUnitFiles Value="../src/rendering" />
         <UnitOutputDirectory Value="lib/LazDeskLCL/$(TargetCPU)-$(TargetOS)" />
       </SearchPaths>
     </CompilerOptions>
     <Files>
       <Item>
-        <Filename Value="../src/lazdesk.renderer.lcl.pas" />
+        <Filename Value="../src/rendering/lazdesk.renderer.lcl.pas" />
         <UnitName Value="lazdesk.renderer.lcl" />
       </Item>
       <Item>
-        <Filename Value="../src/lazdesk.renderer.windows.pas" />
+        <Filename Value="../src/rendering/lazdesk.renderer.windows.pas" />
         <UnitName Value="lazdesk.renderer.windows" />
       </Item>
     </Files>
     <RequiredPkgs>
       <Item>
-        <PackageName Value="LazDeskCore" />
+        <PackageName Value="LazDeskEngine" />
       </Item>
       <Item>
         <PackageName Value="LCL" />

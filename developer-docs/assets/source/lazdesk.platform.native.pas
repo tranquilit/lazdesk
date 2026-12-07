@@ -9,32 +9,63 @@ interface
 uses
   lazdesk.core,
   lazdesk.capture,
+  lazdesk.capture.displays,
   lazdesk.input,
   lazdesk.clipboard,
   lazdesk.desktop,
-  lazdesk.cursor;
+  lazdesk.cursor,
+  lazdesk.desktop.worker;
 
 // Windows capture handles are instance-owned. Linux/macOS native adapters
 // still use a process-exclusive lease; physical input is exclusive.
 // Capture, input and clipboard must be called/destroyed on their owner thread.
 
 type
+  /// Compatibility alias for the portable native desktop context interface.
   ILdNativeDesktop = ILdDesktopContext;
 
+/// Open the requested native desktop context with optional capture capability.
 function CreateNativeDesktop(const Options: TLdCaptureOptions; NeedCapture: Boolean =
   True): ILdNativeDesktop;
 
+/// Create a native capture from options or an already authorized desktop context.
 function CreateNativeCapture(const Options: TLdCaptureOptions): ILdCapture; overload;
+/// Create a native capture from options or an already authorized desktop context.
 function CreateNativeCapture(const Desktop: ILdNativeDesktop): ILdCapture; overload;
+/// Windows GDI/DXGI: open a physical display by its current enumerated identity.
+// Independent read-only sources can coexist; no full-desktop capture is opened.
+// Other platforms remain unsupported until their native lifetime is isolated.
+function OpenNativeDisplayCapture(const Options: TLdCaptureOptions; DisplayID: QWord;
+  out Source: ILdCapture; out Diagnostic: string): TLdStatus;
+/// Open a set of independent read-only Windows display sources. Configure
+// its active IDs through ILdDisplayCaptureSet. No virtual desktop fallback.
+function CreateNativeDisplayCaptureSet(const Options: TLdCaptureOptions;
+  const IDs: TLdDisplayIDs): ILdCapture;
+/// Create native input services associated with the supplied capture/context.
 function CreateNativeInput(const Capture: ILdCapture): ILdInputInjector; overload;
+/// Create native input services associated with the supplied capture/context.
 function CreateNativeInput(const Desktop: ILdNativeDesktop): ILdInputInjector; overload;
+/// Create a native text clipboard adapter for the current platform.
 function CreateNativeClipboard: ILdClipboard;
+/// Create a provider for native display enumeration.
 function CreateNativeDisplays: ILdDisplayProvider;
+{$IFDEF WINDOWS}
+/// Forward wParam/lParam from WM_WTSSESSION_CHANGE after the host has registered
+// its window. Does not register, start RPC services or replace the native guard.
+procedure ForwardWindowsSessionChange(const Signal: ILdDesktopRevocation;
+  EventCode, EventSession: Cardinal);
+{$ENDIF}
+/// Create a cursor provider associated with the supplied native desktop.
 function CreateNativeCursor(const Desktop: ILdDesktopContext): ILdCursorProvider;
-// Opt-in: Windows GDI/DXGI and X11. The proxy also exposes guard, cursor,
+/// Opt-in: Windows GDI/DXGI and X11. The proxy also exposes guard, cursor,
 // input and clipboard interfaces; native handles never leave the worker.
 function CreateNativeDesktopWorker(const Options: TLdCaptureOptions;
   NeedClipboard, AllowUnverified: Boolean): ILdCapture;
+
+/// Build the capture and optional services in one authorized native context.
+// Worker=True keeps the thread-affine services inside the existing proxy.
+function CreateNativeDesktopServices(const Options: TLdCaptureOptions;
+  NeedClipboard, Worker, AllowUnverified: Boolean): TLdDesktopServices;
 
 implementation
 
@@ -67,10 +98,16 @@ uses
   kvm_capture_mac,
   kvm_inject_mac,
   {$ENDIF}
-  lazdesk.processing,
-  lazdesk.desktop.worker;
+  lazdesk.processing;
 
 type
+  TLdNativeDisplayFactory = class(TInterfacedObject, ILdDisplayCaptureFactory)
+  private
+    FOptions: TLdCaptureOptions;
+  public
+    constructor Create(const Options: TLdCaptureOptions);
+    function OpenDisplay(ID: QWord; out Source: ILdCapture): TLdStatus;
+  end;
   ILdNativeMonitor = interface
     ['{46392810-1467-44A3-A3C1-FAD164401205}']
     function SelectedMonitor(out Monitor: TKvmMonitor):
@@ -82,14 +119,17 @@ type
   TLdSessionClose = procedure(Handle: Pointer); cdecl;
   {$ENDIF}
   TLdNativeCapture = class(TInterfacedObject, ILdCapture, ILdNativeDesktop, ILdDesktopGuard,
-    ILdDesktopGuardDiagnostics, ILdDesktopRevision, ILdNativeMonitor, ILdCaptureLayout)
+    ILdDesktopGuardDiagnostics, ILdDesktopAccessDetails, ILdDesktopRevision, ILdNativeMonitor, ILdCaptureLayout, ILdCaptureDamage)
   private
     FName: string;
-    FSeq, FRevision: QWord;
+    FSeq, FRevision, FDamageRevision: QWord;
+    FDamage: TLdFrameDamage;
+    FDamageChainValid: Boolean;
     FLeased, FClosed, FInput, FStarted, FCanCapture: Boolean;
     FGuardLost, FDisableSessionGuard: Boolean;
     FGuardDiagnostic: string;
-    FGuardChecked, FTopologyChecked: QWord;
+    FGuardChecked, FGuardNativeChecked, FTopologyChecked: QWord;
+    FGuardNativeError: Cardinal;
     FGuardStatus: TLdStatus;
     FTopology: TKvmMonitors;
     FSelectedMonitor: TKvmMonitor;
@@ -119,8 +159,10 @@ type
     procedure Close;
     function CheckAccess: TLdStatus;
     function GuardDiagnostic: string;
+    function AccessDetails: TLdDesktopAccessInfo;
     function Revision: QWord;
     function SelectedMonitor(out Monitor: TKvmMonitor): Boolean;
+    function DescribeDamage(const Info: TLdFrameInfo; out Damage: TLdFrameDamage): TLdStatus;
     function DescribeLayout(const Info: TLdFrameInfo;
       out Layout: TLdDisplayLayout): TLdStatus;
   end;
@@ -205,6 +247,10 @@ function LdGetWindowStation: THandle; stdcall; external 'user32.dll' name 'GetPr
 function LdProcessSession(Pid: DWORD; var SessionId: DWORD): LongBool; stdcall;
   external 'kernel32.dll' name 'ProcessIdToSessionId';
 
+// Physical-console identity is available without the Terminal Services RPC.
+function LdActiveConsoleSessionId: DWORD; stdcall;
+  external 'kernel32.dll' name 'WTSGetActiveConsoleSessionId';
+
 function LdWtsQuery(Server: THandle; SessionId, InfoClass: DWORD; var Buffer: Pointer;
   var Bytes: DWORD): LongBool; stdcall; external 'wtsapi32.dll' name 'WTSQuerySessionInformationW';
 
@@ -224,38 +270,106 @@ begin
     Needed) and (Needed <= SizeOf(Buf)) and (LdCompareNames(@Buf[0], PWideChar(Expected)) = 0);
 end;
 
-function WindowsDesktopAccess: Boolean;
+procedure ForwardWindowsSessionChange(const Signal: ILdDesktopRevocation;
+  EventCode, EventSession: Cardinal);
+var
+  SessionID: DWORD;
+  Reason: string;
+begin
+  if Signal = nil then
+    Exit;
+  // WM_WTSSESSION_CHANGE: disconnect, logoff or lock. Ignore unlock/connect:
+  // a previous authorization must never be restored by a notification.
+  case EventCode of
+    2: Reason := 'Physical console disconnected';
+    4: Reason := 'Remote session disconnected';
+    6: Reason := 'Windows session logged off';
+    7: Reason := 'Windows session locked';
+  else
+    Exit;
+  end;
+  if not LdProcessSession(Windows.GetCurrentProcessId, SessionID) then
+    Signal.Revoke('Cannot identify the Windows session for a loss notification')
+  else if EventSession = SessionID then
+    Signal.Revoke(Reason);
+end;
+
+function WindowsDesktopAccess(out Diagnostic: string; out ErrorCode: DWORD): Boolean; overload;
 var
   H: THandle;
   Buf: Pointer;
   N, SessionId: DWORD;
+  IsConsole: Boolean;
 begin
   Result := False;
+  Diagnostic := '';
+  ErrorCode := 0;
   Buf := nil;
   N := 0;
-  // WTSConnectState=8, WTSActive=0. Reject disconnected and noninteractive sessions.
-  if not LdProcessSession(Windows.GetCurrentProcessId, SessionId) or (SessionId = 0) then
+  if not LdProcessSession(Windows.GetCurrentProcessId, SessionId) or
+    (SessionId = 0) or (SessionId = DWORD($FFFFFFFF)) then
+  begin
+    Diagnostic := 'Process has no verified interactive session';
     Exit;
-  if not LdWtsQuery(0, SessionId, 8, Buf, N) then
-    Exit;
-  try
-    if (Buf = nil) or (N < SizeOf(DWORD)) or (PDWORD(Buf)^<> 0) then
-      Exit;
-  finally
-    if Buf <> nil then
-      LdWtsFree(Buf);
   end;
-  if not DesktopName(LdGetWindowStation,
-    'WinSta0') or not DesktopName(LdGetThreadDesktop(Windows.GetCurrentThreadId), 'Default') then
+  // The physically attached console can be verified without a WTS RPC.
+  // Keep the WTSActive check for all other sessions: OpenInputDesktop alone
+  // can succeed in a disconnected remote session.
+  IsConsole := LdActiveConsoleSessionId = SessionId;
+  if not IsConsole then
+  begin
+    if not LdWtsQuery(0, SessionId, 8, Buf, N) then
+    begin
+      ErrorCode := Windows.GetLastError;
+      Diagnostic := 'WTSQuerySessionInformationW failed: ' + IntToStr(ErrorCode);
+      Exit;
+    end;
+    try
+      if (Buf = nil) or (N < SizeOf(DWORD)) or (PDWORD(Buf)^ <> 0) then
+      begin
+        Diagnostic := 'WTS session is not verified active';
+        Exit;
+      end;
+    finally
+      if Buf <> nil then
+        LdWtsFree(Buf);
+    end;
+  end;
+  if not DesktopName(LdGetWindowStation, 'WinSta0') or
+    not DesktopName(LdGetThreadDesktop(Windows.GetCurrentThreadId), 'Default') then
+  begin
+    Diagnostic := 'Process thread is not on the interactive default desktop';
     Exit;
-  H := LdOpenInputDesktop(0, False, $0001); // DESKTOP_READOBJECTS only
+  end;
+  H := LdOpenInputDesktop(0, False, $0001);
   if H = 0 then
+  begin
+    ErrorCode := Windows.GetLastError;
+    Diagnostic := 'OpenInputDesktop failed: ' + IntToStr(ErrorCode);
     Exit;
+  end;
   try
     Result := DesktopName(H, 'Default');
+    if not Result then
+      Diagnostic := 'Input desktop is not Default';
   finally
     LdCloseDesktop(H);
   end;
+  // Do not publish pixels on the strength of a console attachment that
+  // changed while the thread/input desktop checks were in progress.
+  if Result and IsConsole and (LdActiveConsoleSessionId <> SessionId) then
+  begin
+    Result := False;
+    Diagnostic := 'Physical console session changed during desktop verification';
+  end;
+end;
+
+function WindowsDesktopAccess: Boolean; overload;
+var
+  Diagnostic: string;
+  Code: DWORD;
+begin
+  Result := WindowsDesktopAccess(Diagnostic, Code);
 end;
 {$ENDIF}
 {$IFDEF LINUX}
@@ -309,7 +423,7 @@ begin
   if FSessionLib = NilHandle then
   begin
     FGuardDiagnostic := 'Cannot load ' + LibPath +
-      '; build vendor/lazdesk/native/session/build.sh';
+      '; build native/session/build.sh';
     Exit;
   end;
   Pointer(Abi) := GetProcedureAddress(FSessionLib, 'lazdesk_session_abi');
@@ -317,7 +431,7 @@ begin
   Pointer(FSessionPoll) := GetProcedureAddress(FSessionLib, 'lazdesk_session_poll_ex');
   Pointer(FSessionClose) := GetProcedureAddress(FSessionLib, 'lazdesk_session_close');
   FGuardDiagnostic := 'Missing or incompatible session bridge: ' + LibPath +
-    '; rebuild vendor/lazdesk/native/session/build.sh';
+    '; rebuild native/session/build.sh';
   if not Assigned(Abi) or not Assigned(OpenGuard) or not Assigned(FSessionPoll) or
     not Assigned(FSessionClose) then
     Exit;
@@ -407,10 +521,10 @@ var
   {$ENDIF}
 begin
   if FName = 'wayland' then
-    Exit(True); // portal owns the authorized source topology
+    Exit(True);  // portal owns the authorized source topology
   A := EnumerateMonitors;
   if (Length(A) = 0) or (Length(A) <> Length(FTopology)) then
-    Exit(False); // do not silently include new displays or switch targets
+    Exit(False);  // do not silently include new displays or switch targets
   SetLength(Seen, Length(A));
   Changed := False;
   SelectedIndex := -1;
@@ -433,7 +547,7 @@ begin
        (FTopology[I].Name = FSelectedMonitor.Name) then
     begin
       if SelectedIndex >= 0 then
-        Exit(False); // ambiguous target identity
+        Exit(False);  // ambiguous target identity
       SelectedIndex := Found;
     end;
   end;
@@ -485,6 +599,17 @@ begin
   Result := FGuardDiagnostic;
 end;
 
+function TLdNativeCapture.AccessDetails: TLdDesktopAccessInfo;
+begin
+  Result := Default(TLdDesktopAccessInfo);
+  Result.Status := FGuardStatus;
+  Result.Diagnostic := FGuardDiagnostic;
+  Result.NativeCheckedAt := FGuardNativeChecked;
+  Result.NativeCheckKnown := FGuardNativeChecked <> 0;
+  Result.NativeError := FGuardNativeError;
+  Result.Revoked := FGuardLost or FClosed;
+end;
+
 function TLdNativeCapture.CheckAccess: TLdStatus;
 var
   NowMs: QWord;
@@ -501,10 +626,12 @@ begin
   if (FGuardChecked <> 0) and (NowMs - FGuardChecked < 100) then
     Exit(FGuardStatus);
   FGuardChecked := NowMs;
+  FGuardNativeChecked := NowMs;
+  FGuardNativeError := 0;
   Result := lsUnsupported;
   try
     {$IFDEF WINDOWS}
-    if WindowsDesktopAccess then
+    if WindowsDesktopAccess(FGuardDiagnostic, FGuardNativeError) then
       Result := lsOk
     else
       Result := lsDenied;
@@ -547,7 +674,11 @@ begin
     end;
     {$ENDIF}
   except
-    Result := lsFailed;
+    on E: Exception do
+    begin
+      FGuardDiagnostic := E.ClassName + ': ' + E.Message;
+      Result := lsFailed;
+    end;
   end;
   FGuardStatus := Result;
   if not (Result in [lsOk, lsUnsupported]) then
@@ -801,6 +932,7 @@ var
   R: TRgbFrame;
   Ok: Boolean;
   CaptureRevision: QWord;
+  PreviousValid: Boolean;
 begin
   Frame := Default(TLdFrame);
   if FClosed then
@@ -810,6 +942,9 @@ begin
   if not (CheckAccess in [lsOk, lsUnsupported]) then
     Exit(lsDenied);
   CaptureRevision := FRevision;
+  PreviousValid := FDamageChainValid and (FDamageRevision = FRevision);
+  FDamageChainValid := False;  // failure or a discarded acquisition breaks the chain
+  FDamage := Default(TLdFrameDamage);
   Ok := False;
   try
     {$IFDEF WINDOWS}
@@ -827,7 +962,7 @@ begin
         FGuardChecked := 0;
         if not (CheckAccess in [lsOk, lsUnsupported]) then
           Exit(lsDenied);
-        Exit(lsAgain); // discard failed capture; next request uses GDI
+        Exit(lsAgain);  // discard failed capture; next request uses GDI
       end;
     end
     else if FGdi <> nil then
@@ -862,9 +997,17 @@ begin
     if not (CheckAccess in [lsOk, lsUnsupported]) then
       Exit(lsDenied);
     if CaptureRevision <> FRevision then
-      Exit(lsAgain); // geometry/backend changed while the frame was acquired
+      Exit(lsAgain);  // geometry/backend changed while the frame was acquired
     if not Ok then
       Exit(lsAgain);
+    {$IFDEF WINDOWS}
+    if PreviousValid and (FDxgi <> nil) and (FSeq <> 0) then
+    begin
+      FDamage := FDxgi.LastDamage;
+      if FDamage.Kind in [dkRegions, dkUnchanged] then
+        FDamage.BaseSequence := FSeq;
+    end;
+    {$ENDIF}
     Inc(FSeq);
     Frame.Info.Width := R.Width;
     Frame.Info.Height := R.Height;
@@ -880,11 +1023,27 @@ begin
       Frame := Default(TLdFrame);
       Exit(lsInvalid);
     end;
+    FDamageRevision := FRevision;
+    FDamageChainValid := True;
     Result := lsOk;
   except
     Frame := Default(TLdFrame);
     Result := lsFailed;
   end;
+end;
+
+function TLdNativeCapture.DescribeDamage(const Info: TLdFrameInfo; out Damage: TLdFrameDamage): TLdStatus;
+begin
+  Damage := Default(TLdFrameDamage);
+  if FClosed or not FDamageChainValid or (Info.Sequence <> FSeq) or
+    (FDamageRevision <> FRevision) then
+      Exit(lsAgain);
+  if ValidDamage(FDamage, Info) then
+  begin
+    Damage := FDamage;
+    Damage.Areas := Copy(Damage.Areas);
+  end;
+  Result := lsOk;
 end;
 
 procedure TLdNativeCapture.Close;
@@ -1365,6 +1524,87 @@ begin
     raise ELazDesk.Create('Context cannot capture');
 end;
 
+function OpenNativeDisplayCapture(const Options: TLdCaptureOptions; DisplayID: QWord;
+  out Source: ILdCapture; out Diagnostic: string): TLdStatus;
+{$IFDEF WINDOWS}
+var
+  Monitors: TKvmMonitors;
+  Selected: TKvmMonitor;
+  I: Integer;
+  O: TLdCaptureOptions;
+  Candidate: ILdCapture;
+  Identity: ILdNativeMonitor;
+{$ENDIF}
+begin
+  Source := nil;
+  Diagnostic := '';
+  if (DisplayID = 0) or Options.AllowInput then
+    Exit(lsInvalid);
+  {$IFDEF WINDOWS}
+  if not (SameText(Options.Backend, 'auto') or SameText(Options.Backend, 'gdi') or
+    SameText(Options.Backend, 'dxgi')) then Exit(lsUnsupported);
+  try
+    Monitors := EnumerateMonitors;
+    I := 1;  // index zero is the virtual desktop on Windows
+    while (I < Length(Monitors)) and (Monitors[I].NativeID <> DisplayID) do
+      Inc(I);
+    if I >= Length(Monitors) then
+      Exit(lsAgain);
+    O := Options;
+    O.Monitor := I;
+    Candidate := CreateNativeCapture(O);
+    // Re-enumeration during construction could reorder or replace the target.
+    if not Supports(Candidate, ILdNativeMonitor, Identity) or not Identity.SelectedMonitor(Selected) or
+      (Selected.Name <> Monitors[I].Name) or not SameMonitor(Selected, Monitors[I]) then
+    begin
+      Candidate.Close;
+      Diagnostic := 'Display identity changed during open';
+      Exit(lsAgain);
+    end;
+    Source := Candidate;
+    Result := lsOk;
+  except
+    on E: Exception do
+    begin
+      try
+        if Candidate <> nil then
+          Candidate.Close;
+      except
+      end;
+      Diagnostic := E.ClassName + ': ' + E.Message;
+      Result := lsFailed;
+    end;
+  end;
+  {$ELSE}
+  Diagnostic := 'Independent native display sources currently require Windows';
+  Result := lsUnsupported;
+  {$ENDIF}
+end;
+
+constructor TLdNativeDisplayFactory.Create(const Options: TLdCaptureOptions);
+begin
+  inherited Create;
+  FOptions := Options;
+end;
+
+function TLdNativeDisplayFactory.OpenDisplay(ID: QWord; out Source: ILdCapture): TLdStatus;
+var
+  Diagnostic: string;
+begin
+  Result := OpenNativeDisplayCapture(FOptions, ID, Source, Diagnostic);
+end;
+
+function CreateNativeDisplayCaptureSet(const Options: TLdCaptureOptions;
+  const IDs: TLdDisplayIDs): ILdCapture;
+var
+  Factory: ILdDisplayCaptureFactory;
+begin
+  if Options.AllowInput then
+    raise ELazDesk.Create('Display sets are read-only');
+  Factory := TLdNativeDisplayFactory.Create(Options);
+  Result := CreateDisplayCaptureSet(Factory, IDs);
+end;
+
 function CreateNativeInput(const Desktop: ILdNativeDesktop): ILdInputInjector;
 begin
   Result := TLdNativeInput.Create(Desktop);
@@ -1425,6 +1665,38 @@ begin
   {$ENDIF}
   Result := CreateDesktopWorker(Options, @NativeWorkerFactory,
     NeedClipboard, AllowUnverified, True);
+end;
+
+function CreateNativeDesktopServices(const Options: TLdCaptureOptions;
+  NeedClipboard, Worker, AllowUnverified: Boolean): TLdDesktopServices;
+begin
+  Result := Default(TLdDesktopServices);
+  try
+    if Worker then
+    begin
+      Result.Capture := CreateNativeDesktopWorker(Options, NeedClipboard, AllowUnverified);
+      if Options.AllowInput and not Supports(Result.Capture, ILdInputInjector, Result.Input) then
+        raise ELazDesk.Create('Native worker input unavailable');
+      if NeedClipboard and not Supports(Result.Capture, ILdClipboard, Result.Clipboard) then
+        raise ELazDesk.Create('Native worker clipboard unavailable');
+      if Options.SeparateCursor and not Supports(Result.Capture, ILdCursorProvider, Result.Cursor) then
+        raise ELazDesk.Create('Native worker cursor unavailable');
+    end
+    else
+    begin
+      NativeWorkerFactory(Options, NeedClipboard, Result);
+      if not Options.SeparateCursor then
+        Result.Cursor := nil;
+    end;
+  except
+    Result.Input := nil;
+    Result.Cursor := nil;
+    Result.Clipboard := nil;
+    if Result.Capture <> nil then
+      Result.Capture.Close;
+    Result.Capture := nil;
+    raise;
+  end;
 end;
 
 function NativeFactory(const O: TLdCaptureOptions): ILdCapture;

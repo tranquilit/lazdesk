@@ -34,7 +34,7 @@ Private class fields/helpers are omitted; public and protected declarations are 
 uses
   lazdesk.capture;
 
-// Standalone, request-driven capture. Factory, Next and Close all execute
+/// Standalone, request-driven capture. Factory, Next and Close all execute
 // on one worker thread. Next on the owner thread is nonblocking: lsAgain
 // while a request is pending. At most one frame is retained by the worker.
 // No native context, guard, cursor or input interface crosses this boundary.

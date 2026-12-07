@@ -16,7 +16,7 @@ uses
   lazdesk.recording;
 
 type
-  // Owner-thread adapter from a capture to LDREC. No native input monitoring,
+  /// Owner-thread adapter from a capture to LDREC. No native input monitoring,
   // network or LCL dependency. Caller owns the capture and finalizes the writer.
   // Stop using this instance after a terminal error (including a write error).
   TLdCaptureRecorder = class
@@ -39,17 +39,23 @@ type
     function Revision: QWord;
     function Write(const Event: TLdRecordEvent): TLdStatus;
   public
+    /// Bind an authorized capture, encoder and recording writer for owner-thread acquisition.
     constructor Create(const Source: ILdCapture; const Encoder: ILdEncoder;
       const Writer: ILdSessionRecordingWriter; const CursorProvider: ILdCursorProvider;
       Differential, AllowUnverified: Boolean);
-    // lsOk = acquired frame (possibly no changed pixels). lsAgain = no frame.
+    /// lsOk = acquired frame (possibly no changed pixels). lsAgain = no frame.
     function CaptureFrame(out Frame: TLdFrame): TLdStatus;
-    // lsOk = a changed cursor snapshot was written. lsAgain = no update.
+    /// lsOk = a changed cursor snapshot was written. lsAgain = no update.
     function SampleCursor: TLdStatus;
+    /// Append a marker to the capture recording.
     function AddMarker(const Value: RawByteString): TLdStatus;
+    /// Return the latest sampled cursor state.
     property Cursor: TLdCursor read fCursor;
+    /// Number of frames acquired by the capture recorder.
     property Captured: QWord read fCaptured;
+    /// Number of video updates written by the capture recorder.
     property VideoUpdates: QWord read fVideoUpdates;
+    /// Number of recording blocks produced by the capture recorder.
     property Blocks: QWord read fBlocks;
   end;
 

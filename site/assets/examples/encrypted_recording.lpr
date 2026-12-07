@@ -47,7 +47,7 @@ var
 begin
   if FileExists(FileName) then
     raise ELazDesk.Create('Output already exists; choose a fresh file/key');
-  Context := HexBytes(Copy(RandomToken, 1, 32)); // unique 16-byte context
+  Context := HexBytes(Copy(RandomToken, 1, 32));  // unique 16-byte context
   Capture := CreateSyntheticCapture(320, 200);
   try
     Encoder := CreateEncoder(lcRle);

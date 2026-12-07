@@ -34,10 +34,20 @@ Supports(Capture, ILdClipboard, Clip);
 
 **Warning:** one owner only. Guards, cursor, input and clipboard RPCs can wait behind a running capture. Thread affinity is isolated, not full nonblocking session scheduling; no guaranteed latency or cancellation. Keep guard checks before publishing frames and injecting input. Do not use the proxy for Wayland portal or macOS in this release. Native checks and performance still require OS validation. See [threading](../technical/threading.md).
 
+
+
+## Shared-capture development update
+
+`TLdDesktopProxy` exposes `ILdCaptureSample` using the worker's frame/layout/revision result. Commands still synchronize with the worker; diagnostics preserve caught command exceptions.
+
+## Command deadline
+
+Synchronous commands after worker initialization now have a five-second deadline. A timed-out context is marked closing and cannot accept subsequent requests. Pending capture/reply state is invalidated. Inspect `CommandTimeouts` in the worker statistics. This is a logical deadline: the underlying native function cannot be forcibly interrupted, and initialization or joining/destruction can still block. Test native providers under real driver/API failures before relying on bounded shutdown.
+
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.desktop.worker.pas) · interface ends before line 52.
+[Read the complete Pascal source](../assets/source/lazdesk.desktop.worker.pas) · interface ends before line 57.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -52,7 +62,7 @@ uses
   lazdesk.metrics;
 
 type
-  // All services are created, called and destroyed on ONE worker thread.
+  /// All services are created, called and destroyed on ONE worker thread.
   // The factory must not return previously created thread-affine resources.
   TLdDesktopServices = record
     Capture: ILdCapture;
@@ -60,21 +70,26 @@ type
     Input: ILdInputInjector;
     Clipboard: ILdClipboard;
   end;
+
+  /// Factory invoked on the native worker thread to construct its desktop services.
   TLdDesktopServicesFactory = procedure(const Options: TLdCaptureOptions;
     NeedClipboard: Boolean; out Services: TLdDesktopServices);
 
-  // Worker-side durations include native guard checks; they are not CPU time.
+  /// Worker-side durations include native guard checks; they are not CPU time.
   TLdDesktopWorkerStats = record
     CaptureTime, CommandTime: TLdTiming;
-    CaptureFailures, CommandFailures: QWord;
+    CaptureFailures, CommandFailures, CommandTimeouts: QWord;
     CapturePending: Boolean;
   end;
+
+  /// Optional interface for retrieving native desktop worker counters.
   ILdDesktopWorkerMetrics = interface
     ['{4D73B1BE-C641-4279-9C3A-1975E63F238B}']
+    /// Return a snapshot of the worker's command and timing statistics.
     function WorkerStats: TLdDesktopWorkerStats;
   end;
 
-// The returned capture also exposes ILdCapturePending, ILdCaptureLayout,
+/// The returned capture also exposes ILdCapturePending, ILdCaptureLayout,
 // ILdDesktopGuard/Revision/Diagnostics, ILdCursorProvider, ILdInputInjector/
 // Recovery and ILdClipboard/Cancel. Use only from one session owner thread.
 // Next is request-driven/nonblocking. Guard, input and clipboard commands

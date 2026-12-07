@@ -1,6 +1,17 @@
 # Component reference
 
-46 units in this release. Each page contains a concise contract, examples, compatibility/risk notes and exact declarations extracted from the source. Direct implementation status/exception evidence is supplemental, not an exhaustive call graph. [Source manifest](../assets/source-manifest.json).
+58 units in this release. Each page contains a concise contract, examples, compatibility/risk notes and exact declarations extracted from the source. Direct implementation status/exception evidence is supplemental, not an exhaustive call graph. [Source manifest](../assets/source-manifest.json).
+
+## SDK and scheduling
+
+- [Sharing facade](sharing.md)
+- [SDK configuration](settings.md)
+- [Viewer facade](viewer.md)
+- [Capture scheduler](scheduler.md)
+- [Capture feed](capture.feed.md)
+- [Capture selection](capture.selection.md)
+- [Independent display capture set](capture.displays.md)
+- [Buffered transport](transport.buffered.md)
 
 ## Core and capture
 
@@ -50,7 +61,7 @@
 - [WebSocket tunnel rendezvous](tunnel.websocket.md) — `lazdesk.tunnel.websocket`
 - [Authentication, authorization and protection contracts](security.md) — `lazdesk.security`
 - [AES-GCM storage protection and random tokens](security.mormot.md) — `lazdesk.security.mormot`
-- [Protocol envelope v8](protocol.md) — `lazdesk.protocol`
+- [Protocol envelope v9](protocol.md) — `lazdesk.protocol`
 - [Portable little-endian serialization](serialization.md) — `lazdesk.serialization`
 - [Remote sessions — server and client](session.md) — `lazdesk.session`
 
@@ -65,3 +76,5 @@
 
 - [Runtime registration aggregator](runtime.md) — `lazdesk.runtime`
 - [Full library aggregator](full.md) — `lazdesk.full`
+
+New units: [capture feed](capture.feed.md), [capture selection](capture.selection.md), [sharing facade](sharing.md).

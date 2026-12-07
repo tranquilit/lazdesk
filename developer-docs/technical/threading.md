@@ -22,3 +22,8 @@ Interfaces are reference counted (do not manually Free interfaced objects held b
 Frame pixel strings and dynamic arrays are shared snapshots. `UniqueString` before pointer writes; `Copy` arrays before mutation. Keep base frame immutable. Patch/compositor checks are transactional for malformed geometry; downstream exceptions can still fail an operation. Avoid refcounted objects retaining raw pointers to forms after destruction.
 
 `Require` is appropriate when only `lsOk` makes sense. In a polling loop handle `lsAgain` and documented `lsFull` explicitly. A return of `lsOk` from transport or input enqueue is not proof of delivery. Use receipts/ACKs where provided. Never replay a text receipt failure automatically; it may already have injected a prefix. Catch constructor/file/backend exceptions at application boundaries and log only safe diagnostics.
+
+## Shared-capture development update
+
+Feeds, selections, dynamic stream configuration and peer notifications follow the session owner-thread contract. A feed is latest-wins but not a cross-thread mailbox. Only native worker services operate on their private worker. Mutate pipelines between steps.
+

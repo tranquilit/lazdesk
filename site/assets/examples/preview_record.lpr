@@ -17,11 +17,11 @@ uses
   SysUtils,
   lazdesk.core,
   lazdesk.capture,
-  lazdesk.processing,
   lazdesk.codec,
   lazdesk.codec.jpeg,
-  lazdesk.pipeline,
-  lazdesk.recording,
+  lazdesk.capture.selection,
+  lazdesk.settings,
+  lazdesk.sharing,
   lazdesk.renderer.lcl;
 
 type
@@ -29,17 +29,15 @@ type
   // full-resolution local preview and resized JPEG recording.
   TPreviewRecorder = class(TForm)
   private
-    fCapture: ILdCapture;
-    fWriter: ILdRecordingWriter;
-    fPipeline: TLdPipeline;
+    fSharing: TLdSharing;
+    fPreview: ILdCapture;
+    fRecording: Boolean;
     fView: TLdView;
     fTimer: TTimer;
     fButton: TButton;
     fLabel: TLabel;
     fSaveDialog: TSaveDialog;
     fFileName: string;
-    fFrames: Integer;
-    procedure BuildPipeline;
     procedure FinishRecording;
     procedure ToggleRecording(Sender: TObject);
     procedure Tick(Sender: TObject);
@@ -52,6 +50,7 @@ type
 constructor TPreviewRecorder.Create(AOwner: TComponent);
 var
   Bar: TPanel;
+  Options: TLdSharingOptions;
 begin
   inherited CreateNew(AOwner, 1);
   Caption := 'Local preview + JPEG recording (synthetic)';
@@ -82,58 +81,39 @@ begin
   fView := TLdView.Create(Self);
   fView.Parent := Self;
   fView.Align := alClient;
-  fCapture := CreateSyntheticCapture(640, 360);
-  BuildPipeline;
+  Options := DefaultSharingOptions;
+  Options.Capture.Backend := 'synthetic';
+  fSharing := TLdSharing.Create(CreateSyntheticCapture(640, 360), Options, True);
+  fPreview := fSharing.CreatePreview(CreateLclRenderer(fView));
 
   fTimer := TTimer.Create(Self);
-  fTimer.Interval := 100;
+  fTimer.Interval := 20;
   fTimer.OnTimer := @Tick;
   fTimer.Enabled := True;
   OnCloseQuery := @CheckClose;
-end;
-
-procedure TPreviewRecorder.BuildPipeline;
-var
-  RecordBranch: ILdFrameSink;
-  EncodedSink: ILdEncodedSink;
-begin
-  FreeAndNil(fPipeline);
-  fPipeline := TLdPipeline.Create(fCapture);
-  fPipeline.AddSink(CreateLclRenderer(fView));
-  if fWriter <> nil then
-  begin
-    // Only the recording branch is resized. No second capture is needed.
-    EncodedSink := fWriter;
-    RecordBranch := TLdEncodeSink.Create(
-      CreateJpegEncoder(80, 1, jbPascal), EncodedSink);
-    RecordBranch := TLdProcessSink.Create(CreateResize(320, 180), RecordBranch);
-    fPipeline.AddSink(RecordBranch);
-  end;
 end;
 
 procedure TPreviewRecorder.FinishRecording;
 var
   Status: TLdStatus;
 begin
-  if fWriter = nil then
+  if not fRecording then
     Exit;
-  // Release the branch and its encoder, then write the validated end marker.
-  FreeAndNil(fPipeline);
-  try
-    Status := fWriter.Finish;
-  finally
-    fWriter := nil;
-  end;
+  Status := fSharing.StopRecording;
+  fRecording := False;
   Require(Status, 'finish recording');
   if FileExists(fFileName) or not RenameFile(fFileName + '.part', fFileName) then
     raise ELazDesk.Create('Cannot publish recording; retained ' + fFileName + '.part');
 end;
 
 procedure TPreviewRecorder.ToggleRecording(Sender: TObject);
+var
+  Options: TLdShareOptions;
+  RO: TLdRecordingOptions;
 begin
   fTimer.Enabled := False;
   try
-    if fWriter = nil then
+    if not fRecording then
     begin
       if not fSaveDialog.Execute then
       begin
@@ -147,47 +127,55 @@ begin
         fTimer.Enabled := True;
         Exit;
       end;
-      fWriter := CreateRecordingWriter(fFileName + '.part');
-      fFrames := 0;
-      BuildPipeline;
+      Options := Default(TLdShareOptions);
+      Options.MaxWidth := 320;
+      Options.MaxHeight := 180;
+      RO := DefaultRecordingOptions;
+      fSharing.StartRecordingFile(fFileName + '.part', RO, 10, Options);
+      fRecording := True;
       fButton.Caption := 'Stop recording';
       fLabel.Caption := 'Recording to ' + ExpandFileName(fFileName);
     end
     else
     begin
       FinishRecording;
-      BuildPipeline;
       fButton.Caption := 'Start recording';
-      fLabel.Caption := IntToStr(fFrames) + ' frames saved; preview continues';
+      fLabel.Caption := 'Recording saved; preview continues';
     end;
     fTimer.Enabled := True;
   except
     on E: Exception do
     begin
       // Do not turn a failed write into a successful-looking recording.
-      FreeAndNil(fPipeline);
-      fWriter := nil;
+      fSharing.StopRecording;
+      fRecording := False;
       fLabel.Caption := 'Error: ' + E.Message;
-      fButton.Enabled := False;
+      fButton.Caption := 'Start recording';
+      fTimer.Enabled := True;
     end;
   end;
 end;
 
 procedure TPreviewRecorder.Tick(Sender: TObject);
+var
+  S: TLdStatus;
 begin
   try
-    Require(fPipeline.Step, 'preview/record');
-    if fWriter <> nil then
+    S := fSharing.Step;
+    if not (S in [lsOk, lsAgain, lsFull]) then
+      Require(S, 'preview/record');
+    if fRecording and not fSharing.Recording then
     begin
-      Inc(fFrames);
-      fLabel.Caption := 'Recording: ' + IntToStr(fFrames) + ' frames';
+      fRecording := False;
+      fButton.Caption := 'Start recording';
+      fLabel.Caption := 'Recording failed; retained .part: ' + StatusText(fSharing.RecordingStatus);
     end;
   except
     on E: Exception do
     begin
       fTimer.Enabled := False;
-      FreeAndNil(fPipeline);
-      fWriter := nil;
+      fSharing.StopCapture;
+      fRecording := False;
       fButton.Enabled := False;
       fLabel.Caption := 'Stopped: ' + E.Message;
     end;
@@ -205,7 +193,7 @@ begin
     begin
       fLabel.Caption := 'Incomplete recording: ' + E.Message;
       fButton.Enabled := False;
-      CanClose := False; // show the error before permitting a second close
+      CanClose := False;  // show the error before permitting a second close
     end;
   end;
 end;
@@ -214,11 +202,8 @@ destructor TPreviewRecorder.Destroy;
 begin
   if fTimer <> nil then
     fTimer.Enabled := False;
-  FreeAndNil(fPipeline);
-  fWriter := nil;
-  if fCapture <> nil then
-    fCapture.Close;
-  fCapture := nil;
+  FreeAndNil(fSharing);
+  fPreview := nil;
   inherited Destroy;
 end;
 

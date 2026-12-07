@@ -57,7 +57,7 @@ def implementation_evidence(text, excerpt):
 
 def main():
     manifest = []
-    for path in sorted((ROOT/'src').glob('lazdesk.*.pas')):
+    for path in sorted((ROOT/'src').rglob('lazdesk.*.pas')):
         unit = path.stem.removeprefix('lazdesk.')
         dst = DOC/'reference'/f'{unit}.md'
         if not dst.exists(): raise SystemExit(f'Missing authored page: {unit}')
@@ -83,7 +83,7 @@ def main():
         target = DOC/'assets'/'source'/path.name
         target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(path,target)
-        manifest.append({'unit':path.stem,'sha256':hashlib.sha256(raw).hexdigest(),'lines':len(text.splitlines()),'evidence_rows':len(evidence)})
+        manifest.append({'unit':path.stem,'path':path.relative_to(ROOT).as_posix(),'sha256':hashlib.sha256(raw).hexdigest(),'lines':len(text.splitlines()),'evidence_rows':len(evidence)})
     for p in (ROOT/'examples').iterdir():
         if p.suffix in ('.lpi','.lpr','.pas'):
             dest=DOC/'assets'/'examples'/p.name; dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,dest)

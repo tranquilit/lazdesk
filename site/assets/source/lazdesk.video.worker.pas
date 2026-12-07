@@ -14,25 +14,31 @@ uses
   lazdesk.codec,
   lazdesk.processing,
   lazdesk.tiles,
-  lazdesk.compositor;
+  lazdesk.compositor,
+  lazdesk.transport;
 
 type
+  /// Immutable encoding input containing current/base frames, damage and consumer requirements.
   TLdEncodeJob = record
     Current, Previous: TLdFrame;
+    Damage: TLdFrameDamage;
     ForceFull, NeedFull: Boolean;
     MaxDeltaBytes: Integer;
     UseTileCache: Boolean;
     Bases, RefreshBases: array of QWord;
   end;
 
+  /// Serialized video update for a particular consumer base sequence.
   TLdVideoVariant = record
     BaseSequence: QWord;
     Status: TLdStatus;
     Data: RawByteString;
   end;
+
+  /// Collection of prepared variants for different acknowledged bases.
   TLdVideoVariants = array of TLdVideoVariant;
 
-  // Media serialization only: no session, socket or protocol envelope.
+  /// Media serialization only: no session, socket or protocol envelope.
   TLdPreparedVideo = record
     Frame: TLdFrame;
     BaseSequence: QWord;
@@ -42,6 +48,7 @@ type
     Variants: TLdVideoVariants;
   end;
 
+  /// Decode request containing a full image or a delta and its base frame.
   TLdDecodeJob = record
     Base: TLdFrame;
     Full: TLdEncoded;
@@ -49,9 +56,10 @@ type
     IsDelta: Boolean;
   end;
 
+  /// Lifecycle states of the single-slot video worker job.
   TLdVideoJobState = (vjsIdle, vjsQueued, vjsRunning, vjsDone);
 
-  // A bounded single-job worker. The owner submits an immutable snapshot
+  /// A bounded single-job worker. The owner submits an immutable snapshot
   // and retrieves the result. No native desktop, LCL or transport calls.
   // Codec/detector implementations must support exclusive use on a worker
   // thread; their owner must not call them between Submit and Take.
@@ -62,16 +70,24 @@ type
     fJobState: TLdVideoJobState;
     fWorkStatus: TLdStatus;
     fWorkerStarted: Boolean;
+    /// Initialize the synchronization state of a suspended single-job worker.
     constructor Create;
+    /// Start the initialized worker after its subclass is ready.
     procedure StartWorker;
+    /// Terminate and join the worker before releasing its resources.
     procedure StopWorker;
+    /// Process queued jobs and publish their results under the job synchronization contract.
     procedure Execute; override;
+    /// Execute the current job exclusively on the worker thread.
     function Work: TLdStatus; virtual; abstract;
   public
+    /// Stop the worker and release synchronization resources.
     destructor Destroy; override;
+    /// Report whether the job slot is occupied.
     function Busy: Boolean;
   end;
 
+  /// Single-job worker owning the encoder, damage detector and optional tile cache.
   TLdEncodeWorker = class(TLdVideoJobThread)
   private
     fEncoder: ILdEncoder;
@@ -79,16 +95,29 @@ type
     fTiles: TLdTileCache;
     fJob: TLdEncodeJob;
     fResult: TLdPreparedVideo;
+    fResetCache: Boolean;
+    fTileStats: TLdTileCacheStats;
   protected
+    /// Execute the current job exclusively on the worker thread.
     function Work: TLdStatus; override;
   public
+    /// Initialize and start an encoding worker with optional tile retention budget.
     constructor Create(const Encoder: ILdEncoder; const Detector: ILdDamageDetector;
-      TileSize: Integer = 256);
+      TileSize: Integer = 256; const Budget: ILdQueueBudget = nil);
+    /// Join the worker before releasing encoder and cache resources.
     destructor Destroy; override;
+    /// Idle cache is released immediately. If encoding is in flight, release
+    // it at Take; the caller must discard an obsolete prepared result.
+    procedure ResetCache;
+    /// Return the last published tile-cache statistics.
+    function TileStats: TLdTileCacheStats;
+    /// Submit a job only when the worker slot is available.
     function Submit(const Job: TLdEncodeJob): Boolean;
+    /// Retrieve a completed job result and release the slot; false if no result is ready.
     function Take(out Status: TLdStatus; out Video: TLdPreparedVideo): Boolean;
   end;
 
+  /// Single-job worker owning the decoder and composition state.
   TLdDecodeWorker = class(TLdVideoJobThread)
   private
     fDecoder: ILdDecoder;
@@ -97,17 +126,24 @@ type
     fJob: TLdDecodeJob;
     fResult: TLdFrame;
   protected
+    /// Execute the current job exclusively on the worker thread.
     function Work: TLdStatus; override;
   public
+    /// Initialize and start a decoding worker using the supplied decoder.
     constructor Create(const Decoder: ILdDecoder);
+    /// Submit a job only when the worker slot is available.
     function Submit(const Job: TLdDecodeJob): Boolean;
+    /// Retrieve a completed job result and release the slot; false if no result is ready.
     function Take(out Status: TLdStatus; out Frame: TLdFrame): Boolean;
   end;
 
+/// Prepare serialized full and/or differential updates for an encoding job.
 function PrepareVideo(const Job: TLdEncodeJob; const Encoder: ILdEncoder;
   const Detector: ILdDamageDetector; out Video: TLdPreparedVideo): TLdStatus;
+/// Prepare updates using the tile cache and the requested consumer base sequences.
 function PrepareCachedVideo(const Job: TLdEncodeJob; const Encoder: ILdEncoder;
   Cache: TLdTileCache; out Video: TLdPreparedVideo): TLdStatus;
+/// Decode a full or differential video job into a portable frame.
 function DecodeVideo(const Job: TLdDecodeJob; const Decoder: ILdDecoder;
   out Frame: TLdFrame): TLdStatus;
 
@@ -178,11 +214,11 @@ var
 begin
   Video := Default(TLdPreparedVideo);
   if (Cache = nil) or (Encoder = nil) or not ValidFrame(Job.Current) or
-     (Length(Job.Bases) > 8) or (Job.MaxDeltaBytes < 64) then
+     (Length(Job.Bases) > LDMaxPeers) or (Job.MaxDeltaBytes < 64) then
     Exit(lsInvalid);
   if Job.ForceFull then
     Cache.Reset;
-  Result := Cache.Update(Job.Current, Encoder, Snapshot);
+  Result := Cache.Update(Job.Current, Encoder, Job.Damage, Snapshot);
   if Result <> lsOk then
     Exit;
   Video.Frame := Job.Current;
@@ -383,14 +419,14 @@ begin
 end;
 
 constructor TLdEncodeWorker.Create(const Encoder: ILdEncoder;
-  const Detector: ILdDamageDetector; TileSize: Integer);
+  const Detector: ILdDamageDetector; TileSize: Integer; const Budget: ILdQueueBudget);
 begin
   inherited Create;
   if (Encoder = nil) or (Detector = nil) then
     raise ELazDesk.Create('Missing encode worker components');
   fEncoder := Encoder;
   fDetector := Detector;
-  fTiles := TLdTileCache.Create(TileSize);
+  fTiles := TLdTileCache.Create(TileSize, Budget);
   StartWorker;
 end;
 
@@ -400,6 +436,33 @@ begin
   StopWorker;
   fTiles.Free;
   inherited Destroy;
+end;
+
+procedure TLdEncodeWorker.ResetCache;
+begin
+  EnterCriticalSection(fJobLock);
+  try
+    if fJobState = vjsIdle then
+    begin
+      fTiles.Reset;
+      fTileStats := fTiles.Stats;
+      fResetCache := False;
+    end
+    else
+      fResetCache := True;
+  finally
+    LeaveCriticalSection(fJobLock);
+  end;
+end;
+
+function TLdEncodeWorker.TileStats: TLdTileCacheStats;
+begin
+  EnterCriticalSection(fJobLock);
+  try
+    Result := fTileStats;
+  finally
+    LeaveCriticalSection(fJobLock);
+  end;
 end;
 
 function TLdEncodeWorker.Submit(const Job: TLdEncodeJob): Boolean;
@@ -430,6 +493,12 @@ begin
     end;
   finally
     fJob := Default(TLdEncodeJob);
+    EnterCriticalSection(fJobLock);
+    try
+      fTileStats := fTiles.Stats;
+    finally
+      LeaveCriticalSection(fJobLock);
+    end;
   end;
 end;
 
@@ -446,6 +515,12 @@ begin
       Status := fWorkStatus;
       Video := fResult;
       fResult := Default(TLdPreparedVideo);
+      if fResetCache then
+      begin
+        fTiles.Reset;
+        fTileStats := fTiles.Stats;
+        fResetCache := False;
+      end;
       fJobState := vjsIdle;
     end;
   finally

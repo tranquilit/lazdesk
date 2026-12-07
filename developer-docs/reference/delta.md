@@ -22,23 +22,25 @@ end;
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.delta.pas) · interface ends before line 24.
+[Read the complete Pascal source](../assets/source/lazdesk.delta.pas) · interface ends before line 26.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
 ```pascal
 uses
+  SysUtils,
   lazdesk.core,
   lazdesk.processing,
   lazdesk.codec,
   lazdesk.compositor;
 
-// A delta is a typed media update, independent of the session or network.
+/// A delta is a typed media update, independent of the session or network.
 // Each patch is independently decodable. Temporal codecs are excluded.
 // lsAgain: no damage. lsFull: prefer a full frame (too much damage/data).
 function EncodeDelta(const Current, Previous: TLdFrame; const Detector: ILdDamageDetector;
   const Encoder: ILdEncoder; MaxBytes: Integer; out Update: TLdEncodedUpdate): TLdStatus;
 
+/// Decode and apply an update to a matching base, returning a full frame.
 function ApplyEncodedDelta(const Update: TLdEncodedUpdate; const Decoder: ILdDecoder;
   const Compositor: ILdCompositor): TLdStatus;
 ```
@@ -49,7 +51,7 @@ Direct status literals and explicit raises in matching implementation routines (
 
 | Implementation | Line | Direct status literals | Explicit raises |
 |---|---:|---|---|
-| `EncodeDelta` | 26 | lsAgain, lsFull, lsInvalid, lsOk | — |
-| `ApplyEncodedDelta` | 76 | lsInvalid | — |
+| `EncodeDelta` | 28 | lsAgain, lsFull, lsInvalid, lsOk | — |
+| `ApplyEncodedDelta` | 78 | lsInvalid | — |
 
 <!-- END GENERATED API -->

@@ -16,29 +16,48 @@ if Comp.Snapshot(F) then SavePpm('result.ppm', F);
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.compositor.pas) · interface ends before line 29.
+[Read the complete Pascal source](../assets/source/lazdesk.compositor.pas) · interface ends before line 48.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
 ```pascal
 uses
-  lazdesk.core;
+  lazdesk.core,
+  lazdesk.codec;
 
 type
+  /// Decoded frame patch with destination coordinates.
   TLdPatch = record
     Area: TLdRect;
     Frame: TLdFrame;
   end;
+
+  /// Collection of decoded patches applied to a compositor.
   TLdPatches = array of TLdPatch;
+
+  /// Stateful image compositor maintaining a full frame and its delta reference.
   ILdCompositor = interface
     ['{6B4C41F2-7FC8-4A96-AFD8-197F42A61A25}']
+    /// Replace the compositor's current base with a complete frame.
     function Reset(const Frame: TLdFrame): TLdStatus;
+    /// Apply validated patches relative to the supplied base sequence.
     function Apply(BaseSequence, NewSequence: QWord; const Patches: TLdPatches): TLdStatus;
+    /// Return the current composited frame.
     function Snapshot(out Frame: TLdFrame): Boolean;
   end;
 
+  /// Optional accelerated composition. A decode error invalidates a pooled
+  // canonical base; no partially decoded snapshot can be returned.
+  ILdEncodedCompositor = interface
+    ['{553B9C64-58CF-4BC6-B20B-7A017635F108}']
+    /// Decode and apply an encoded update to its matching compositor base.
+    function ApplyEncoded(const Update: TLdEncodedUpdate;
+      const Decoder: ILdRegionDecoder): TLdStatus;
+  end;
+
+/// Create a portable compositor for full and differential frames.
 function CreateCompositor: ILdCompositor;
-// Private canonical surface with reusable immutable presentation snapshots.
+/// Private canonical surface with reusable immutable presentation snapshots.
 function CreatePooledCompositor: ILdCompositor;
 ```
 
@@ -48,7 +67,8 @@ Direct status literals and explicit raises in matching implementation routines (
 
 | Implementation | Line | Direct status literals | Explicit raises |
 |---|---:|---|---|
-| `TLdCompositor.Reset` | 61 | lsInvalid, lsOk | — |
-| `TLdCompositor.Apply` | 75 | lsInvalid, lsOk | — |
+| `TLdCompositor.Reset` | 82 | lsInvalid, lsOk | — |
+| `TLdCompositor.Apply` | 96 | lsInvalid, lsOk | — |
+| `TLdCompositor.ApplyEncoded` | 138 | lsInvalid, lsOk, lsUnsupported | — |
 
 <!-- END GENERATED API -->

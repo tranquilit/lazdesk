@@ -1,20 +1,30 @@
-# Roadmap — v0.4.1
+# Roadmap — 0.7.0-dev
 
-Priorities below describe source state and exit criteria, not release dates. Stabilize P0 before adding features. The reference applications remain examples of library composition.
+This development snapshot completes the common SDK session lifecycle. See `docs/SDK-STATUS.md` for the detailed delivery ledger; implementation does not imply a successful compile or measured performance improvement.
 
-| Priority | Work | Exit criteria |
-|---|---|---|
-| P0.1 | Compilation and regression | Build packages, 18 examples, 3 apps; execute native/GUI tests on Windows and X11, then Wayland/macOS |
-| P0.2 | Shared/dynamic control | Verify shared key/button references, AltGr, native errors and disconnects on real desktops |
-| P0.3 | Safe desktop recovery | Recover same authorized context after temporary unavailability, never after identity revocation; fresh ACK before input; UAC safety |
-| P0.4 | Transport reliability | Measure delays, queue pressure, disconnect causes and memory; slow/fast peers, credit correctness |
-| P1.1 | Remote session recording | **Partial, pending execution:** bounded async observers, hot attach/detach, opt-in tracks and connection markers; structured participant IDs remain |
-| P1.2 | Clipboard | **Implemented, pending execution:** optional polling, anti-echo, baseline and local conflict priority; real backend busy tests remaining |
-| P1.3 | Native capture worker | **Partial, pending execution:** opt-in Windows/X11 context worker and timing; guard/input RPCs still wait; nonblocking scheduling and OS validation remain |
-| P1.4 | Multi-display and usability | **Partial:** local monitor placement and grouped v8 shortcut requests implemented; native cursor, safe hotplug and platform coverage remain |
-| P1.5 | Video instrumentation | **Partial:** worker timings, recorder queue pressure, existing timing counters and horizontal damage grouping; end-to-end latency/CPU/RSS, cached region regrouping and multiple logical updates remain |
-| P2.1 | Adaptive profiles and codecs | Shared per-profile FPS/quality/size and codec negotiation, mapped input, portable lossless codec candidate |
-| P2.2 | Distribution | Reproducible optional/static dependencies, OS/architecture builds and license review |
-| P2.3 | Standard video and playback | AVI/MJPEG, optional MP4 export, encrypted GUI playback, persistent/asynchronous index |
+| Area | State |
+|---|---|
+| CPU surface views, leases and stride | Implemented; existing engine still uses TLdFrame in many paths |
+| Native display sources | Windows GDI/DXGI read-only open by enumerated identity; explicit display sets reuse and compose requested sources; opt-in authorized SDK routing; no separate per-display cadence |
+| Damage | DXGI hints, sample/selection, exact predecessor, composed display damage and tile cache; other backends pending |
+| JPEG | Workspace reuse and private direct-region compositor path; validation pending |
+| Fragment cancellation | Protocol v9; unsent fragments only |
+| OpenDirect | Worker-owned async connector and certificates; stress validation pending |
+| Resource accounting | Partial: queues (including WebSocket receives), retained feed, recorder jobs, optional surface leases, retained tile cache |
+| Desktop access | Last native-check metadata reaches feed/readers/selections; host revocation latch and optional Windows notification forwarding; native monitor/registration still pending |
+| Recording | Incremental/authenticated indexes; opt-in compatible independent full frames; LDREC002 unchanged |
+| SDK | Live configuration, probes, native service bundles, managed preview/recording, queued admissions, viewer states and clipboard sync; reference server/client use facades |
+| Organization | Separate server/client/session types; facade retained; new focused regression suites |
+| CI | Cross-platform compile/test definitions; native runtime validation pending |
 
-Existing code has portable pipelines, JPEG Pascal, independent fragments, pooled compositor, differential video, LDREC002, real local capture, multi-track viewer and shared control. Native validation remains outstanding. Do not imply support for capabilities not implemented.
+## Remaining engineering and acceptance work
+
+- Compile and run all Pascal, native, certificate and GUI tests. Run Windows independent display-set, live reconfiguration, recording reuse and guard revocation acceptance scenarios.
+- Implement GPU-backed surfaces, per-display cadences and noncomposited surface routing, native multisurface support beyond Windows and full integration of leases and native damage hints across platforms.
+- Finish native event registration/monitoring and centralize access validation without weakening revocation; bound native startup/shutdown safely.
+- Implement temporal H264 with a negotiated reference/recovery model, dynamic codec changes and improved refresh scheduling.
+- Finish global memory accounting, native transport stress validation and safe cancellation across adapters.
+- Extend recording reuse beyond compatible complete frames where the reference chain permits it; independent recording still has its own encoder.
+- Validate migrated applications; advanced server_gui still uses low-level composition. Complete remaining large-unit/test-suite splits, example organization and native performance/CI coverage. Run the new 1/2/8-peer and delayed-poll benchmarks and establish measured native baselines and thresholds.
+
+Protocol v9 and LDREC002 are unchanged from 0.6.0-dev. Upgrade both endpoints when migrating from v8. The relay can remain unchanged when its rendezvous/transport implementation is compatible. Existing Pascal unit names are retained; recompile all dependent packages.

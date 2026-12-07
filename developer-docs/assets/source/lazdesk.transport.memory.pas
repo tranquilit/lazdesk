@@ -8,6 +8,7 @@ interface
 uses
   lazdesk.transport;
 
+/// Create two connected in-memory message transports for portable tests and local sessions.
 procedure CreateMemoryPair(out A, B: ILdTransport; Capacity: Integer = 16);
 
 implementation

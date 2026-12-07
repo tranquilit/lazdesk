@@ -4,30 +4,30 @@
     <Name Value="LazDeskCompat" />
     <Type Value="RunTimeOnly" />
     <AutoUpdate Value="AsNeeded" />
-    <Description Value="LazDesk Next runtime package" />
-    <Version Major="0" Minor="4" Release="1" />
+    <Description Value="LazDesk runtime package" />
+    <Version Major="0" Minor="7" Release="0" />
     <CompilerOptions>
       <Version Value="11" />
       <SearchPaths>
-        <OtherUnitFiles Value="../src;../vendor/lazdesk/shared" />
+        <OtherUnitFiles Value="../src/platform/shared" />
         <UnitOutputDirectory Value="lib/LazDeskCompat/$(TargetCPU)-$(TargetOS)" />
       </SearchPaths>
     </CompilerOptions>
     <Files>
       <Item>
-        <Filename Value="../vendor/lazdesk/shared/kvm_frame.pas" />
+        <Filename Value="../src/platform/shared/kvm_frame.pas" />
         <UnitName Value="kvm_frame" />
       </Item>
       <Item>
-        <Filename Value="../vendor/lazdesk/shared/kvm_surface.pas" />
+        <Filename Value="../src/platform/shared/kvm_surface.pas" />
         <UnitName Value="kvm_surface" />
       </Item>
       <Item>
-        <Filename Value="../vendor/lazdesk/shared/kvm_wire.pas" />
+        <Filename Value="../src/platform/shared/kvm_wire.pas" />
         <UnitName Value="kvm_wire" />
       </Item>
       <Item>
-        <Filename Value="../vendor/lazdesk/shared/kvm_extwire.pas" />
+        <Filename Value="../src/platform/shared/kvm_extwire.pas" />
         <UnitName Value="kvm_extwire" />
       </Item>
     </Files>

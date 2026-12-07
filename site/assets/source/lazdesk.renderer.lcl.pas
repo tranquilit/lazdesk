@@ -21,7 +21,7 @@ uses
   {$ENDIF};
 
 type
-  // All calls must run on LCL main thread. The form owns TLdView. Release
+  /// All calls must run on LCL main thread. The form owns TLdView. Release
   // every sink referring to it before destroying it.
   TLdView = class(TCustomControl)
   private
@@ -45,33 +45,51 @@ type
     function MapArea(const Area: TLdRect): TRect;
     procedure InvalidateArea(const Area: TLdRect);
   protected
+    /// Render the current image and cursor into the LCL control.
     procedure Paint; override;
+    /// Observe component notifications, including changes to linked views.
     procedure Notification(AComponent: TComponent; Operation: TOperation); override;
   public
+    /// Create the LCL view and initialize its presentation resources.
     constructor Create(AOwner: TComponent); override;
+    /// Release bitmap, cursor and linked-view resources.
     destructor Destroy; override;
+    /// Present a complete frame on the LCL owner thread.
     function Present(const F: TLdFrame): TLdStatus;
+    /// Present a frame using region updates when the existing base matches.
     function PresentUpdate(const F: TLdFrame; BaseSequence: QWord;
       const Areas: TLdRects): TLdStatus;
+    /// Update the displayed remote cursor without replacing the frame.
     function PresentCursor(const ACursor: TLdCursor): TLdStatus;
+    /// Discard the current image and cursor and invalidate the view.
     procedure Clear;
-    // Secondary views share the source's immutable frame and persistent
+    /// Secondary views share the source's immutable frame and persistent
     // bitmap/DIB. They never decode, allocate a full bitmap, or own a sink.
     procedure SetSource(Source: TLdView);
+    /// Select a pixel viewport of the current source image.
     procedure SetViewport(const Area: TLdRect; AEnabled: Boolean);
-    // Fuse selected captured-pixel rectangles; unselected pixels remain black.
+    /// Fuse selected captured-pixel rectangles; unselected pixels remain black.
     procedure SetViewports(const Areas: TLdRects);
+    /// Return the current frame sequence visible to this view.
     function FrameSequence: QWord;
+    /// Return the dimensions of the view's source frame.
     function FrameDimensions(out W, H: Integer): Boolean;
+    /// Map a control-local point into normalized source-frame coordinates.
     function MapPoint(X, Y: Integer; Clamp: Boolean; out NX, NY: Word): Boolean;
   published
+    /// Inherited LCL mouse-motion event.
     property OnMouseMove;
+    /// Inherited LCL mouse-button press event.
     property OnMouseDown;
+    /// Inherited LCL mouse-button release event.
     property OnMouseUp;
+    /// Inherited LCL mouse-wheel event.
     property OnMouseWheel;
+    /// Inherited LCL focus-exit event.
     property OnExit;
   end;
 
+/// Create a frame sink borrowing the supplied TLdView; release it before destroying the view.
 function CreateLclRenderer(View: TLdView): ILdFrameSink;
 
 implementation
@@ -86,11 +104,12 @@ uses
   lazdesk.processing;
 
 type
-  TLdLclRenderer = class(TInterfacedObject, ILdFrameSink, ILdCursorSink, ILdFrameUpdateSink)
+  TLdLclRenderer = class(TInterfacedObject, ILdFrameSink, ILdCursorSink, ILdFrameUpdateSink, ILdFrameClearSink)
   private
     FView: TLdView;
   public
     constructor Create(View: TLdView);
+    procedure ClearFrame;
     function Consume(const Frame: TLdFrame): TLdStatus;
     function ConsumeUpdate(const Frame: TLdFrame; BaseSequence: QWord;
       const Areas: TLdRects): TLdStatus;
@@ -607,7 +626,7 @@ begin
        (PY >= Rgn.Y) and (PY < Rgn.Y + Rgn.H) then
       Exit(True);
   end;
-  Result := False; // masked monitor / hole in the selected fusion
+  Result := False;  // masked monitor / hole in the selected fusion
 end;
 
 constructor TLdLclRenderer.Create(View: TLdView);
@@ -616,6 +635,11 @@ begin
   if View = nil then
     raise ELazDesk.Create('Missing LCL view');
   FView := View;
+end;
+
+procedure TLdLclRenderer.ClearFrame;
+begin
+  FView.Clear;
 end;
 
 function TLdLclRenderer.Consume(const Frame: TLdFrame): TLdStatus;

@@ -1,3 +1,27 @@
+# Current delivery: 0.7.0-dev
+
+See [SDK status](SDK-STATUS.md) and [validation log](validation-sdk-run.txt). Protocol 9 and LDREC002 are unchanged. `test_sdk_facade` and updated tunnel regression are supplied; compile and run before release.
+
+# Historical delivery: 0.6.3-dev
+
+See [implementation status](ROUTING-STATUS.md) and [validation log](validation-routing-run.txt). Protocol 9, LDREC002 and the original MIT license remain unchanged. Portable regressions are in `test_display_sets`; `routed_preview` is a Windows manual example. Compilation, native display/session tests and benchmark measurements remain required.
+
+# Historical delivery: 0.6.2-dev
+
+See [implementation status](RESOURCE-STATUS.md) and [validation log](validation-resource-run.txt).
+
+# Historical delivery: 0.6.1-dev
+
+See [implementation status](CONTINUATION-STATUS.md) and [validation log](validation-continuation-run.txt). Protocol 9 and LDREC002 are unchanged. The new SDK configuration and recording regression programs are wired into both `build.py test` and `build.py sdk`. The Pascal suite and native acceptance scenarios still require a toolchain.
+
+# Historical delivery: 0.6.0-dev
+
+See [implementation status](NEXT-STATUS.md) and [validation log](validation-next-run.txt). Protocol v9 requires both endpoints to be upgraded; LDREC002 is unchanged. Pascal and native tests are not executed in this delivery environment.
+
+# Historical delivery: 0.5.0-dev
+
+See [implementation status](REFACTOR-STATUS.md) and [actual validation log](validation-refactor-run.txt). The sections below describe prior snapshots. The Pascal and native application suites have not been executed for 0.5.0-dev.
+
 # Validation et priorités - version 0.4.1
 
 ## Tranche 0.4.1 : recorder asynchrone, contexte natif et raccourcis
@@ -213,8 +237,8 @@ Contrôle structurel effectué ; aucune compilation Pascal dans cet environnemen
 
 Recette manuelle :
 
-1. Recompiler le bridge `sh vendor/lazdesk/native/session/build.sh`, puis le projet serveur dans Lazarus (recompiler les unités). Vérifier que le nouveau `.so` est à côté de l'exécutable.
-2. Depuis un terminal de la session XRDP, utiliser `./LazDeskNextServer --no-tls --backend=auto --codec=raw --fps=15` et saisir `SHARE`. Le diagnostic attendu contient `Verified logind session` et une source `PID`, `XDG_SESSION_ID + DISPLAY` ou `UID + DISPLAY`. Tester la vue seule avant le contrôle.
+1. Recompiler le bridge `sh native/session/build.sh`, puis le projet serveur dans Lazarus (recompiler les unités). Vérifier que le nouveau `.so` est à côté de l'exécutable.
+2. Depuis un terminal de la session XRDP, utiliser `./LazDeskServer --no-tls --backend=auto --codec=raw --fps=15` et saisir `SHARE`. Le diagnostic attendu contient `Verified logind session` et une source `PID`, `XDG_SESSION_ID + DISPLAY` ou `UID + DISPLAY`. Tester la vue seule avant le contrôle.
 3. Si aucun candidat n'est trouvé, vérifier `echo "$DISPLAY"`, `loginctl list-sessions` et, pour la session concernée, `loginctl show-session <id> -p User -p Class -p Type -p Display -p State -p Active -p LockedHint`. Ne pas modifier artificiellement DISPLAY ou XDG_SESSION_ID pour contourner une absence de métadonnées.
 4. Tester avec plusieurs sessions du même utilisateur (locale et RDP), verrouiller le bureau partagé et vérifier la révocation. Tester la fermeture/déconnexion XRDP et documenter les transitions réellement visibles de logind ; si elles ne sont pas fiables, ne pas considérer ce backend comme validé pour le partage distant.
 5. Tester ensuite le mode tunnel sans `--allow-unverified-session`. Aucun changement de politique d'autorisation ou du protocole réseau n'est requis.
@@ -233,7 +257,7 @@ Recette manuelle :
 - Les 81 fichiers Pascal/programmes d'origine et leur fichier d'inclusion ont été comparés lexicalement entre l'état corrigé et l'état formaté (chaînes, commentaires, directives et instructions identiques). Les onze fichiers natifs C/C++/Objective-C ont également conservé leurs tokens de code. Les scripts Python ont été réorganisés ; leurs syntaxes et les projets générés ont été vérifiés.
 - Le contrôle structurel passe (30 unités nouvelles, 82 fichiers Pascal/programmes avec le nouveau test, 281 références vérifiées, 8 paquets). Les deux exécutables et les tests Pascal **restent à compiler/exécuter** ; `fpc` et `lazbuild` sont absents.
 
-Recette : recompiler tous les paquets et applications depuis cette archive propre. Sur Linux, compiler le bridge avec `sh vendor/lazdesk/native/session/build.sh` et utiliser le serveur depuis `applications/server`. Tester le refus normal d'un garde inconnu, puis `--no-tls --allow-unverified-session` en lecture seule ; vérifier que l'arrêt n'entraîne plus d'Access Violation. L'option sans vérification n'autorise jamais un bureau explicitement interdit. Exécuter `python tools/build.py x11` (FPC, bibliothèques X11 et Xvfb requis) : le test ouvre/ferme plusieurs connexions isolées, interroge RandR et XFixes et vérifie la génération de connexion. Les suites de la version précédente restent à lancer.
+Recette : recompiler tous les paquets et applications depuis cette archive propre. Sur Linux, compiler le bridge avec `sh native/session/build.sh` et utiliser le serveur depuis `applications/server`. Tester le refus normal d'un garde inconnu, puis `--no-tls --allow-unverified-session` en lecture seule ; vérifier que l'arrêt n'entraîne plus d'Access Violation. L'option sans vérification n'autorise jamais un bureau explicitement interdit. Exécuter `python tools/build.py x11` (FPC, bibliothèques X11 et Xvfb requis) : le test ouvre/ferme plusieurs connexions isolées, interroge RandR et XFixes et vérifie la génération de connexion. Les suites de la version précédente restent à lancer.
 
 ## Historique 0.2.0
 
@@ -280,3 +304,30 @@ Recette : recompiler tous les paquets et applications depuis cette archive propr
 | P3 | CI multiplateforme, fuzzing, packaging statique, documentation et licences | A poursuivre |
 
 La priorite est de valider la nouvelle version avant de construire les codecs temporels et la reconnexion sur ces contrats. Le protocole v7 est incompatible avec les versions précédentes ; aucune migration automatique des connexions. Les sources et tests fournis ne sont pas une certification.
+
+## Evolution capture mutualisee
+
+Pour la capture mutualisee: `python tools/build.py test` puis `python tools/build.py examples-smoke`. Voir `validation-sharing-run.txt` pour le resultat effectif de cette livraison; compiler ensuite les applications et le GUI sur la cible.
+
+## Révision 0.4.1 : certificats et documentation
+
+- Correction du placement de `FOnDiagnostic` dans `TLdRemoteServer` ; contrôle statique de la déclaration des champs ajouté à `tools/check_sources.py`.
+- Tests Pascal ajoutés : certificats mutuels corrects, certificat de vérification incorrect dans chaque sens, signature manquante, signature unidirectionnelle et chargement de fichiers. À exécuter avec `python tools/build.py tunnel --mormot /chemin/mORMot2` ; ils n'ont pas été exécutés dans cet environnement.
+- Voir `docs/validation-certificates-run.txt` pour les commandes et résultats réels. Protocole v8 inchangé ; ni FPC ni Lazarus disponibles. Site HTML hors ligne régénéré, build Material non validé.
+
+
+## Correctif du guard Windows (console physique, 0.4.1)
+
+La voie console ne doit plus appeler `WTSQuerySessionInformationW` ; aucune modification du cache, du contrôle après acquisition, de l'autorisation distante ou du protocole. Les tests de contrat Python ne remplacent pas les essais natifs suivants (à réaliser sur Windows, avec consentement local) :
+
+| Scénario | Résultat attendu |
+|---|---|
+| GDI puis DXGI, console physique, capture seule puis preview et deux clients, avec ou sans worker | Images valides, aucune exception 1722 provenant de WindowsDesktopAccess/WTSQuerySessionInformationW pendant le fonctionnement stable |
+| Console physique, TermService arrêté si la politique de la machine de test l'autorise | La capture locale ne dépend pas de cet appel RPC ; aucune activation RDP nécessaire |
+| Win+L, bureau sécurisé UAC, changement d'utilisateur | Refus/invalidation du partage et aucune reprise automatique de la source révoquée |
+| Session 0 ou desktop non interactif | Refus |
+| RDP actif | WTSActive et contrôles du bureau requis ; la voie WTS reste présente |
+| Déconnexion RDP, service WTS indisponible ou réponse non valide | Refus/invalidation ; ne pas accepter le seul succès de OpenInputDesktop |
+| Attachement console modifié au cours du contrôle | Refus de la vérification si le changement est détecté par la seconde lecture |
+
+Vérifier également la libération des entrées, les images déjà en file et la journalisation. La disparition des logs d'exception ne suffit pas à valider le garde. Les tests natifs et la compilation Pascal de ce correctif restent à effectuer.

@@ -13,26 +13,32 @@
     <BuildModes>
       <Item Name="Default" Default="True" />
     </BuildModes>
-    <RequiredPackages>
-      <Item>
-        <PackageName Value="LazDeskCore" />
-      </Item>
-      <Item>
-        <PackageName Value="LazDeskCodecs" />
-      </Item>
-      <Item>
-        <PackageName Value="LazDeskLCL" />
-      </Item>
-      <Item>
-        <PackageName Value="LCL" />
-      </Item>
-    </RequiredPackages>
     <Units>
       <Unit>
         <Filename Value="preview_record.lpr" />
         <IsPartOfProject Value="True" />
       </Unit>
     </Units>
+    <RequiredPackages>
+      <Item>
+        <PackageName Value="LCL" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskCodecs" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskCore" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskEngine" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskLCL" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskSDK" />
+      </Item>
+    </RequiredPackages>
   </ProjectOptions>
   <CompilerOptions>
     <Version Value="11" />

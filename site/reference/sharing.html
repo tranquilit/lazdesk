@@ -1,0 +1,479 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sharing SDK | LazDesk</title><link rel="stylesheet" href="../site.css"></head><body data-root="../"><a class="skip" href="#content">Skip to content</a><header class="topbar"><button class="menu" id="menu" type="button" aria-controls="nav" aria-expanded="false">Menu</button><a class="brand" href="../index.html">LazDesk</a><span class="version">v0.7.0-dev · Developer docs</span><div class="search-wrap"><input type="search" id="search" placeholder="Search documentation…" aria-label="Search documentation" autocomplete="off"><div id="results" class="results" hidden></div></div><button id="theme" class="theme" type="button" aria-label="Toggle color theme">Dark</button></header><div class="layout"><nav class="nav" id="nav" aria-label="Documentation"><small>Documentation</small><ul><li><a href="../index.html">Home</a></li><li><details><summary>Getting started</summary><ul><li><a href="../start/install.html">Installation</a></li><li><a href="../start/quick-start.html">Quick start</a></li><li><a href="../start/migration.html">Migration</a></li></ul></details></li><li><details><summary>Guides</summary><ul><li><a href="../guides/sdk.html">SDK integration</a></li><li><a href="../guides/sdk-advanced.html">Advanced SDK integration</a></li><li><a href="../guides/integration.html">Application integration and lifecycle</a></li><li><a href="../guides/shared-capture.html">Shared capture and live configuration</a></li><li><a href="../guides/full-session.html">Complete remote session</a></li><li><a href="../guides/configuration.html">Configuration and options</a></li><li><a href="../guides/transports.html">Transports</a></li><li><a href="../guides/tunnel-certificates.html">OpenDirect certificate authentication</a></li><li><a href="../guides/rendering.html">Rendering and multi-display</a></li><li><a href="../guides/recording.html">Recording and playback</a></li><li><a href="../guides/examples.html">Example projects</a></li></ul></details></li><li><details open><summary>API reference</summary><ul><li><a href="../reference/index.html">Overview</a></li><li><details open><summary>Core and capture</summary><ul><li><a href="../reference/core.html">Core — types, status and geometry</a></li><li><a href="../reference/capture.html">Capture — source contracts and factories</a></li><li><a href="../reference/capture.feed.html">Shared capture feed</a></li><li><a href="../reference/capture.selection.html">Capture selection</a></li><li><a href="../reference/capture.displays.html">Independent display capture set</a></li><li><a href="../reference/sharing.html" aria-current="page" class="current">Sharing facade</a></li><li><a href="../reference/scheduler.html">Capture scheduler</a></li><li><a href="../reference/settings.html">SDK settings</a></li><li><a href="../reference/viewer.html">Viewer facade</a></li><li><a href="../reference/capture.worker.html">Threaded standalone capture</a></li><li><a href="../reference/desktop.html">Desktop context, guard and revision</a></li><li><a href="../reference/desktop.worker.html">Desktop services worker</a></li><li><a href="../reference/platform.native.html">Native capture, input, cursor and clipboard</a></li></ul></details></li><li><details><summary>Media and pipelines</summary><ul><li><a href="../reference/processing.html">Image processing and damage detection</a></li><li><a href="../reference/codec.html">Codec contracts, RAW and RLE</a></li><li><a href="../reference/codec.jpeg.html">JPEG — Pascal and TurboJPEG</a></li><li><a href="../reference/codec.h264.html">H.264 — optional native bridge</a></li><li><a href="../reference/delta.html">Differential updates</a></li><li><a href="../reference/tiles.html">Versioned tile cache</a></li><li><a href="../reference/compositor.html">Compositor — decoded reconstruction</a></li><li><a href="../reference/surface.html">CPU surface leases</a></li><li><a href="../reference/surface.pool.html">Reusable immutable surfaces</a></li><li><a href="../reference/pipeline.html">Pipelines and branch sinks</a></li><li><a href="../reference/worker.html">Pipeline worker</a></li><li><a href="../reference/flow.html">Adaptive rate policy</a></li><li><a href="../reference/video.worker.html">Asynchronous media jobs</a></li><li><a href="../reference/video.fragments.html">Bounded logical video fragmentation</a></li><li><a href="../reference/metrics.html">Timing counters</a></li></ul></details></li><li><details><summary>Presentation and input</summary><ul><li><a href="../reference/presentation.html">Deferred presentation queue</a></li><li><a href="../reference/renderer.lcl.html">LCL renderer and shared viewports</a></li><li><a href="../reference/renderer.windows.html">Windows persistent DIB</a></li><li><a href="../reference/renderer.ppm.html">PPM image output</a></li><li><a href="../reference/cursor.html">Cursor snapshots and compositing</a></li><li><a href="../reference/input.html">Input events, Unicode and AltGr</a></li><li><a href="../reference/input.shared.html">Shared physical input arbiter</a></li><li><a href="../reference/clipboard.html">Clipboard (text only)</a></li><li><a href="../reference/clipboard.sync.html">Automatic clipboard synchronization</a></li></ul></details></li><li><details><summary>Network and security</summary><ul><li><a href="../reference/transport.html">Transport and bounded mailboxes</a></li><li><a href="../reference/transport.buffered.html">Buffered transport</a></li><li><a href="../reference/transport.memory.html">In-process memory transport</a></li><li><a href="../reference/transport.websocket.html">WebSocket client and listener</a></li><li><a href="../reference/transport.direct.html">Host-owned OpenDirect transport</a></li><li><a href="../reference/tunnel.relay.html">Demonstration rendezvous relay</a></li><li><a href="../reference/tunnel.websocket.html">WebSocket tunnel rendezvous</a></li><li><a href="../reference/security.html">Authentication, authorization and protection contracts</a></li><li><a href="../reference/security.mormot.html">AES-GCM storage protection and random tokens</a></li><li><a href="../reference/protocol.html">Protocol envelope v9</a></li><li><a href="../reference/serialization.html">Portable little-endian serialization</a></li><li><a href="../reference/session.html">Remote sessions — compatibility API</a></li><li><a href="../reference/session.types.html">Session types</a></li><li><a href="../reference/session.server.html">Session server</a></li><li><a href="../reference/session.client.html">Session client</a></li></ul></details></li><li><details><summary>Recording</summary><ul><li><a href="../reference/recording.html">LDREC writer, reader and playback</a></li><li><a href="../reference/recording.capture.html">Record an authorized capture</a></li><li><a href="../reference/recording.session.html">Remote session recording</a></li><li><a href="../reference/recording.timeline.html">Event timeline and track classification</a></li></ul></details></li><li><details><summary>Convenience</summary><ul><li><a href="../reference/runtime.html">Runtime registration aggregator</a></li><li><a href="../reference/full.html">Full library aggregator</a></li></ul></details></li></ul></details></li><li><details><summary>Technical reference</summary><ul><li><a href="../technical/coding-style.html">Coding style</a></li><li><a href="../technical/performance.html">Performance</a></li><li><a href="../technical/platforms.html">Platform support</a></li><li><a href="../technical/threading.html">Threading and ownership</a></li><li><a href="../technical/protocol.html">Protocol v9</a></li><li><a href="../technical/ldrec.html">LDREC format</a></li><li><a href="../technical/troubleshooting.html">Troubleshooting</a></li><li><a href="../technical/validation.html">Validation</a></li><li><a href="../technical/roadmap.html">Roadmap</a></li></ul></details></li></ul></nav><main class="content" id="content"><div class="crumb">API reference / Core and capture / Sharing facade</div><h1 id="sharing-sdk">Sharing SDK<a class="anchor" aria-label="Link to section" href="#sharing-sdk">#</a></h1>
+<p><code>TLdSharing</code> is the portable owner-thread host facade. It owns the feed, scheduler, managed previews, remote server, queued connection attempts and managed recording lifetimes. <code>Create(Options)</code> creates and owns the capture; the explicit <code>Create(Source, Options, OwnSource)</code> overload selects physical-source ownership; <code>Create(Services, Options, OwnSource=True)</code> retains the supplied same-context native services. <code>StartDesktopSharing</code> uses those services. Explicit input/clipboard/cursor and encoder overloads remain available. Native services and authorization are separate: a user must approve the actual desktop and the policy must grant the requested rights. The legacy source/FPS constructor is still supported; it leaves the source owned by the caller.</p>
+<p><code>Prepare</code> is a pollable readiness operation, not a capture loop. Call <code>Step</code> repeatedly in one owner thread. <code>lsAgain</code> requests acquisition or means idle; a normal <code>lsFull</code> can report backpressure. Capture errors stop the authorized context, while an isolated server error may leave local preview usable. <code>Server</code> is a borrowed advanced-access pointer, invalid on stop, and should not be needed by normal SDK hosts. <code>SetListener</code>, <code>EnableAdaptive</code>, <code>SetDiagnostic</code>, <code>SetPeerEvents</code>, <code>ClientCount</code>, <code>Peers</code>, <code>GetPeerInfo</code> and <code>Stats</code> expose common server operations. Register callbacks after start and before admission; read-only owner-thread notifications, no mutation or destruction in callbacks. Callbacks must not outlive their host.</p>
+<h2 id="sdk-configuration-managed-consumers-and-ownership">SDK configuration, managed consumers and ownership<a class="anchor" aria-label="Link to section" href="#sdk-configuration-managed-consumers-and-ownership">#</a></h2>
+<p>The new constructor accepts <code>TLdSharingOptions</code> and creates/owns the physical source. The existing constructor taking <code>ILdCapture</code> retains its compatibility ownership contract. The SDK performs an initial requested acquisition so the configured selection can be validated against a real layout. Call <code>Step</code> periodically even when video demand is zero (network and security checks still matter).</p>
+<p><code>NewPreview</code> returns a pull reader with a demand lease; disable it through <code>ILdPreviewControl</code> or release it when unused. <code>CreatePreview</code> additionally registers a sink that <code>Step</code> services; call <code>RemovePreview</code> before releasing the UI target. Preview and stream cadences are independent. <code>Layout</code>/<code>Snapshot</code> may request a one-shot acquisition and return <code>lsAgain</code> until the sample is available. <code>Acquisitions</code> counts successful acquisitions, not all calls to the native API.</p>
+<p><code>TryAddConnection</code> retains an owning connection only for a successfully attached peer; use <code>OwnOpenDirect</code> to transfer the tunnel owner. <code>RemovePeer</code> and <code>StopSharing</code> release associated connections. <code>StopSharing</code> preserves capture/preview; <code>StopCapture</code> is terminal. <code>StartRecording</code> takes an already configured session recorder and independent selection/FPS; it works without network clients. The facade finalizes managed recorders; check the status before releasing their writers. <code>LastError</code> identifies affected components but is not yet a full per-component event/state machine.</p>
+<p>See the <a href="../guides/sdk.html">SDK guide</a> for initialization, lifetime and a certified tunnel example.</p>
+<h2 id="live-settings-and-host-owned-sources">Live settings and host-owned sources<a class="anchor" aria-label="Link to section" href="#live-settings-and-host-owned-sources">#</a></h2>
+<p><code>Create(Source, Options, OwnSource=False)</code> uses all SDK options with a caller-provided <code>ILdCapture</code>, including a native worker proxy. <code>OwnSource=True</code> closes that source on facade shutdown; otherwise the caller closes it after releasing the facade. <code>Create(Options)</code> owns its factory-created source.</p>
+<p><code>LiveOptions</code> returns selection, actual active stream options, capture maximum FPS and peer limit. <code>ConfigureLive(Value)</code> is an owner-thread operation for these fields only. Static and geometry validation precede application; <code>lsAgain</code> is a retry, <code>lsInvalid</code> rejects invalid values or reducing peer capacity below current peers, <code>lsUnsupported</code> is returned for the legacy unconfigured constructor or unsupported settings. On success peers stay connected. A geometry or encoding change starts a new epoch; cadence alone does not. Do not mutate the facade/server from callbacks. A stale prepared commit or unexpected exception stops the share rather than continuing with a partially applied configuration. This is not a distributed transaction or a new native authorization lease. See the <a href="../guides/sdk.html#live-configuration-without-reconnecting">integration guide</a>.</p>
+<h2 id="authorized-automatic-display-routing">Authorized automatic display routing<a class="anchor" aria-label="Link to section" href="#authorized-automatic-display-routing">#</a></h2>
+<p><code>EnableAutomaticDisplays</code> is optional and must be called before starting a server, on the owner thread. The source must implement <code>ILdDisplayCaptureSet</code>. Its initial active IDs form a fixed authorization catalogue. The SDK opens the union of enabled preview/recording selections, the applied sharing selection and one-shot requests. It does not open any other ID. A whole-desktop or region selection pins the entire catalogue; the server's applied selection stays pinned even during pause. With no demand the last physical context stays open for guard checks, but pixel acquisition stops.</p>
+<p><code>RequestDisplay(ID)</code> schedules a one-shot acquisition (<code>ID=0</code> means the complete catalogue); it does not change the selection. Pump <code>Step</code>, then apply the preview selection while the requested layout is available, before the next <code>Step</code>. <code>ConfigureShare</code> and <code>ConfigureLive</code> request a missing authorized layout and return <code>lsAgain</code>; retry after acquisition. Do not externally call <code>SetDisplays</code> while SDK routing is enabled. Do not continuously request the whole layout with <code>RequestCapture</code>. A temporary routing failure (<code>lsAgain</code>/<code>lsFull</code>) defers that step, including server progress; persistent failures may time out peers. Terminal failures close the capture. This mode is read-only and does not allow native input, clipboard or separate cursor services. Independent cadence per physical display and GPU composition remain unimplemented.</p>
+<p><code>Revocation</code> returns a retained thread-safe <code>ILdDesktopRevocation</code> signal. The host can set it from another thread; the SDK itself remains owner-thread-only. This is terminal for the instance, not a pause or permission grant. See <a href="desktop.html">desktop access</a>.</p>
+<h2 id="managed-operations-070">Managed operations (0.7.0)<a class="anchor" aria-label="Link to section" href="#managed-operations-070">#</a></h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Method</th>
+  <th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>ConfigurePreview</code>, <code>EnablePreview</code>, <code>SetPreviewFPS</code>, <code>RefreshPreview</code></td>
+  <td>Managed preview handle only; independently changes the local view, not the share. 1–60 FPS. <code>lsAgain</code> when a needed authorized sample is unavailable.</td>
+</tr>
+<tr>
+  <td><code>QueueConnection</code></td>
+  <td><code>lsOk</code> reserves an admission slot and transfers responsibility for cancelling the one-shot attempt; it does not mean an authenticated peer. Maximum 32 outstanding/uncollected results.</td>
+</tr>
+<tr>
+  <td><code>GetAdmission</code>, <code>TakeAdmission</code></td>
+  <td>Read current status; take only terminal results, removing the entry. <code>lsOk</code> has a peer ID scoped to the current share. A stop invalidates uncollected successful admissions.</td>
+</tr>
+<tr>
+  <td><code>CancelAdmission</code></td>
+  <td>Cancel a pending attempt; use <code>RemovePeer</code> for admitted peers. Collect the terminal result.</td>
+</tr>
+<tr>
+  <td><code>StartRecordingFile</code></td>
+  <td>Independent selection and FPS, no input tracks/network reuse. Requires authorized layout.</td>
+</tr>
+<tr>
+  <td><code>StartSessionRecordingFile</code></td>
+  <td>Attached to the current server and uses its actual shared media/event timeline; does not drive acquisition without peers.</td>
+</tr>
+<tr>
+  <td><code>StopRecording</code>, <code>StopSessionRecording</code></td>
+  <td>Detach/finish owned recorder; return final status even after automatic stop. Local recording survives <code>StopSharing</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<p>File helper methods use <code>TLdRecordingOptions</code>; errors may leave incomplete files, and publication/atomic path handling is the host's responsibility. The SDK owns finalization of attached managed recorder interfaces. For full examples see the <a href="../guides/sdk.html">SDK guide</a>.</p>
+<h2 id="exact-interface-declarations">Exact interface declarations<a class="anchor" aria-label="Link to section" href="#exact-interface-declarations">#</a></h2>
+<p><a href="../assets/source/lazdesk.sharing.pas">Read the complete Pascal source</a> · interface ends before line 266.</p>
+<p>Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).</p>
+<div class="codebox"><div class="codebar"><span>pascal</span><button type="button" class="copy">Copy</button></div><pre><code><span class="k">uses</span>
+<span class="w">  </span><span class="n">SysUtils</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">core</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">capture</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">capture</span><span class="o">.</span><span class="n">feed</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">capture</span><span class="o">.</span><span class="n">selection</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">pipeline</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">session</span><span class="o">.</span><span class="n">types</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">session</span><span class="o">.</span><span class="n">server</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">security</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">transport</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">codec</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">scheduler</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">input</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">cursor</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">clipboard</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">recording</span><span class="o">.</span><span class="n">session</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">settings</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">desktop</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">capture</span><span class="o">.</span><span class="n">displays</span><span class="o">,</span>
+<span class="w">  </span><span class="n">lazdesk</span><span class="o">.</span><span class="n">desktop</span><span class="o">.</span><span class="n">worker</span><span class="o">;</span>
+
+<span class="k">type</span>
+<span class="w">  </span><span class="c1">/// Association of an admitted peer identifier and its owned connection reference.</span>
+<span class="w">  </span><span class="n">TLdSharingPeerConnection</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">ID</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Value</span><span class="o">:</span><span class="w"> </span><span class="n">ILdConnection</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// Managed preview source, sink, demand control and observed/presented sequences.</span>
+<span class="w">  </span><span class="n">TLdSharingPreview</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Source</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Sink</span><span class="o">:</span><span class="w"> </span><span class="n">ILdFrameSink</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Control</span><span class="o">:</span><span class="w"> </span><span class="n">ILdPreviewControl</span><span class="o">;</span>
+<span class="w">    </span><span class="n">LastPresented</span><span class="o">,</span><span class="w"> </span><span class="n">LastObserved</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// Tracked admission attempt together with its pending or terminal result.</span>
+<span class="w">  </span><span class="n">TLdSharingAdmission</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">record</span>
+<span class="w">    </span><span class="n">Info</span><span class="o">:</span><span class="w"> </span><span class="n">TLdAdmissionInfo</span><span class="o">;</span>
+<span class="w">    </span><span class="n">Attempt</span><span class="o">:</span><span class="w"> </span><span class="n">ILdConnectionAttempt</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+
+<span class="w">  </span><span class="c1">/// Optional owner-thread facade. No LCL or networking dependency. Native</span>
+<span class="w">  </span><span class="c1">// services may be attached explicitly. Legacy sources/raw transports remain caller-owned.</span>
+<span class="w">  </span><span class="c1">// StopSharing keeps the feed/preview alive; StopCapture closes the facade.</span>
+<span class="w">  </span><span class="n">TLdSharing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">class</span>
+<span class="w">  </span><span class="c1">// Private implementation members omitted.</span>
+<span class="w">  </span><span class="kp">public</span>
+<span class="w">    </span><span class="c1">/// Wrap a caller-owned capture source using the legacy cadence configuration.</span>
+<span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Source</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span><span class="w"> </span><span class="n">FPS</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">      </span><span class="n">AllowUnverified</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">False</span><span class="p">)</span><span class="o">;</span><span class="w"> </span><span class="n">overload</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Validate options and create an SDK-owned capture through the registered factory.</span>
+<span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Options</span><span class="o">:</span><span class="w"> </span><span class="n">TLdSharingOptions</span><span class="p">)</span><span class="o">;</span><span class="w"> </span><span class="n">overload</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Explicit native/worker/custom source with full SDK settings.</span>
+<span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Source</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Options</span><span class="o">:</span><span class="w"> </span><span class="n">TLdSharingOptions</span><span class="o">;</span>
+<span class="w">      </span><span class="n">OwnSource</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">False</span><span class="p">)</span><span class="o">;</span><span class="w"> </span><span class="n">overload</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Services must belong to this same authorized capture context. Their</span>
+<span class="w">    </span><span class="c1">// lifetime is retained by the SDK, with optional ownership of Capture.Close.</span>
+<span class="w">    </span><span class="k">constructor</span><span class="w"> </span><span class="nf">Create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Services</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDesktopServices</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Options</span><span class="o">:</span><span class="w"> </span><span class="n">TLdSharingOptions</span><span class="o">;</span>
+<span class="w">      </span><span class="n">OwnSource</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">True</span><span class="p">)</span><span class="o">;</span><span class="w"> </span><span class="n">overload</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Stop the capture context and release its managed sessions, previews and recorders.</span>
+<span class="w">    </span><span class="k">destructor</span><span class="w"> </span><span class="nf">Destroy</span><span class="o">;</span><span class="w"> </span><span class="kp">override</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return the layout of the current fresh authorized sample.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Layout</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Value</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDisplayLayout</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return the current immutable authorized capture sample.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Snapshot</span><span class="p">(</span><span class="n">out</span><span class="w"> </span><span class="n">Sample</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCaptureSample</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Create an independently scheduled capture reader; the caller handles rendering.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">NewPreview</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span><span class="w"> </span><span class="n">overload</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Create a caller-rendered preview reader with an explicit maximum cadence.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">NewPreview</span><span class="p">(</span><span class="n">MaxFPS</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span><span class="w"> </span><span class="n">overload</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Managed preview: release the sink before its control is destroyed.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">CreatePreview</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Sink</span><span class="o">:</span><span class="w"> </span><span class="n">ILdFrameSink</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Remove a managed preview and release its sink reference.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">RemovePreview</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Preview</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Apply new selection options to a preview without changing the shared selection.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ConfigurePreview</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Preview</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Options</span><span class="o">:</span><span class="w"> </span><span class="n">TLdShareOptions</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Enable or suspend the managed preview&#39;s capture demand.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">EnablePreview</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Preview</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span><span class="w"> </span><span class="n">Enabled</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Set the managed preview&#39;s maximum frame cadence.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">SetPreviewFPS</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Preview</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="o">;</span><span class="w"> </span><span class="n">FPS</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Use after external renderer clear/recreation. Does not change sharing.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">RefreshPreview</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Preview</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCapture</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Recording has its own demand and encoder. The SDK owns finalization</span>
+<span class="w">    </span><span class="c1">// after attachment; keep the recorder/writer alive until StopRecording.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">StartRecording</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Recorder</span><span class="o">:</span><span class="w"> </span><span class="n">ILdSessionRecorder</span><span class="o">;</span><span class="w"> </span><span class="n">FPS</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">Selection</span><span class="o">:</span><span class="w"> </span><span class="n">TLdShareOptions</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Stop and finalize the independent local recording.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">StopRecording</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Report whether an independent local recorder is attached.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Recording</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Create and attach an independent local file recorder with its own selection and cadence.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">StartRecordingFile</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">FileName</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Options</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRecordingOptions</span><span class="o">;</span>
+<span class="w">      </span><span class="n">FPS</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Selection</span><span class="o">:</span><span class="w"> </span><span class="n">TLdShareOptions</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Protector</span><span class="o">:</span><span class="w"> </span><span class="n">ILdProtector</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">FileContext</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&#39;&#39;</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Session recording follows the actual shared video and authorized events.</span>
+<span class="w">    </span><span class="c1">// Unlike independent recording, it does not drive capture without peers.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">StartSessionRecording</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Recorder</span><span class="o">:</span><span class="w"> </span><span class="n">ILdSessionRecorder</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Create and attach a recorder following the shared session&#39;s video and permitted events.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">StartSessionRecordingFile</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">FileName</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Options</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRecordingOptions</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">Protector</span><span class="o">:</span><span class="w"> </span><span class="n">ILdProtector</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">FileContext</span><span class="o">:</span><span class="w"> </span><span class="n">RawByteString</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">&#39;&#39;</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Detach and finalize the managed session recording.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">StopSessionRecording</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Report whether a shared-session recorder is attached.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">SessionRecording</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return the last independent recording status.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">RecordingStatus</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return the last shared-session recording status.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">SessionRecordingStatus</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Most recently reported structured SDK error.</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">LastError</span><span class="o">:</span><span class="w"> </span><span class="n">TLdErrorInfo</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FError</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return the current capture/sharing lifecycle state.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">State</span><span class="o">:</span><span class="w"> </span><span class="n">TLdSharingState</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return the available desktop authorization information for this context.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">AccessInfo</span><span class="o">:</span><span class="w"> </span><span class="n">TLdDesktopAccessInfo</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// May be retained by an OS notification callback; no SDK method may be</span>
+<span class="w">    </span><span class="c1">// invoked off-thread. The next guard boundary observes the notification.</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">Revocation</span><span class="o">:</span><span class="w"> </span><span class="n">ILdDesktopRevocation</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FRevocation</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return the source&#39;s advertised features.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">SourceCapabilities</span><span class="o">:</span><span class="w"> </span><span class="n">TLdCapabilities</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return the source backend identifier.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">SourceBackend</span><span class="o">:</span><span class="w"> </span><span class="k">string</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Request a one-shot acquisition (e.g. to enumerate layout without preview).</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">RequestCapture</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Opt in before sharing. Freeze the initially active physical IDs as the</span>
+<span class="w">    </span><span class="c1">// authorized catalogue. Never call SetDisplays externally after enabling.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">EnableAutomaticDisplays</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Request a sample of a currently inactive approved monitor (0 = all).</span>
+<span class="w">    </span><span class="c1">// After Step publishes it, apply the new selection before the next Step.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">RequestDisplay</span><span class="p">(</span><span class="n">ID</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Set the upper limit on the physical capture cadence.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetCaptureMaxFPS</span><span class="p">(</span><span class="n">Value</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Count of successful physical acquisitions observed by the facade.</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">Acquisitions</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FAcquisitions</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Validate and apply new remote sharing geometry without replacing the server.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ConfigureShare</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Options</span><span class="o">:</span><span class="w"> </span><span class="n">TLdShareOptions</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Owner-thread transaction for settings that do not replace the source,</span>
+<span class="w">    </span><span class="c1">// encoder, worker or permissions. lsAgain means retry without changes.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">LiveOptions</span><span class="o">:</span><span class="w"> </span><span class="n">TLdLiveSharingOptions</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Validate and apply the supported live configuration as one owner-thread operation.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ConfigureLive</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Value</span><span class="o">:</span><span class="w"> </span><span class="n">TLdLiveSharingOptions</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Apply the stream settings to the active server.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ConfigureStream</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Options</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStreamOptions</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Start the server with explicit authentication and authorization; encoder/services depend on</span>
+<span class="w">    </span><span class="c1">// the overload.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">StartSharing</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Encoder</span><span class="o">:</span><span class="w"> </span><span class="n">ILdEncoder</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Auth</span><span class="o">:</span><span class="w"> </span><span class="n">ILdAuthenticator</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">Policy</span><span class="o">:</span><span class="w"> </span><span class="n">ILdAuthorization</span><span class="o">;</span><span class="w"> </span><span class="n">AllowUnprotected</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">False</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">Input</span><span class="o">:</span><span class="w"> </span><span class="n">ILdInputInjector</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Clipboard</span><span class="o">:</span><span class="w"> </span><span class="n">ILdClipboard</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">Cursor</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCursorProvider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="p">)</span><span class="o">;</span><span class="w"> </span><span class="n">overload</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Start the server with explicit authentication and authorization; encoder/services depend on</span>
+<span class="w">    </span><span class="c1">// the overload.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">StartSharing</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Auth</span><span class="o">:</span><span class="w"> </span><span class="n">ILdAuthenticator</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Policy</span><span class="o">:</span><span class="w"> </span><span class="n">ILdAuthorization</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">Input</span><span class="o">:</span><span class="w"> </span><span class="n">ILdInputInjector</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Clipboard</span><span class="o">:</span><span class="w"> </span><span class="n">ILdClipboard</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">Cursor</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCursorProvider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="p">)</span><span class="o">;</span><span class="w"> </span><span class="n">overload</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Apply all configured SDK stream settings to a host-selected encoder.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">StartConfiguredSharing</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Encoder</span><span class="o">:</span><span class="w"> </span><span class="n">ILdEncoder</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Auth</span><span class="o">:</span><span class="w"> </span><span class="n">ILdAuthenticator</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">Policy</span><span class="o">:</span><span class="w"> </span><span class="n">ILdAuthorization</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Input</span><span class="o">:</span><span class="w"> </span><span class="n">ILdInputInjector</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span>
+<span class="w">      </span><span class="k">const</span><span class="w"> </span><span class="n">Clipboard</span><span class="o">:</span><span class="w"> </span><span class="n">ILdClipboard</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Cursor</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCursorProvider</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">nil</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Uses the optional services passed to the SDK constructor. Permissions</span>
+<span class="w">    </span><span class="c1">// still require an explicit authenticator and authorization policy.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">StartDesktopSharing</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Auth</span><span class="o">:</span><span class="w"> </span><span class="n">ILdAuthenticator</span><span class="o">;</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Policy</span><span class="o">:</span><span class="w"> </span><span class="n">ILdAuthorization</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Pollable readiness: no capture is performed here. lsAgain requests a sample.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Prepare</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Attach an optional transport listener to the active sharing server.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetListener</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Listener</span><span class="o">:</span><span class="w"> </span><span class="n">ILdListener</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Enable adaptive rate control using the specified minimum FPS and quality.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">EnableAdaptive</span><span class="p">(</span><span class="n">MinFPS</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span><span class="w"> </span><span class="n">MinQuality</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Set the diagnostic callback for the active sharing server.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetDiagnostic</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Handler</span><span class="o">:</span><span class="w"> </span><span class="n">TLdSessionDiagnostic</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Read-only owner-thread notifications. Register after StartSharing and</span>
+<span class="w">    </span><span class="c1">// before admitting peers. The sender is the underlying server, borrowed.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">SetPeerEvents</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Added</span><span class="o">,</span><span class="w"> </span><span class="n">Authenticated</span><span class="o">,</span><span class="w"> </span><span class="n">Disconnected</span><span class="o">,</span>
+<span class="w">      </span><span class="n">PermissionsChanged</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPeerEvent</span><span class="p">)</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return the number of admitted sessions, including those awaiting authentication.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">ClientCount</span><span class="o">:</span><span class="w"> </span><span class="kt">Integer</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return a snapshot of the active server&#39;s peer descriptions.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Peers</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPeerInfos</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Look up the specified peer and return its current information if found.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">GetPeerInfo</span><span class="p">(</span><span class="n">PeerID</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">Info</span><span class="o">:</span><span class="w"> </span><span class="n">TLdPeerInfo</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Return a snapshot of the sharing server&#39;s current statistics.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Stats</span><span class="o">:</span><span class="w"> </span><span class="n">TLdServerStats</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Suspend video publication without disconnecting the sessions.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">PauseSharing</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Resume video publication using a fresh video reference.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">ResumeSharing</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Stop network sharing, cancel admissions and finalize the session recorder; keep local</span>
+<span class="w">    </span><span class="c1">// capture.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">StopSharing</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Close the sharing context and its managed consumers; the facade cannot reopen it.</span>
+<span class="w">    </span><span class="k">procedure</span><span class="w"> </span><span class="nf">StopCapture</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Admit a caller-managed transport and return its local peer identifier on success.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">TryAddPeer</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Transport</span><span class="o">:</span><span class="w"> </span><span class="n">ILdTransport</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">PeerID</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Remove the specified admitted session and release its managed connection.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">RemovePeer</span><span class="p">(</span><span class="n">PeerID</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Admit an established connection and retain it for the lifetime of the peer on success.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">TryAddConnection</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Connection</span><span class="o">:</span><span class="w"> </span><span class="n">ILdConnection</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">PeerID</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Bounded one-shot admissions; result remains until TakeAdmission.</span>
+<span class="w">    </span><span class="c1">// Successful queuing transfers responsibility for cancelling the attempt.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">QueueConnection</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">Attempt</span><span class="o">:</span><span class="w"> </span><span class="n">ILdConnectionAttempt</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">ID</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Read a pending or completed admission result without removing it.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">GetAdmission</span><span class="p">(</span><span class="n">ID</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">Info</span><span class="o">:</span><span class="w"> </span><span class="n">TLdAdmissionInfo</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Retrieve and remove a completed admission result, if available.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">TakeAdmission</span><span class="p">(</span><span class="n">ID</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="o">;</span><span class="w"> </span><span class="n">out</span><span class="w"> </span><span class="n">Info</span><span class="o">:</span><span class="w"> </span><span class="n">TLdAdmissionInfo</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Cancel a still-pending admission by its identifier.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">CancelAdmission</span><span class="p">(</span><span class="n">ID</span><span class="o">:</span><span class="w"> </span><span class="n">QWord</span><span class="p">)</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Advance capture demand, local consumers, admissions and remote sessions on the owner</span>
+<span class="w">    </span><span class="c1">// thread.</span>
+<span class="w">    </span><span class="k">function</span><span class="w"> </span><span class="nf">Step</span><span class="o">:</span><span class="w"> </span><span class="n">TLdStatus</span><span class="o">;</span>
+<span class="w">    </span><span class="c1">/// Borrowed underlying server, available only while sharing is active.</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">Server</span><span class="o">:</span><span class="w"> </span><span class="n">TLdRemoteServer</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FServer</span><span class="o">;</span><span class="w">  </span><span class="c1">// borrowed, owner thread only</span>
+<span class="w">    </span><span class="c1">/// Shared capture feed used by the local and remote consumers.</span>
+<span class="w">    </span><span class="k">property</span><span class="w"> </span><span class="py">Feed</span><span class="o">:</span><span class="w"> </span><span class="n">ILdCaptureFeed</span><span class="w"> </span><span class="kp">read</span><span class="w"> </span><span class="nf">FFeed</span><span class="o">;</span>
+<span class="w">  </span><span class="k">end</span><span class="o">;</span>
+</code></pre></div>
+<h2 id="implementation-evidence">Implementation evidence<a class="anchor" aria-label="Link to section" href="#implementation-evidence">#</a></h2>
+<p>Direct status literals and explicit raises in matching implementation routines (including internal adapter implementations). This is a source inventory, <strong>not an exhaustive result/exception list</strong>: delegated calls, dependencies, allocations and I/O can return other statuses or raise. Line numbers refer to the full source linked above.</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+  <th>Implementation</th>
+  <th style="text-align:right">Line</th>
+  <th>Direct status literals</th>
+  <th>Explicit raises</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>TLdSharing.Create</code></td>
+  <td style="text-align:right">298</td>
+  <td>—</td>
+  <td>ELazDesk: Native input not enabled in capture options</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.Snapshot</code></td>
+  <td style="text-align:right">346</td>
+  <td>lsClosed</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.NewPreview</code></td>
+  <td style="text-align:right">374</td>
+  <td>—</td>
+  <td>ELazDesk: Capture closed</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.CreatePreview</code></td>
+  <td style="text-align:right">386</td>
+  <td>—</td>
+  <td>ELazDesk: Missing preview sink</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.ConfigurePreview</code></td>
+  <td style="text-align:right">417</td>
+  <td>lsClosed, lsInvalid</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.EnablePreview</code></td>
+  <td style="text-align:right">444</td>
+  <td>lsClosed, lsInvalid, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.SetPreviewFPS</code></td>
+  <td style="text-align:right">463</td>
+  <td>lsClosed, lsInvalid, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.RefreshPreview</code></td>
+  <td style="text-align:right">476</td>
+  <td>lsClosed, lsInvalid, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.StartRecording</code></td>
+  <td style="text-align:right">521</td>
+  <td>—</td>
+  <td>ELazDesk: Invalid recording state</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.StartRecordingFile</code></td>
+  <td style="text-align:right">564</td>
+  <td>—</td>
+  <td>ELazDesk: Independent recording has no session input or network frames; ELazDesk: Invalid recording state or FPS</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.StartSessionRecording</code></td>
+  <td style="text-align:right">580</td>
+  <td>—</td>
+  <td>ELazDesk: Invalid session recording state</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.StartSessionRecordingFile</code></td>
+  <td style="text-align:right">595</td>
+  <td>—</td>
+  <td>ELazDesk: Invalid session recording state</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.EnableAutomaticDisplays</code></td>
+  <td style="text-align:right">726</td>
+  <td>lsClosed, lsInvalid, lsOk, lsUnsupported</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.RequestDisplay</code></td>
+  <td style="text-align:right">770</td>
+  <td>lsClosed, lsInvalid, lsOk, lsUnsupported</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.SetCaptureMaxFPS</code></td>
+  <td style="text-align:right">872</td>
+  <td>—</td>
+  <td>ELazDesk: Capture FPS must be 1..60</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.ConfigureShare</code></td>
+  <td style="text-align:right">884</td>
+  <td>lsAgain, lsClosed</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.ConfigureStream</code></td>
+  <td style="text-align:right">903</td>
+  <td>lsAgain, lsClosed</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.ConfigureLive</code></td>
+  <td style="text-align:right">934</td>
+  <td>lsAgain, lsClosed, lsFailed, lsInvalid, lsOk, lsUnsupported</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.StartSharing</code></td>
+  <td style="text-align:right">1035</td>
+  <td>—</td>
+  <td>ELazDesk: Automatic display routing is view-only; ELazDesk: Capture closed or already sharing; ELazDesk: Initial selection is not validated</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.StartSharing</code></td>
+  <td style="text-align:right">1062</td>
+  <td>—</td>
+  <td>ELazDesk: Acquire an authorized layout and validate the initial selection first; ELazDesk: Input not enabled in capture options; ELazDesk: Use the explicit encoder overload</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.StartConfiguredSharing</code></td>
+  <td style="text-align:right">1077</td>
+  <td>—</td>
+  <td>ELazDesk: Configured SDK source required; ELazDesk: Encoder must match SDK codec; ELazDesk: Input not enabled in capture options; ELazDesk: Sharing stopped during configuration</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.Prepare</code></td>
+  <td style="text-align:right">1108</td>
+  <td>lsClosed</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.SetListener</code></td>
+  <td style="text-align:right">1126</td>
+  <td>—</td>
+  <td>ELazDesk: Missing running server/listener</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.EnableAdaptive</code></td>
+  <td style="text-align:right">1133</td>
+  <td>—</td>
+  <td>ELazDesk: Sharing not started</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.SetDiagnostic</code></td>
+  <td style="text-align:right">1140</td>
+  <td>—</td>
+  <td>ELazDesk: Sharing not started</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.SetPeerEvents</code></td>
+  <td style="text-align:right">1147</td>
+  <td>—</td>
+  <td>ELazDesk: Sharing not started</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.TryAddPeer</code></td>
+  <td style="text-align:right">1327</td>
+  <td>lsClosed</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.RemovePeer</code></td>
+  <td style="text-align:right">1335</td>
+  <td>lsClosed</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.TryAddConnection</code></td>
+  <td style="text-align:right">1343</td>
+  <td>lsClosed, lsInvalid</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.QueueConnection</code></td>
+  <td style="text-align:right">1411</td>
+  <td>lsClosed, lsFull, lsInvalid, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.CancelAdmission</code></td>
+  <td style="text-align:right">1463</td>
+  <td>lsInvalid, lsOk</td>
+  <td>—</td>
+</tr>
+<tr>
+  <td><code>TLdSharing.Step</code></td>
+  <td style="text-align:right">1567</td>
+  <td>lsAgain, lsClosed, lsOk</td>
+  <td>—</td>
+</tr>
+</tbody>
+</table></div>
+<div class="page-next"><a href="../reference/capture.displays.html">← Independent display capture set</a><a href="../reference/scheduler.html">Next: Capture scheduler</a></div><footer>LazDesk v0.7.0-dev · Offline HTML export from the MkDocs Markdown sources (not Material). <a href="../technical/validation.html">Validation and limits</a>.</footer></main><aside class="toc" aria-label="On this page"><strong>On this page</strong><a href="#sdk-configuration-managed-consumers-and-ownership" class="level2">SDK configuration, managed consumers and ownership</a><a href="#live-settings-and-host-owned-sources" class="level2">Live settings and host-owned sources</a><a href="#authorized-automatic-display-routing" class="level2">Authorized automatic display routing</a><a href="#managed-operations-070" class="level2">Managed operations (0.7.0)</a><a href="#exact-interface-declarations" class="level2">Exact interface declarations</a><a href="#implementation-evidence" class="level2">Implementation evidence</a></aside></div><script src="../search-index.js"></script><script src="../site.js"></script></body></html>

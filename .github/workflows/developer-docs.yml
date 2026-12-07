@@ -36,5 +36,5 @@ jobs:
       - run: python -m mkdocs build --strict
       - uses: actions/upload-artifact@v4
         with:
-          name: lazdesk-next-developer-site
+          name: lazdesk-developer-site
           path: site/

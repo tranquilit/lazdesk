@@ -2,7 +2,7 @@
 
 `lazdesk.session`
 
-Owner-thread state machines. Transport callbacks only enqueue messages; `Step` and `Poll` must run regularly even when no new image is expected. Both endpoints must use protocol 8 and the same codec. No automatic reconnect.
+Owner-thread state machines. Transport callbacks only enqueue messages; `Step` and `Poll` must run regularly even when no new image is expected. Both endpoints must use protocol 9 and the same codec. No automatic reconnect.
 
 ## Server
 
@@ -11,7 +11,7 @@ Owner-thread state machines. Transport callbacks only enqueue messages; `Step` a
 | API | Effect / limits |
 |---|---|
 | SetListener(Listener) | Optional listener; once, before stopped |
-| AddPeer(Transport) | Host-supplied transport; nil ignored, rejected peer closed (policy/guard/8-session limit) |
+| AddPeer(Transport) | Host-supplied transport; nil ignored, rejected peer closed (policy/guard/peer limit) |
 | SetDesktopGuard(Guard,AllowUnverified=False) | Explicit host guard policy before peers |
 | SetCursorProvider(Provider) | Separate cursor snapshots |
 | EnableDamage(Enabled) | Full/delta mode, H264 always full; cannot reconfigure busy worker |
@@ -71,184 +71,105 @@ end;
 
 **Risks:** authentication/heartbeat/frame timeout 10 s, server input freshness 3 s. Revoked guard is terminal. Changes within same authorized geometry use epochs and new full frame before control. Exclusive mode may deny or strip rights on competing initial control; request view-only with future rights. A shared physical keyboard/pointer is not a multi-user desktop. Optional [recording](recording.session.md) and [clipboard sync](clipboard.sync.md) are disabled by default; reference applications use bounded asynchronous recording. See [complete example](../guides/full-session.md).
 
+
+
+## Shared-capture development update
+
+`TryAddPeer` returns a status and stable ID. `RemovePeer`, `GetPeerInfo`, `Peers`, `SetPeerLimit` and owner-thread peer notifications support multi-client management. The default is eight, hard cap 32; callbacks may inspect but not mutate/free the server. `Configure` applies FPS, supported quality, damage and tile-cache flags (retry `lsAgain` if busy); explicit configuration replaces adaptive rate policy. `PauseVideo`/`ResumeVideo` preserve sessions, not guard revocations. `InvalidateVideo` or `ILdShareRevision` starts a v9 desktop epoch. Unsent fragments of an incomplete update are abandoned; a fully accepted update still drains its acknowledgement. See [shared capture](../guides/shared-capture.md).
+
+## Server constructor parameters and units
+
+| Parameter | Meaning |
+|---|---|
+| `Capture` | `ILdCapture`: one authorized source; use a selected feed adapter for sharing preview pixels. |
+| `Encoder` | `ILdEncoder`: codec and quality. Must not be used concurrently by the application, especially with async encoding. |
+| `Auth`, `Policy` | `ILdAuthenticator`/`ILdAuthorization`: application-level token validation and granted rights. Transport certificates do not replace these. |
+| `FPS` | Integer 1–60, target network frames per second, not timer interval. |
+| `Input`, `Clipboard` | Optional native or mock adapters; missing adapter removes corresponding capability. Explicit authorization is required. |
+| `AllowUnprotected` | False by default. Allow an explicitly cleartext transport only for isolated tests. Does not bypass desktop guard. |
+
+## Peer management and live video configuration
+
+| API | Status / usage |
+|---|---|
+| `TryAddPeer(Transport, out PeerID)` | `lsOk`: waiting session and nonzero ID. `lsInvalid`: nil/duplicate; `lsFull`: admission limit; `lsClosed`: closed transport/server; `lsDenied`: guard/security. Rejected transport normally closed; duplicate left intact. |
+| `RemovePeer(PeerID)` | `lsOk` removes only this ID; unknown ID `lsInvalid`. Frees the server session, closes transport, releases held inputs. Tunnel owner still belongs to caller. |
+| `GetPeerInfo(PeerID, out Info)` | False when ID absent; output reset. `Peers` returns a snapshot, not mutable sessions. |
+| `SetPeerLimit(Value)` | 1–32 (default 8), may not lower below current count; invalid value raises. A listener may impose a lower limit. |
+| `StreamOptions` | Snapshot of current configured target FPS, actual quality, damage/cache flags. Read-modify-write to preserve other flags. |
+| `Configure(Options)` | FPS 1–60; Quality 0 (unchanged) or 1–100 with quality interface; unsupported codec/cache combination `lsUnsupported`; worker busy `lsAgain`. Success replaces adaptive policy and starts an epoch. |
+| `InvalidateVideo(Reason)` | Explicit epoch; next layout/full-frame refresh. No authentication or codec renegotiation. |
+| `PauseVideo` / `ResumeVideo` | Idempotent video/control pause/resume; continue Step and Poll; guard still checked. |
+
+`TLdPeerInfo.ID` is scoped to one server instance, distinct from relay routing ID. `ConnectedAt` and `AuthenticatedAt` use monotonic tick milliseconds (zero before authentication), `LastAckSequence` is a video sequence, not time. `State` (`ssWaiting`, `ssActive`, `ssClosed`), `Permissions`, `LastError` are snapshots; permissions are capabilities, not current input readiness. Event callbacks (`OnPeerAdded`, `OnPeerAuthenticated`, `OnPeerPermissionsChanged`, `OnPeerDisconnected`) are `of object`, invoked on the owner thread during mutations/Step. Do not call mutation methods or Free the server inside them. Callback exceptions are swallowed. For diagnostics log after the operation and avoid raw credentials.
+
+## Client constructor and counters
+
+`Requested` is the maximum set of desired rights at Hello, while `StartControl=True` requests immediate control if allowed. To start view-only while retaining possible future keyboard/mouse capability, request those rights with `StartControl=False`. `Protocol := CreateProtocol` uses v8; `Codec` must match server. `Sink` receives immutable frames and can support update/cursor interfaces. `Token` is the application credential, not either relay secret. `AllowUnprotected=False` should remain the default.
+
+Monitor `Server.ClientCount` (waiting + active), `Stats.ActivePeers`, `Captures`, `FullFrames`, `DeltaFrames`, `OutstandingFrames`, and `VideoBytes`; on client monitor `State`, `Stats.VideoBytes`, `DecodedFrames`, `RejectedFrames`, `LastError` and `PresentationStats`. Full frame counters do not imply all fragments have arrived; `Send=lsOk` is acceptance. `Poll=lsOk` alone does not mean a new frame; `PresentPending` is mandatory with deferred mode. Its `lsAgain` is normal when no pending presentation; a fatal sink error closes the session. See [integration](../guides/integration.md) and [troubleshooting](../technical/troubleshooting.md).
+
+## Role-specific units and configuration
+
+`lazdesk.session` is now a source-compatibility facade over [common types](session.types.md), [server and peer](session.server.md), and [client](session.client.md). A full rebuild is required. Code that only needs one role can import the corresponding unit plus `lazdesk.session.types`. `ValidateStreamOptions` checks static options without applying them; `PeerLimit` exposes the current capacity. `Configure` drains the encode worker only for changes that affect encoding; cadence-only changes do not invalidate video. Explicit settings replace the adaptive-rate policy. Optional `ILdSessionEncodedRecorder` receives independent network full frames when available.
+
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.session.pas) · interface ends before line 293.
+[Read the complete Pascal source](../assets/source/lazdesk.session.pas) · interface ends before line 57.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
 ```pascal
+// Compatibility facade. Existing applications can keep this uses clause.
+// New applications that only need one role can import the corresponding
+// session unit and lazdesk.session.types directly.
 uses
-  SysUtils,
-  lazdesk.core,
-  lazdesk.transport,
-  lazdesk.protocol,
-  lazdesk.security,
-  lazdesk.input,
-  lazdesk.input.shared,
-  lazdesk.clipboard,
-  lazdesk.capture,
-  lazdesk.codec,
-  lazdesk.pipeline,
-  lazdesk.desktop,
-  lazdesk.processing,
-  lazdesk.compositor,
-  lazdesk.cursor,
-  lazdesk.flow,
-  lazdesk.video.worker,
-  lazdesk.video.fragments,
-  lazdesk.presentation,
-  lazdesk.recording.session,
-  lazdesk.metrics;
+  lazdesk.session.types,
+  lazdesk.session.server,
+  lazdesk.session.client;
+
+const
+  /// Compatibility alias for the protocol session state declared in lazdesk.session.types.
+  ssWaiting = lazdesk.session.types.ssWaiting;
+  /// Compatibility alias for the protocol session state declared in lazdesk.session.types.
+  ssActive = lazdesk.session.types.ssActive;
+  /// Compatibility alias for the protocol session state declared in lazdesk.session.types.
+  ssClosed = lazdesk.session.types.ssClosed;
 
 type
-  TLdSessionState = (ssWaiting, ssActive, ssClosed);
-  TLdSessionDiagnostic = procedure(const Message: string);
-  TLdServerStats = record
-    Captures, FullFrames, DeltaFrames, CursorUpdates, VideoBytes, SkippedUnchanged,
-      CongestedTicks, DesktopEpochs: QWord;
-    FPS, Quality: Integer;
-    CaptureTime, EncodeTime, AckTime: TLdTiming;
-    ActivePeers, OutstandingFrames: Integer;
-  end;
-  TLdClientStats = record
-    DecodedFrames, RejectedFrames, VideoBytes: QWord;
-    DecodeTime, PresentTime: TLdTiming;
-    QueuedMessages: Integer;
-  end;
+  /// Compatibility alias for the public type declared in lazdesk.session.types.
+  TLdSessionState = lazdesk.session.types.TLdSessionState;
 
-  TLdServerSession = class
-  // Private implementation members omitted.
-  public
-    constructor Create(const Transport: ILdTransport; const Protocol: ILdProtocol;
-      const Auth: ILdAuthenticator; const Policy: ILdAuthorization; Codec: TLdCodec;
-      const Input: ILdInputInjector = nil; const Clipboard: ILdClipboard = nil;
-      AllowUnprotected: Boolean = False);
-    destructor Destroy; override;
-    procedure Poll(ControlAvailable: Boolean; ClipboardAvailable: Boolean = True);
-    function ReadyForFrame: Boolean;
-    property LastAckSequence: QWord read FLastAckSeq;
-    property LastError: string read FLastError;
-    function Publish(const Encoded: TLdEncoded): TLdStatus;
-    function PublishCursor(const Data: RawByteString): TLdStatus;
-    function Controls: Boolean;
-    procedure ResetGeometry;
-    procedure BeginDesktopEpoch(FirstSequence: QWord);
-    procedure SetDesktopGuard(const Guard: ILdDesktopGuard; AllowUnverified: Boolean = False);
-    procedure Revoke;
-    procedure Close;
-    property State: TLdSessionState read FState;
-    property Permissions: TLdPermissions read FPermissions;
-  end;
-  // All session logic is owner-thread only; the transport queues callbacks.
-  TLdRemoteServer = class
-  // Private implementation members omitted.
-  public
-    constructor Create(const
-      Capture: ILdCapture; const Encoder: ILdEncoder; const Auth: ILdAuthenticator;
-      const Policy: ILdAuthorization; FPS: Integer; const Input: ILdInputInjector = nil;
-      const Clipboard: ILdClipboard = nil; AllowUnprotected: Boolean = False);
-    destructor Destroy; override;
-    procedure SetListener(const Listener: ILdListener);
-    procedure SetDesktopGuard(const Guard: ILdDesktopGuard; AllowUnverified: Boolean = False);
-    procedure StopSharing;
-    procedure EnableDamage(Enabled: Boolean);
-    // Opt in before accepting peers. Native injection remains owner-thread only.
-    procedure EnableSharedControl;
-    // Explicit opt-in for codecs/detectors permitting exclusive worker use.
-    procedure EnableAsyncEncoding(TileSize: Integer = 256);
-    // Requires asynchronous encoding. Configure before accepting peers.
-    procedure EnableTileCache;
-    procedure EnableAdaptive(MinFPS: Integer; MinQuality: Integer = 0);
-    function Stats: TLdServerStats;
-    // Attach/detach on the session owner thread, including active peers.
-    // Detach before caller finalizes. A new recorder gets a current base.
-    procedure SetRecorder(const Recorder: ILdSessionRecorder);
-    procedure SetCursorProvider(const Provider: ILdCursorProvider);
-    property Stopped: Boolean read FStopped;
-    procedure AddPeer(const Transport: ILdTransport);
-    function Step: TLdStatus;
-    procedure RevokeAll;
-    function ClientCount: Integer;
-    property OnDiagnostic: TLdSessionDiagnostic read FOnDiagnostic write FOnDiagnostic;
-  end;
+  /// Compatibility alias for the public type declared in lazdesk.session.types.
+  TLdSessionDiagnostic = lazdesk.session.types.TLdSessionDiagnostic;
 
-  TLdRemoteClient = class
-  // Private implementation members omitted.
-  public
-    constructor Create(const Transport: ILdTransport;
-      const Protocol: ILdProtocol; const Sink: ILdFrameSink; const Token: RawByteString;
-      Codec: TLdCodec; Requested: TLdPermissions; AllowUnprotected: Boolean = False;
-      StartControl: Boolean = True);
-    destructor Destroy; override;
-    function Poll: TLdStatus;
-    // Decoder runs off-thread; FSink/FCursorSink still run on the owner thread.
-    procedure EnableAsyncDecoding;
-    // ACK immutable decoded snapshots; present later on the owner thread.
-    procedure EnableDeferredPresentation;
-    function PresentPending: TLdStatus;
-    function PresentationStats: TLdPresentationStats;
-    function Stats: TLdClientStats;
-    // Attach/detach on the owner thread; caller finalizes after detaching.
-    procedure SetRecorder(const Recorder: ILdSessionRecorder);
-    function SendInput(const E: TLdInputEvent): TLdStatus;
-    function RequestControl(Enable: Boolean): TLdStatus;
-    function ControlEnabled: Boolean;
-    property ControlPending: Boolean read FControlPendingRequest;
-    // Acceptance into the local FIFO, not confirmation of native injection.
-    function SendText(const UTF8: RawByteString): TLdStatus;
-    function TakeTextReceipt(out Receipt: TLdTextReceipt): Boolean;
-    // One ordered request, contiguous press/reverse release on the server.
-    // The logical keyboard/mouse must be idle. Native failure may be partial.
-    function SendShortcut(const Keys: array of Word): TLdStatus;
-    function TakeShortcutReceipt(out Receipt: TLdShortcutReceipt): Boolean;
-    function CursorSnapshot(out Cursor: TLdCursor): Boolean;
-    function DisplayLayout(out Layout: TLdDisplayLayout): Boolean;
-    function DesktopPaused: Boolean;
-    property DesktopEpoch: QWord read FResumeFloor;
-    property LastError: string read FLastError;
-    procedure ResetInput;
-    function RequestClipboardRead: TLdStatus;
-    function RequestClipboardWrite(const Text: RawByteString): TLdStatus;
-    function ClipboardReply(out Status: TLdStatus; out Text: RawByteString): Boolean;
-    procedure Close;
-    property State: TLdSessionState read FState;
-    property Permissions: TLdPermissions read FPermissions;
-  end;
+  /// Compatibility alias for the public type declared in lazdesk.session.types.
+  TLdPeerInfo = lazdesk.session.types.TLdPeerInfo;
+
+  /// Compatibility alias for the public type declared in lazdesk.session.types.
+  TLdPeerInfos = lazdesk.session.types.TLdPeerInfos;
+
+  /// Compatibility alias for the public type declared in lazdesk.session.types.
+  TLdPeerEvent = lazdesk.session.types.TLdPeerEvent;
+
+  /// Compatibility alias for the public type declared in lazdesk.session.types.
+  TLdStreamOptions = lazdesk.session.types.TLdStreamOptions;
+
+  /// Compatibility alias for the public type declared in lazdesk.session.types.
+  TLdServerStats = lazdesk.session.types.TLdServerStats;
+
+  /// Compatibility alias for the public type declared in lazdesk.session.types.
+  TLdClientStats = lazdesk.session.types.TLdClientStats;
+
+  /// Compatibility alias for the implementation type in lazdesk.session.server.
+  TLdServerSession = lazdesk.session.server.TLdServerSession;
+
+  /// Compatibility alias for the implementation type in lazdesk.session.server.
+  TLdRemoteServer = lazdesk.session.server.TLdRemoteServer;
+
+  /// Compatibility alias for the implementation type in lazdesk.session.client.
+  TLdRemoteClient = lazdesk.session.client.TLdRemoteClient;
 ```
-
-## Implementation evidence
-
-Direct status literals and explicit raises in matching implementation routines (including internal adapter implementations). This is a source inventory, **not an exhaustive result/exception list**: delegated calls, dependencies, allocations and I/O can return other statuses or raise. Line numbers refer to the full source linked above.
-
-| Implementation | Line | Direct status literals | Explicit raises |
-|---|---:|---|---|
-| `TLdServerSession.Create` | 327 | — | ELazDesk: Session needs authenticated protected transport and policy |
-| `TLdServerSession.Publish` | 1205 | lsInvalid | — |
-| `TLdServerSession.PublishCursor` | 1212 | lsAgain, lsDenied | — |
-| `TLdRemoteServer.Create` | 1231 | — | ELazDesk: Invalid server configuration |
-| `TLdRemoteServer.EnableSharedControl` | 1268 | — | ELazDesk: Configure shared control before accepting peers |
-| `TLdRemoteServer.SetListener` | 1276 | — | ELazDesk: Listener already assigned or sharing stopped |
-| `TLdRemoteServer.SetDesktopGuard` | 1283 | — | ELazDesk: Set guard before accepting sessions |
-| `TLdRemoteServer.SetCursorProvider` | 1352 | — | ELazDesk: Set cursor provider before sessions |
-| `TLdRemoteServer.EnableDamage` | 1409 | — | ELazDesk: Cannot reconfigure damage during encoding |
-| `TLdRemoteServer.EnableAsyncEncoding` | 1417 | — | ELazDesk: Configure encoding worker before accepting peers |
-| `TLdRemoteServer.EnableTileCache` | 1424 | — | ELazDesk: Configure tile cache and async encoding before accepting peers |
-| `TLdRemoteServer.EnableAdaptive` | 1433 | — | ELazDesk: Configure adaptation before accepting peers; ELazDesk: Encoder does not support quality adjustment |
-| `TLdRemoteServer.SetRecorder` | 1466 | — | ELazDesk: Cannot record a stopped or unauthorized desktop |
-| `TLdRemoteServer.Step` | 1578 | lsAgain, lsClosed, lsDenied, lsInvalid | — |
-| `TLdRemoteClient.Create` | 1969 | — | ELazDesk: Invalid client settings |
-| `TLdRemoteClient.EnableAsyncDecoding` | 2091 | — | ELazDesk: Configure decoder worker before polling |
-| `TLdRemoteClient.EnableDeferredPresentation` | 2098 | — | ELazDesk: Configure presentation before polling |
-| `TLdRemoteClient.PresentPending` | 2105 | lsAgain, lsClosed, lsFailed | — |
-| `TLdRemoteClient.SetRecorder` | 2140 | — | ELazDesk: Cannot record a closed session |
-| `TLdRemoteClient.Poll` | 2510 | lsClosed, lsFailed, lsInvalid, lsOk | — |
-| `TLdRemoteClient.RequestControl` | 2598 | lsAgain, lsDenied, lsOk | — |
-| `TLdRemoteClient.SendInput` | 2611 | lsAgain, lsDenied, lsInvalid | — |
-| `TLdRemoteClient.SendText` | 2635 | lsDenied, lsFull, lsInvalid | — |
-| `TLdRemoteClient.SendShortcut` | 2675 | lsDenied, lsFull, lsInvalid | — |
-| `TLdRemoteClient.RequestClipboardRead` | 2750 | lsAgain, lsDenied | — |
-| `TLdRemoteClient.RequestClipboardWrite` | 2762 | lsAgain, lsDenied, lsInvalid | — |
 
 <!-- END GENERATED API -->

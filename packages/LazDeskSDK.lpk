@@ -1,0 +1,40 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CONFIG>
+  <Package Version="5">
+    <Name Value="LazDeskSDK" />
+    <Type Value="RunTimeOnly" />
+    <AutoUpdate Value="AsNeeded" />
+    <Description Value="LazDesk runtime package" />
+    <Version Major="0" Minor="7" Release="0" />
+    <CompilerOptions>
+      <Version Value="11" />
+      <SearchPaths>
+        <OtherUnitFiles Value="../src/sdk" />
+        <UnitOutputDirectory Value="lib/LazDeskSDK/$(TargetCPU)-$(TargetOS)" />
+      </SearchPaths>
+    </CompilerOptions>
+    <Files>
+      <Item>
+        <Filename Value="../src/sdk/lazdesk.settings.pas" />
+        <UnitName Value="lazdesk.settings" />
+      </Item>
+      <Item>
+        <Filename Value="../src/sdk/lazdesk.sharing.pas" />
+        <UnitName Value="lazdesk.sharing" />
+      </Item>
+      <Item>
+        <Filename Value="../src/sdk/lazdesk.viewer.pas" />
+        <UnitName Value="lazdesk.viewer" />
+      </Item>
+    </Files>
+    <RequiredPkgs>
+      <Item>
+        <PackageName Value="LazDeskEngine" />
+      </Item>
+    </RequiredPkgs>
+    <UsageOptions>
+      <UnitPath Value="$(PkgOutDir)" />
+      <IncludePath Value="$(PkgIncPath)" />
+    </UsageOptions>
+  </Package>
+</CONFIG>

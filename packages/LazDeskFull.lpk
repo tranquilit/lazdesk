@@ -4,18 +4,18 @@
     <Name Value="LazDeskFull" />
     <Type Value="RunTimeOnly" />
     <AutoUpdate Value="AsNeeded" />
-    <Description Value="LazDesk Next runtime package" />
-    <Version Major="0" Minor="4" Release="1" />
+    <Description Value="LazDesk runtime package" />
+    <Version Major="0" Minor="7" Release="0" />
     <CompilerOptions>
       <Version Value="11" />
       <SearchPaths>
-        <OtherUnitFiles Value="../src" />
+        <OtherUnitFiles Value="../src/sdk" />
         <UnitOutputDirectory Value="lib/LazDeskFull/$(TargetCPU)-$(TargetOS)" />
       </SearchPaths>
     </CompilerOptions>
     <Files>
       <Item>
-        <Filename Value="../src/lazdesk.full.pas" />
+        <Filename Value="../src/sdk/lazdesk.full.pas" />
         <UnitName Value="lazdesk.full" />
       </Item>
     </Files>

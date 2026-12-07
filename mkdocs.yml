@@ -1,5 +1,5 @@
-site_name: LazDesk Next | Developer Documentation
-site_description: LazDesk Next v0.4.1 developer guides and API reference
+site_name: LazDesk | Developer Documentation
+site_description: LazDesk v0.7.0-dev developer guides and API reference
 docs_dir: developer-docs
 site_dir: site
 use_directory_urls: false
@@ -37,10 +37,16 @@ nav:
 - Getting started:
   - Installation: start/install.md
   - Quick start: start/quick-start.md
+  - Migration: start/migration.md
 - Guides:
+  - SDK integration: guides/sdk.md
+  - Advanced SDK integration: guides/sdk-advanced.md
+  - Application integration and lifecycle: guides/integration.md
+  - Shared capture and live configuration: guides/shared-capture.md
   - Complete remote session: guides/full-session.md
   - Configuration and options: guides/configuration.md
   - Transports: guides/transports.md
+  - OpenDirect certificate authentication: guides/tunnel-certificates.md
   - Rendering and multi-display: guides/rendering.md
   - Recording and playback: guides/recording.md
   - Example projects: guides/examples.md
@@ -49,6 +55,13 @@ nav:
   - Core and capture:
     - Core — types, status and geometry: reference/core.md
     - Capture — source contracts and factories: reference/capture.md
+    - Shared capture feed: reference/capture.feed.md
+    - Capture selection: reference/capture.selection.md
+    - Independent display capture set: reference/capture.displays.md
+    - Sharing facade: reference/sharing.md
+    - Capture scheduler: reference/scheduler.md
+    - SDK settings: reference/settings.md
+    - Viewer facade: reference/viewer.md
     - Threaded standalone capture: reference/capture.worker.md
     - Desktop context, guard and revision: reference/desktop.md
     - Desktop services worker: reference/desktop.worker.md
@@ -61,6 +74,7 @@ nav:
     - Differential updates: reference/delta.md
     - Versioned tile cache: reference/tiles.md
     - Compositor — decoded reconstruction: reference/compositor.md
+    - CPU surface leases: reference/surface.md
     - Reusable immutable surfaces: reference/surface.pool.md
     - Pipelines and branch sinks: reference/pipeline.md
     - Pipeline worker: reference/worker.md
@@ -80,6 +94,7 @@ nav:
     - Automatic clipboard synchronization: reference/clipboard.sync.md
   - Network and security:
     - Transport and bounded mailboxes: reference/transport.md
+    - Buffered transport: reference/transport.buffered.md
     - In-process memory transport: reference/transport.memory.md
     - WebSocket client and listener: reference/transport.websocket.md
     - Host-owned OpenDirect transport: reference/transport.direct.md
@@ -87,9 +102,12 @@ nav:
     - WebSocket tunnel rendezvous: reference/tunnel.websocket.md
     - Authentication, authorization and protection contracts: reference/security.md
     - AES-GCM storage protection and random tokens: reference/security.mormot.md
-    - Protocol envelope v8: reference/protocol.md
+    - Protocol envelope v9: reference/protocol.md
     - Portable little-endian serialization: reference/serialization.md
-    - Remote sessions — server and client: reference/session.md
+    - Remote sessions — compatibility API: reference/session.md
+    - Session types: reference/session.types.md
+    - Session server: reference/session.server.md
+    - Session client: reference/session.client.md
   - Recording:
     - LDREC writer, reader and playback: reference/recording.md
     - Record an authorized capture: reference/recording.capture.md
@@ -99,9 +117,11 @@ nav:
     - Runtime registration aggregator: reference/runtime.md
     - Full library aggregator: reference/full.md
 - Technical reference:
+  - Coding style: technical/coding-style.md
+  - Performance: technical/performance.md
   - Platform support: technical/platforms.md
   - Threading and ownership: technical/threading.md
-  - Protocol v8: technical/protocol.md
+  - Protocol v9: technical/protocol.md
   - LDREC format: technical/ldrec.md
   - Troubleshooting: technical/troubleshooting.md
   - Validation: technical/validation.md

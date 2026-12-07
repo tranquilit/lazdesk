@@ -11,14 +11,17 @@ uses
   lazdesk.input;
 
 type
-  // Owner-thread only. Each peer receives its own logical injector. The
+  /// Owner-thread only. Each peer receives its own logical injector. The
   // hub outlives its peers through interface references (no reference cycle).
   ILdSharedInput = interface
     ['{CCFA390A-7B7B-4815-BCB2-17D94B3D9D41}']
+    /// Create an injector that tracks one peer's input ownership independently.
     function NewPeer: ILdInputInjector;
+    /// Retry pending native releases across shared input owners.
     function RetryRelease: TLdStatus;
   end;
 
+/// Wrap a native injector with per-peer held-key and button accounting.
 function CreateSharedInput(const Native: ILdInputInjector): ILdSharedInput;
 
 implementation
@@ -164,11 +167,14 @@ function TLdInputPeer.ShortcutReady: TLdStatus;
 var
   I: Integer;
 begin
-  if RetryRelease <> lsOk then Exit(lsAgain);
+  if RetryRelease <> lsOk then
+    Exit(lsAgain);
   for I := Low(FHub.FKeys) to High(FHub.FKeys) do
-    if FHub.FKeys[I] <> 0 then Exit(lsAgain);
+    if FHub.FKeys[I] <> 0 then
+      Exit(lsAgain);
   for I := Low(FHub.FButtons) to High(FHub.FButtons) do
-    if FHub.FButtons[I] <> 0 then Exit(lsAgain);
+    if FHub.FButtons[I] <> 0 then
+      Exit(lsAgain);
   Result := lsOk;
 end;
 
@@ -185,7 +191,7 @@ begin
     ikKey:
       if E.Down then
       begin
-        if FKeys[K] then // auto-repeat from its current owner
+        if FKeys[K] then  // auto-repeat from its current owner
           Exit(FHub.Emit(E));
         if FHub.FKeys[K] = 0 then
         begin

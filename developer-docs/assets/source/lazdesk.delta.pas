@@ -7,17 +7,19 @@ unit lazdesk.delta;
 interface
 
 uses
+  SysUtils,
   lazdesk.core,
   lazdesk.processing,
   lazdesk.codec,
   lazdesk.compositor;
 
-// A delta is a typed media update, independent of the session or network.
+/// A delta is a typed media update, independent of the session or network.
 // Each patch is independently decodable. Temporal codecs are excluded.
 // lsAgain: no damage. lsFull: prefer a full frame (too much damage/data).
 function EncodeDelta(const Current, Previous: TLdFrame; const Detector: ILdDamageDetector;
   const Encoder: ILdEncoder; MaxBytes: Integer; out Update: TLdEncodedUpdate): TLdStatus;
 
+/// Decode and apply an update to a matching base, returning a full frame.
 function ApplyEncodedDelta(const Update: TLdEncodedUpdate; const Decoder: ILdDecoder;
   const Compositor: ILdCompositor): TLdStatus;
 
@@ -77,6 +79,8 @@ function ApplyEncodedDelta(const Update: TLdEncodedUpdate; const Decoder: ILdDec
   const Compositor: ILdCompositor): TLdStatus;
 var
   Base: TLdFrame;
+  Direct: ILdRegionDecoder;
+  Target: ILdEncodedCompositor;
   Patches: TLdPatches;
   I: Integer;
   TotalArea: Int64;
@@ -102,6 +106,13 @@ begin
       if TotalArea > Int64(Base.Info.Width) * Base.Info.Height then
         Exit(lsInvalid);
     end;
+  if (Base.Info.Format = pfBGR24) and Supports(Decoder, ILdRegionDecoder, Direct) and
+    Direct.CanDecodeRegions and Supports(Compositor, ILdEncodedCompositor, Target) then
+  begin
+    Result := Target.ApplyEncoded(Update, Direct);
+    if Result <> lsUnsupported then
+      Exit;
+  end;
   SetLength(Patches, Length(Update.Patches));
   for I := 0 to High(Patches) do
   begin

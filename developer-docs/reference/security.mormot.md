@@ -18,7 +18,7 @@ Require(Protector.Open(Ciphertext, Context, Plain), 'open');
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.security.mormot.pas) · interface ends before line 17.
+[Read the complete Pascal source](../assets/source/lazdesk.security.mormot.pas) · interface ends before line 20.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -26,10 +26,13 @@ Private class fields/helpers are omitted; public and protected declarations are 
 uses
   lazdesk.security;
 
-// Authenticated storage blocks using mORMot2 AES-256-GCM.
+/// Authenticated storage blocks using mORMot2 AES-256-GCM.
 // Key is raw 32-byte key, not a password. Use a fresh key per recording.
 function CreateAesGcmProtector(const Key: RawByteString): ILdProtector;
+/// Generate a random application authentication token with mORMot2's cryptographic generator.
 function RandomToken: RawByteString;
+/// Create a SHA-256 stream digest adapter for authenticated recording indexes.
+function CreateRecordingSha256: ILdRecordingDigest;
 ```
 
 <!-- END GENERATED API -->

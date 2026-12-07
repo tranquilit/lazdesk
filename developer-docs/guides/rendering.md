@@ -35,3 +35,8 @@ end;
 `NX/NY` normalize to the whole captured surface, not the current viewport. Clamp only for a controlled drag; do not send clicks in letterbox gaps or masked areas. Release input on focus loss, detach/reattach or close. When the epoch changes wait for a coherent new layout and frame. See `examples/multiview.lpi` and the reference client for detach/fusion/fullscreen and mouse capture behavior.
 
 > **Limit:** local selection is not server-side bandwidth selection. Monitor addition/removal can stop native sharing; geometry changes on the same authorized displays may resynchronize. Automatic allocation to local screens and multi-source portal capture are not implemented.
+
+## Shared-capture development update
+
+A local preview may use a separate selection or viewport of a shared capture; only applying the selected share changes the remote surface. See [shared capture](shared-capture.md).
+

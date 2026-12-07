@@ -11,36 +11,75 @@ uses
   SysUtils;
 
 const
+  /// Maximum width or height of a supported pixel surface.
   LDMaxSide = 32768;
-  LDMaxPixels = 16777216; // 64 MiB at 32 bpp; independently of wire limit
-  LDMaxPayload = 8 * 1024 * 1024; // per transport message
-  LDMaxEncodedBytes = LDMaxPixels * 8; // worst-case RLE, independent of transport
+  /// Maximum pixel count of a LazDesk frame, independently of the encoded size.
+  LDMaxPixels = 16777216;  // 64 MiB at 32 bpp; independently of wire limit
+  /// Maximum size of an individual transport message, in bytes.
+  LDMaxPayload = 8 * 1024 * 1024;  // per transport message
+  /// Upper bound for encoded frame data, including worst-case RLE expansion.
+  LDMaxEncodedBytes = LDMaxPixels * 8;  // worst-case RLE, independent of transport
+  /// Maximum byte length of a text payload.
   LDMaxText = 65536;
-  LDVersion = 8;
+  /// Current LazDesk wire protocol version; peers must agree on this value.
+  LDVersion = 9;
+  /// Maximum number of display entries in a layout.
   LDMaxDisplays = 64;
+  /// Hard upper bound on the number of server peers.
+  LDMaxPeers = 32;  // hard resource bound, default server limit remains eight
+  /// Maximum length of a serialized display name.
   LDMaxDisplayName = 128;
+  /// Maximum number of regions in an encoded update.
   LDMaxPatches = 128;
 
 type
+  /// Shared operation result: lsAgain is a retry, lsFull indicates capacity pressure.
+  // - lsDenied represents a permission or security-policy refusal.
   TLdStatus = (lsOk, lsAgain, lsClosed, lsUnsupported, lsDenied, lsInvalid, lsFull, lsFailed);
+
+  /// Exception raised for invalid configuration or unrecoverable LazDesk operations.
   ELazDesk = class(Exception);
+
+  /// Supported packed CPU pixel formats, including 24-bit RGB/BGR and 32-bit BGRX/BGRA.
   TLdPixelFormat = (pfRGB24, pfBGR24, pfBGRX32, pfBGRA32);
+
+  /// Rectangle expressed as an origin and width/height, with signed coordinates.
   TLdRect = record
     X, Y, W, H: Integer;
   end;
+
+  /// Variable-length collection of rectangles.
   TLdRects = array of TLdRect;
+
+  /// Conservative changes relative to one EXACT frame sequence. Unknown is
+  // always safe. Hints may overestimate damage, never underestimate it.
+  TLdDamageKind = (dkUnknown, dkUnchanged, dkRegions, dkFull);
+
+  /// Damage metadata for a frame, relative to BaseSequence; unknown damage is conservative.
+  TLdFrameDamage = record
+    Kind: TLdDamageKind;
+    BaseSequence: QWord;
+    Areas: TLdRects;
+  end;
+
+  /// Pixel dimensions, row stride in bytes, format, sequence and timestamp in milliseconds.
   TLdFrameInfo = record
     Width, Height, Stride: Integer;
     Format: TLdPixelFormat;
     Sequence, TimeMs: QWord;
   end;
-  // Value semantics: Pixels is a reference-counted string. Never write via
+
+  /// Value semantics: Pixels is a reference-counted string. Never write via
   // a shared pointer. Producers publish immutable values; writers UniqueString.
   TLdFrame = record
     Info: TLdFrameInfo;
     Pixels: RawByteString;
   end;
+
+  /// Identifiers of the supported frame encoding formats.
   TLdCodec = (lcRaw, lcRle, lcJpeg, lcH264);
+
+  /// Encoded frame and its original geometry, codec and independent-frame flag.
   TLdEncoded = record
     Info: TLdFrameInfo;
     Codec: TLdCodec;
@@ -48,29 +87,46 @@ type
     Data: RawByteString;
   end;
 
+  /// Encoded region and its location in the destination frame.
   TLdEncodedPatch = record
     Area: TLdRect;
     Encoded: TLdEncoded;
   end;
+
+  /// Collection of encoded regions in a frame update.
   TLdEncodedPatches = array of TLdEncodedPatch;
+
+  /// Incremental video update relative to a specific base sequence.
   TLdEncodedUpdate = record
     BaseSequence, Sequence, TimeMs: QWord;
     Patches: TLdEncodedPatches;
   end;
+
+  /// Individual application-level viewing, input or clipboard grant.
   TLdPermission = (lpView, lpKeyboard, lpMouse, lpClipboardRead, lpClipboardWrite);
+
+  /// Set of granted or requested application permissions.
   TLdPermissions = set of TLdPermission;
+
+  /// Feature exposed by a capture or interaction backend.
   TLdCapability = (capCapture, capMonitorSelection, capCursorEmbedded, capKeyboard, capMouse,
     capClipboard, capPermissionPrompt, capMultiInstance);
+
+  /// Set of features advertised by a backend, not an authorization grant.
   TLdCapabilities = set of TLdCapability;
+
+  /// Display identifier, label, logical desktop bounds and native pixel dimensions.
   TLdDisplay = record
     Id: QWord;
     Name: string;
     Bounds: TLdRect;
     PixelWidth, PixelHeight: Integer;
   end;
+
+  /// Collection of display descriptors.
   TLdDisplays = array of TLdDisplay;
 
-  // Bounds and item Bounds are desktop logical coordinates (signed origin).
+  /// Bounds and item Bounds are desktop logical coordinates (signed origin).
   // Width/Height describe the transmitted pixel surface, not the native DPI.
   // No items means the source exposes only an opaque captured surface.
   TLdDisplayLayout = record
@@ -79,23 +135,40 @@ type
     Items: TLdDisplays;
   end;
 
+/// Build an opaque layout for a single pixel surface without display entries.
 function SurfaceLayout(W, H: Integer): TLdDisplayLayout;
+/// Check layout dimensions, display count, names and contained geometry.
 function ValidDisplayLayout(const L: TLdDisplayLayout): Boolean;
+/// Project a display's logical bounds into the layout's pixel coordinates.
 function DisplayArea(const L: TLdDisplayLayout; Index: Integer;
   out Area: TLdRect): Boolean;
+/// Compute the non-empty intersection of two rectangles; false if none is representable.
 function IntersectArea(const A, B: TLdRect; out Area: TLdRect): Boolean;
-// Map a viewport-local point to the normalization of the ENTIRE capture.
+/// Map a viewport-local point to the normalization of the ENTIRE capture.
 function MapViewportPoint(const Area: TLdRect; FrameW, FrameH, X, Y, W, H: Integer;
   out NX, NY: Word): Boolean;
 
+/// Return the number of bytes occupied by a pixel in the specified format.
 function BytesPerPixel(F: TLdPixelFormat): Integer;
+/// Validate damage kind, reference sequence and region bounds against frame metadata.
+function ValidDamage(const D: TLdFrameDamage; const Info: TLdFrameInfo): Boolean;
+/// Test whether the supplied damage can affect Area; unknown/full is conservative.
+function DamageTouches(const D: TLdFrameDamage; const Area: TLdRect): Boolean;
+/// Compute the checked buffer size from dimensions, stride and format; zero if invalid.
 function FrameSize(const I: TLdFrameInfo): SizeInt;
+/// Check frame metadata and the associated pixel buffer size.
 function ValidFrame(const F: TLdFrame): Boolean;
+/// Check that a non-empty rectangle fits inside the given pixel dimensions.
 function ValidRect(const R: TLdRect; W, H: Integer): Boolean;
+/// Allocate a frame with checked geometry and initialize its sequence and timestamp.
 function NewFrame(W, H: Integer; Fmt: TLdPixelFormat; Seq, TimeMs: QWord): TLdFrame;
+/// Return the diagnostic text for a LazDesk status value.
 function StatusText(S: TLdStatus): string;
+/// Raise ELazDesk with contextual information unless the operation returned lsOk.
 procedure Require(S: TLdStatus; const Where: string);
+/// Convert a permission set to the protocol's bit representation.
 function PermissionBits(P: TLdPermissions): Byte;
+/// Decode the wire permission bits, rejecting unknown bits.
 function ParsePermissions(B: Byte; out P: TLdPermissions): Boolean;
 
 implementation
@@ -230,6 +303,37 @@ begin
     Result := 3
   else
     Result := 4;
+end;
+
+function ValidDamage(const D: TLdFrameDamage; const Info: TLdFrameInfo): Boolean;
+var
+  I: Integer;
+begin
+  if D.Kind in [dkUnknown, dkFull] then
+    Exit((D.BaseSequence = 0) and (Length(D.Areas) = 0));
+  if (D.BaseSequence = 0) or (D.BaseSequence >= Info.Sequence) then
+    Exit(False);
+  if D.Kind = dkUnchanged then
+    Exit(Length(D.Areas) = 0);
+  if (Length(D.Areas) = 0) or (Length(D.Areas) > LDMaxPatches) then
+    Exit(False);
+  for I := 0 to High(D.Areas) do
+    if not ValidRect(D.Areas[I], Info.Width, Info.Height) then
+      Exit(False);
+  Result := True;
+end;
+
+function DamageTouches(const D: TLdFrameDamage; const Area: TLdRect): Boolean;
+var
+  I: Integer;
+  R: TLdRect;
+begin
+  if D.Kind in [dkUnknown, dkFull] then
+    Exit(True);
+  for I := 0 to High(D.Areas) do
+    if IntersectArea(D.Areas[I], Area, R) then
+      Exit(True);
+  Result := False;
 end;
 
 function FrameSize(const I: TLdFrameInfo): SizeInt;

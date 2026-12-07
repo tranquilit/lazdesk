@@ -17,10 +17,10 @@ Le worker de capture autonome n'expose pas encore de topologie native. Les limit
 
 ## Recette IDE Lazarus
 
-Recompiler les paquets et les projets serveur et viewer de la même version (sous-protocole `lazdesk-next-8`). Le bridge logind et le format des enregistrements restent inchangés.
+Recompiler les paquets et les projets serveur et viewer de la même version (sous-protocole `lazdesk-9`). Le bridge logind et le format des enregistrements restent inchangés.
 
 ```sh
-./LazDeskNextServer --no-tls --bind=0.0.0.0 --backend=synthetic-dual --codec=raw --fps=15
+./LazDeskServer --no-tls --bind=0.0.0.0 --backend=synthetic-dual --codec=raw --fps=15
 ```
 
 Saisir SHARE, puis utiliser le token, RAW et Sans TLS dans le viewer. Ce mode non chiffré est destiné aux réseaux de test maîtrisés. La source synthétique ne contrôle pas un véritable bureau.
@@ -40,3 +40,7 @@ Les tests Pascal et GUI n'ont pas été exécutés dans l'environnement de livra
 
 - Distribution autonome : proposer des modes de build portables, intégrer statiquement les bibliothèques facultatives lorsque possible, fournir les dépendances natives nécessaires selon OS/architecture, restaurer les recettes standalone et vérifier les licences.
 - Profils par client : mesurer le réseau et partager un nombre borné de chaînes d'encodage (résolution, FPS, qualité) entre clients de capacités proches. Les caches et les références sont spécifiques aux profils. La transition doit imposer une nouvelle référence vidéo et préserver les coordonnées de contrôle.
+
+## Evolution capture mutualisee
+
+Le GUI permet maintenant de choisir un moniteur de preview et de l'appliquer au partage pendant les sessions. La source physique doit couvrir cette surface. La capture native multisurface et les grandes surfaces restent a traiter.

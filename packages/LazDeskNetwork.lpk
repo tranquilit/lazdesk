@@ -4,40 +4,43 @@
     <Name Value="LazDeskNetwork" />
     <Type Value="RunTimeOnly" />
     <AutoUpdate Value="AsNeeded" />
-    <Description Value="LazDesk Next runtime package" />
-    <Version Major="0" Minor="4" Release="1" />
+    <Description Value="LazDesk runtime package" />
+    <Version Major="0" Minor="7" Release="0" />
     <CompilerOptions>
       <Version Value="11" />
       <SearchPaths>
-        <OtherUnitFiles Value="../src;../vendor/lazdesk/shared;../vendor/lazdesk/server" />
+        <OtherUnitFiles Value="../src/platform/host;../src/platform/shared;../src/transport" />
         <UnitOutputDirectory Value="lib/LazDeskNetwork/$(TargetCPU)-$(TargetOS)" />
       </SearchPaths>
     </CompilerOptions>
     <Files>
       <Item>
-        <Filename Value="../src/lazdesk.security.mormot.pas" />
+        <Filename Value="../src/transport/lazdesk.security.mormot.pas" />
         <UnitName Value="lazdesk.security.mormot" />
       </Item>
       <Item>
-        <Filename Value="../src/lazdesk.transport.websocket.pas" />
+        <Filename Value="../src/transport/lazdesk.transport.websocket.pas" />
         <UnitName Value="lazdesk.transport.websocket" />
       </Item>
       <Item>
-        <Filename Value="../src/lazdesk.transport.direct.pas" />
+        <Filename Value="../src/transport/lazdesk.transport.direct.pas" />
         <UnitName Value="lazdesk.transport.direct" />
       </Item>
       <Item>
-        <Filename Value="../src/lazdesk.tunnel.websocket.pas" />
+        <Filename Value="../src/transport/lazdesk.tunnel.websocket.pas" />
         <UnitName Value="lazdesk.tunnel.websocket" />
       </Item>
       <Item>
-        <Filename Value="../src/lazdesk.tunnel.relay.pas" />
+        <Filename Value="../src/transport/lazdesk.tunnel.relay.pas" />
         <UnitName Value="lazdesk.tunnel.relay" />
       </Item>
     </Files>
     <RequiredPkgs>
       <Item>
         <PackageName Value="LazDeskCore" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskCompat" />
       </Item>
       <Item>
         <PackageName Value="mormot2" />

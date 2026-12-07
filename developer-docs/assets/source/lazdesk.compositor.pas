@@ -7,23 +7,42 @@ unit lazdesk.compositor;
 interface
 
 uses
-  lazdesk.core;
+  lazdesk.core,
+  lazdesk.codec;
 
 type
+  /// Decoded frame patch with destination coordinates.
   TLdPatch = record
     Area: TLdRect;
     Frame: TLdFrame;
   end;
+
+  /// Collection of decoded patches applied to a compositor.
   TLdPatches = array of TLdPatch;
+
+  /// Stateful image compositor maintaining a full frame and its delta reference.
   ILdCompositor = interface
     ['{6B4C41F2-7FC8-4A96-AFD8-197F42A61A25}']
+    /// Replace the compositor's current base with a complete frame.
     function Reset(const Frame: TLdFrame): TLdStatus;
+    /// Apply validated patches relative to the supplied base sequence.
     function Apply(BaseSequence, NewSequence: QWord; const Patches: TLdPatches): TLdStatus;
+    /// Return the current composited frame.
     function Snapshot(out Frame: TLdFrame): Boolean;
   end;
 
+  /// Optional accelerated composition. A decode error invalidates a pooled
+  // canonical base; no partially decoded snapshot can be returned.
+  ILdEncodedCompositor = interface
+    ['{553B9C64-58CF-4BC6-B20B-7A017635F108}']
+    /// Decode and apply an encoded update to its matching compositor base.
+    function ApplyEncoded(const Update: TLdEncodedUpdate;
+      const Decoder: ILdRegionDecoder): TLdStatus;
+  end;
+
+/// Create a portable compositor for full and differential frames.
 function CreateCompositor: ILdCompositor;
-// Private canonical surface with reusable immutable presentation snapshots.
+/// Private canonical surface with reusable immutable presentation snapshots.
 function CreatePooledCompositor: ILdCompositor;
 
 implementation
@@ -33,7 +52,7 @@ uses
   lazdesk.surface.pool;
 
 type
-  TLdCompositor = class(TInterfacedObject, ILdCompositor)
+  TLdCompositor = class(TInterfacedObject, ILdCompositor, ILdEncodedCompositor)
   private
     FFrame: TLdFrame;
     FPool: TLdSurfacePool;
@@ -43,6 +62,8 @@ type
     function Reset(const Frame: TLdFrame): TLdStatus;
     function Apply(BaseSequence, NewSequence: QWord; const Patches: TLdPatches): TLdStatus;
     function Snapshot(out Frame: TLdFrame): Boolean;
+    function ApplyEncoded(const Update: TLdEncodedUpdate;
+      const Decoder: ILdRegionDecoder): TLdStatus;
   end;
 
 constructor TLdCompositor.Create(Pooled: Boolean);
@@ -112,6 +133,60 @@ begin
     FFrame := Work;
   end;
   Result := lsOk;
+end;
+
+function TLdCompositor.ApplyEncoded(const Update: TLdEncodedUpdate;
+  const Decoder: ILdRegionDecoder): TLdStatus;
+var
+  I: Integer;
+  Total: Int64;
+  Work: TLdFrame;
+begin
+  if (Decoder = nil) or not Decoder.CanDecodeRegions or not ValidFrame(FFrame) or
+    (FFrame.Info.Format <> pfBGR24) or (FFrame.Info.Sequence <> Update.BaseSequence) or
+    (Update.Sequence <= Update.BaseSequence) or (Length(Update.Patches) < 1) or
+    (Length(Update.Patches) > LDMaxPatches) then
+      Exit(lsUnsupported);
+  Total := 0;
+  for I := 0 to High(Update.Patches) do
+    with Update.Patches[I] do
+    begin
+      if not ValidRect(Area, FFrame.Info.Width, FFrame.Info.Height) or
+        (Encoded.Info.Width <> Area.W) or (Encoded.Info.Height <> Area.H) or
+        (Encoded.Info.Sequence <> Update.Sequence) or (Encoded.Info.TimeMs <> Update.TimeMs) or
+        (Encoded.Info.Format <> FFrame.Info.Format) or not Encoded.KeyFrame then
+          Exit(lsInvalid);
+      Inc(Total, Int64(Area.W) * Area.H);
+      if Total > Int64(FFrame.Info.Width) * FFrame.Info.Height then
+        Exit(lsInvalid);
+    end;
+  if FPool = nil then
+    Work := FFrame
+  else
+  begin
+    Work := FFrame;
+    FFrame := Default(TLdFrame);
+  end;
+  // Private pooled canonical storage is moved, not copied. On failure the
+  // pool is invalidated and no new snapshot is available. Nonpooled keeps
+  // the old base, using copy-on-write in the region decoder.
+  try
+    for I := 0 to High(Update.Patches) do
+    begin
+      Result := Decoder.DecodeRegion(Update.Patches[I].Encoded, Update.Patches[I].Area, Work);
+      if Result <> lsOk then
+        Exit;
+      if FPool <> nil then
+        FPool.MarkDirty(Update.Patches[I].Area);
+    end;
+    Work.Info.Sequence := Update.Sequence;
+    Work.Info.TimeMs := Update.TimeMs;
+    FFrame := Work;
+    Result := lsOk;
+  finally
+    if (FPool <> nil) and not ValidFrame(FFrame) then
+      FPool.Reset;
+  end;
 end;
 
 function TLdCompositor.Snapshot(out Frame: TLdFrame): Boolean;

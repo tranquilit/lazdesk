@@ -10,7 +10,7 @@ uses
   lazdesk.core;
 
 type
-  // Pure rate policy: supply one observation per due capture opportunity.
+  /// Pure rate policy: supply one observation per due capture opportunity.
   // A slow individual viewer does not count as congestion while others are ready.
   TLdAdaptiveRate = class
   private
@@ -19,10 +19,15 @@ type
     FSeen, FBlocked, FGoodWindows: Integer;
     FStarted: Boolean;
   public
+    /// Initialize the adaptive rate controller with its configured frame-rate and quality bounds.
     constructor Create(MinFPS, MaxFPS, MinQuality, MaxQuality: Integer);
+    /// Feed the controller with recent congestion and timing observations.
     function Observe(NowMs: QWord; Congested: Boolean): Boolean;
+    /// Clear the controller's current observation window.
     procedure ResetWindow;
+    /// Return the current adaptive frame-rate target.
     property FPS: Integer read FFPS;
+    /// Return the current adaptive encoder-quality target.
     property Quality: Integer read FQuality;
   end;
 

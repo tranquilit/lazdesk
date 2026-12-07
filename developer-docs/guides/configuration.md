@@ -1,6 +1,6 @@
 # Configuration reference — applications
 
-Source: `applications/server/LazDeskNextServer.lpr`, `applications/client/LazDeskNextClient.lpr`, `applications/relay/LazDeskNextRelay.lpr`. Options below are taken from the actual argument readers, including options omitted from `--help`. They are not a separate configuration file or API.
+Source: `applications/server/LazDeskServer.lpr`, `applications/client/LazDeskClient.lpr`, `applications/relay/LazDeskRelay.lpr`. Options below are taken from the actual argument readers, including options omitted from `--help`. They are not a separate configuration file or API.
 
 ## Server: capture and media
 
@@ -33,10 +33,12 @@ Use `--name=value` for values and `--flag` for switches (no spaces around `=`). 
 | Option | Default | Meaning |
 |---|---|---|
 | `--record=FILE.ldrec` | absent | Record authorized prepared source images, cursor and connection/control markers; JPEG Pascal async recorder; reject existing file and `.part` |
+| `--record-reuse-video` | off | Opt in to compatible complete JPEG frames from the network preparation path; requires `--record` and JPEG; network quality may differ from recording quality |
 | `--record-mouse` | off | Record authorized logical mouse events |
 | `--record-keys` | off | Record keyboard events |
 | `--record-text` | off | Record Unicode events and receipts |
-| `--stats` | off | Print capture/encode/ACK timing, worker and recorder queue counters every five seconds |
+| `--resource-budget-mib=N` | `0` (disabled) | Shared retained-payload budget, 1–4096 MiB if enabled; tile cache, recorder jobs and LazDesk receive queues. Not a process RSS limit. |
+| `--stats` | off | Print timings (including approximate P95/P99 upper bounds), tile retention, shared budget and worker/recorder counters every five seconds |
 
 Recording tracks require `--record`. Input data is sensitive; reference recordings are cleartext. No clipboard content or global input hook. See [remote recording](../reference/recording.session.md).
 
@@ -57,15 +59,15 @@ Recording tracks require `--record`. Input data is sensitive; reference recordin
 | `--relay=HOST` | empty | Use outgoing OpenDirect via relay instead of listener |
 | `--relay-port=PORT` | `8444` | Relay rendezvous port |
 
-`LAZDESK_TLS_PASSWORD` supplies an encrypted key's password. TLS listener uses max 4 clients in the reference program; core server limit is 8 sessions. `LAZDESK_RELAY_SECRET` and `LAZDESK_TUNNEL_SECRET` are independent 64-character random hex strings for tunnel mode.
+`LAZDESK_TLS_PASSWORD` supplies an encrypted key's password. TLS listener uses max 4 clients in the reference program; core server defaults to 8 sessions (configurable via `--max-peers`, up to 32). `LAZDESK_RELAY_SECRET` and `LAZDESK_TUNNEL_SECRET` are independent 64-character random hex strings for tunnel mode.
 
-The local operator must type `SHARE` before the capture starts. The application generates a new token. Enter revokes all sessions and ends the foreground share. `--control` cannot be used with a synthetic source in this app because it requests a native injector from the capture; use the mock-input memory tutorial instead.
+The local operator must type `SHARE` before the capture starts. The application generates a new token. Enter revokes all sessions and ends the foreground share. `--control` and `--clipboard` are rejected for synthetic sources in the reference server. Use the mock-input and in-memory clipboard tutorial for these operations; real native services are created together with `CreateNativeDesktopServices` only for an authorized physical desktop.
 
 > **Security:** default is verified TLS; `--no-tls` intentionally has no loopback restriction but transmits everything in cleartext. Only isolated trusted tests. Explicitly stop the share before leaving a desktop when using a guard override. Do not combine missing verification with untrusted networks.
 
 ## Viewer options
 
-Open `applications/client/LazDeskNextClient.lpi`. Labels in the current reference GUI are French.
+Open `applications/client/LazDeskClient.lpi`. Labels in the current reference GUI are French.
 
 | Control | Default | Purpose |
 |---|---|---|
@@ -95,10 +97,27 @@ Decoder worker enabled except H.264. Deferred presentation is enabled unless `LA
 
 ## Relay
 
-`LazDeskNextRelay --bind=127.0.0.1 --port=8444` is the default. `--generate-secret` prints a random hex secret and exits. Set only `LAZDESK_RELAY_SECRET` on the relay; never give it the end-to-end tunnel secret or the LazDesk token. This demo relay is for a trusted group, not a production device identity or ACL service.
+`LazDeskRelay --bind=127.0.0.1 --port=8444` is the default. `--generate-secret` prints a random hex secret and exits. Set only `LAZDESK_RELAY_SECRET` on the relay; never give it the end-to-end tunnel secret or the LazDesk token. This demo relay is for a trusted group, not a production device identity or ACL service.
 
 ## Programmatic configuration
 
 The API is more flexible than these applications. [Capture](../reference/capture.md), [native context](../reference/platform.native.md), [session](../reference/session.md), [network](../reference/transport.websocket.md) and [recording](../reference/recording.md) pages describe exact parameters, return values and exceptions. For no-network example parameters see [example catalog](examples.md).
 
 Viewer `REC a la connexion` starts recording before polling; `Demarrer REC` / `Arreter REC` starts/stops while connected. Select input tracks before attaching; a failed/overflowed file stays `.part`. `Envoyer raccourci` sends the selected grouped key sequence and displays its receipt.
+
+## Shared-capture development update
+
+`--max-peers=4` sets the reference CLI server admission limit (1–32); the listener may impose its own limit. The relay CLI still prepares one invitation per process; the GUI supports repeated invitations. The live stream FPS is distinct from acquisition FPS.
+
+## OpenDirect endpoint certificates
+
+The reference server/viewer and network examples explicitly load the following optional environment variables in tunnel mode. They do not configure the relay's WebSocket authentication or TLS.
+
+| Variable | Meaning |
+|---|---|
+| `LAZDESK_TUNNEL_CERT_ALGO` | mORMot factory identifier, e.g. `syn-es256`; must support the supplied file formats. |
+| `LAZDESK_TUNNEL_SIGN_CERT` | Local identity containing the signing private key. |
+| `LAZDESK_TUNNEL_VERIFY_CERT` | Trusted public certificate of the expected remote endpoint. |
+| `LAZDESK_TUNNEL_KEY_PASSWORD` | Password for the local encrypted key, if required by its provider. |
+
+All empty retains secret-only mode. Otherwise algorithm and both file paths are required; password is provider-dependent. Invalid credentials abort the connection rather than falling back to unsigned mode. Both tunnel secrets and the LazDesk token retain their existing purpose. See [certificate provisioning and programmatic integration](tunnel-certificates.md). Hosts with their own certificate store can pass `ICryptCert` directly without setting these variables.

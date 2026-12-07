@@ -1,10 +1,93 @@
-# LazDesk Next - changelog
+# LazDesk - changelog
+
+## 0.7.0-dev (application and example integration refresh)
+
+- Reference server uses grouped native services; synthetic mode is view-only. Reference client uses SDK connection states and handles stopped recorder finalization. Relay remains independent.
+- Migrate local_preview, preview_record, memory_session, tutorial_session, recorded_session and shared_preview to managed SDK lifecycles; preserve specialized low-level/native demonstrations. Enhance sdk_host with peer selection/removal, invitation cancellation, pause/resume and live FPS/quality settings.
+- Add four Lazarus projects: sdk_lab, sdk_admissions, sdk_recording_index and embedded_opendirect. Update host-owned channel helper, build targets, smoke scenarios, example catalog and walkthroughs.
+- Keep runtime library sources, protocol v9, LDREC002 and license unchanged. Static checks do not replace Pascal compilation or native/network validation.
+
+## 0.7.0-dev (source style and API documentation)
+
+- Normalize Pascal source layout in the library, native Pascal wrappers, applications, examples, tests, benchmarks and packages without changing executable tokens or directives.
+- Document public and protected API declarations in English using mORMot2-style `///` comments; retain implementation comments that explain technical invariants.
+- Add reproducible layout and documentation checks, regression tests and coding-style guidance; regenerate API references and the offline site.
+- No functional changes or protocol/recording version change. Pascal compilation remains required.
+
+## 0.7.0-dev (SDK integration)
+
+- Add single-use `ILdConnectionAttempt`, bounded server admissions and asynchronous viewer connection states; OpenDirect certificate interfaces retained.
+- Group native services, expose preview configuration/lifetime, configured encoders, diagnostics, peer events/stats and listener through the facade.
+- Add managed independent local, server-session and viewer recording with shared options and finalization status, plus viewer clipboard synchronization.
+- Reference server/client use SDK session ownership; add graphical `sdk_host`, migrate synthetic_share, remote_snapshot and shared_preview; add lifecycle and one-shot tunnel regression cases.
+- Protocol 9, LDREC002 and original MIT license unchanged. Source snapshot; Pascal and native execution still require a toolchain.
+
+## 0.6.3-dev (display routing, damage and host revocation)
+
+- Compose directly into a single destination surface; rebase native damage against the last published per-display sequences, with conservative fallback after missed captures or changed geometry.
+- Opt-in read-only SDK routing within the initial authorized display catalogue: union preview, recording, applied share and one-shot requests; whole desktop and region selections pin all authorized displays.
+- Add monotonic thread-safe host revocation signal and optional Windows session-message forwarding; keep native guard checks and fail closed. No automatic WTS registration.
+- Reuse proven unchanged feed buffers and preserve actual presentation bases across unchanged preview chains.
+- Add focused regression cases, duplicate interface GUID check, routed_preview example and integration guidance. Protocol 9, LDREC002 and original MIT license unchanged. Source snapshot, not compiled here.
+
+## 0.6.2-dev (independent display sets and resource telemetry)
+
+- Add portable owner-thread display capture sets, with explicit physical IDs, Windows per-display factory, signed logical composition and strict identity/revocation checks.
+- Account for retained raw tile bases and encoded patches in an optional shared budget; invalidate old delta bases under pressure; release cache on epoch/last-peer changes.
+- Add optional WebSocket receive budget and server `--resource-budget-mib`, cache metrics and fixed-bucket latency quantiles.
+- Add display-set example, portable regression programs and multi-peer/latency CSV benchmarks; no new native performance results.
+- Protocol 9, LDREC002 and original MIT license unchanged. This source snapshot is not a validated release.
+
+## 0.6.1-dev (live configuration, recording and session structure)
+
+- Prepare and commit selected capture geometry through single-use owner-thread tokens. Add `TLdSharing.ConfigureLive`, including capture and stream cadence, selection and peer limit; a normal invalid or retry result does not apply the proposed settings. Changing cadence alone does not reset video. Unexpected failures during application stop the share rather than publish an uncertain configuration.
+- Active capture/codec probes, explicit-source SDK construction and Windows read-only per-display opening by enumerated identity. Retain all native guard checks; forward last-check metadata through feed/readers/selection without an extra check.
+- Opt-in independent network full-frame reuse by session recorders (not peer-specific deltas or H264); preserve independent recording chains. Share retained feed and async recording queue accounting with optional transport/surface budgets. These are not whole-process memory limits.
+- Split server and client implementations into distinct units with common session types; `lazdesk.session` remains a source-compatible facade. Protocol 9, LDREC002 and original MIT license unchanged.
+- Update the two-peer example, server `--record-reuse-video` option, packages, tests and English developer documentation. See `docs/CONTINUATION-STATUS.md` and `docs/validation-continuation-run.txt`. Pascal and native execution still require an external toolchain.
+
+## 0.6.0-dev (media, transport and SDK continuation)
+
+- Protocol v9 and WebSocket subprotocol `lazdesk-9`: cancel the unsent suffix of an incomplete fragmented video update on a desktop epoch. Fully accepted updates still require final acknowledgement. Upgrade both endpoints; LDREC002 is unchanged.
+- Introduce immutable CPU surface views and read leases with optional shared storage accounting; propagate exact-reference damage metadata through DXGI, samples, selection and tile comparison. Older bridge binaries remain usable without the new hints.
+- Reuse the Pascal JPEG encoder workspace and decode supported regions directly into private compositor storage, invalidating a failed base. Add managed preview damage handling and cursor shape caching.
+- Add owner-worker OpenDirect invitations and connections, preserving optional signing and verification certificates. Bound mailbox storage and account for an outbound item during send.
+- Add native access details, SDK state/capability information, viewer interaction wrappers, incremental recording indexes and optional authenticated persistent index data using a digest of the recording.
+- Extend Pascal regression scenarios and cross-platform CI definitions. See `docs/NEXT-STATUS.md` and `docs/validation-next-run.txt` for actual coverage and remaining work. Pascal, native tests and benchmarks have not been executed in the delivery environment.
+
+## 0.5.0-dev (resource efficiency and SDK refactor)
+
+- Adopt LazDesk as the project name and integrate original native/backend sources and MIT license. Reorganize units and packages; preserve Pascal unit names and protocol v8.
+- Demand-driven acquisition, independent preview/stream/recording cadence, fused CPU transforms, bounded derived cache, metadata-only readers and DXGI unchanged-frame reuse (optional new bridge ABI).
+- Add sharing/viewer/settings SDK and owning connections; preserve certificate authentication and existing low-level APIs. Independent managed recording and previews, partial component-scoped errors.
+- Direct delta serialization, optional shared mailbox budget and experimental buffered I/O; logical native command deadline. Optional Xext/XTest/XCB runtime resolution.
+- Add SDK tests, baseline benchmark, pinned Linux integration workflow and updated documentation. Pascal/native compilation and full performance validation are pending; see docs/REFACTOR-STATUS.md.
+
+## 0.4.1 (development, Windows console guard hotfix)
+
+- Avoid Terminal Services RPC in desktop access checks when the process session is attached to the physical console. Retain the WTSActive requirement for non-console sessions, all WinSta0/default/input desktop checks, fail-closed behavior and existing guard timing. Recheck console attachment after the desktop checks.
+- Fix FillZero calls for SpiUtf8 in the certificate loader, generator and tunnel tests.
+- Add source-contract regression checks and a native Windows acceptance checklist. No protocol/API changes. Windows runtime validation remains pending; WTS first-chance exceptions in RDP sessions are not eliminated by this change.
+
+## 0.4.1 (development, certificate support and integration docs)
+
+- Fix FPC class field ordering in TLdRemoteServer and add a structural regression check.
+- Forward optional ICryptCert signing and peer verification objects through OpenDirectTransport, OpenAgent and OpenConsole; retain existing call defaults and protocol v8.
+- Add explicit credential loading for reference frontends and tunnel_credentials example; reject incomplete file configuration. Extend tunnel regression sources with mutual, asymmetric and incorrect-certificate cases.
+- Expand integration, certificate, configuration and component guides; regenerate exact source assets and offline HTML. Pascal build and runtime validation remain pending.
+
+## 0.4.1 (development, shared capture)
+
+- Add capture samples, independent latest-wins feed readers, live display/region selection and coordinate mapping.
+- Add peer identifiers, per-peer removal and notifications, configurable limits, live stream settings and voluntary pause/resume using protocol v8.
+- Add optional sharing facade, migrate server GUI and add portable regression scenario. Improve Windows session guard diagnostics.
+- Preserve v8 and LDREC002. Immediate fragment cancellation, codec renegotiation and native multi-surface capture remain open. Pascal/native validation is pending.
 
 ## 0.4.1 (development, partial P1)
 
 - Bounded asynchronous session recorder, submission timestamps, explicit stop timestamp and queue metrics. Hot attach/detach on server/client; viewer start/stop recording while connected. Preserve LDREC002 and opt-in tracks.
 - Desktop services owner worker for synthetic sources and opt-in Windows GDI/DXGI/X11, guarded input/cursor/clipboard commands, revision-safe snapshot layout and worker timings. Guard/RPC can still wait behind capture.
-- Protocol v8 and `lazdesk-next-8`: grouped shortcut requests, receipts, shared-input idle gate, reverse release and no automatic replay. Viewer shortcut toolbar.
+- Protocol v8 and `lazdesk-8`: grouped shortcut requests, receipts, shared-input idle gate, reverse release and no automatic replay. Viewer shortcut toolbar.
 - Update existing recorded_session Lazarus example, portable regression sources and developer documentation. Native cursor, hotplug, participant structure and multiple logical video updates remain open. Compilation/native execution not verified here.
 
 
@@ -67,14 +150,14 @@
 
 - Add capture-layout capability, signed desktop bounds, bounded wire layout descriptions and epoch-aware geometry validation. Windows/X11 describe only authorized monitors; macOS remains single-display and Wayland opaque.
 - Add shared LCL source views, cropped painting including Windows DIB, selected-display fusion, pointer mapping, detached windows and independent F11 fullscreen in the reference viewer. No additional capture or decoder, no per-display streaming.
-- Add synthetic-dual source and layout/session/mismatch regression tests. Protocol v6 (`lazdesk-next-6`); recording and logind bridge ABI unchanged. Native logind and static checks pass; Pascal and widgetset execution not performed.
+- Add synthetic-dual source and layout/session/mismatch regression tests. Protocol v6 (`lazdesk-6`); recording and logind bridge ABI unchanged. Native logind and static checks pass; Pascal and widgetset execution not performed.
 
 ## 0.3.2 (development)
 
 - Add an FCL JPEG encoder with auto TurboJPEG fallback, explicit Pascal/native selection and software region workers. Keep the existing JPEG wire codec and decoder fallback.
 - Add optional desktop revisions and video epochs, drain obsolete fragmented transfers without reauthorizing input, require a new full frame on geometry changes and temporarily unavailable capture.
 - Preserve monitor identity on Windows/X11 resolution changes and fall back from native DXGI failure to GDI in auto mode. Native resources remain on their owner thread; actual platform tests pending.
-- Protocol v5 (`lazdesk-next-5`); recording and logind bridge ABI unchanged. Add forced software JPEG and desktop recovery regression tests. Static checks and native logind tests pass; Pascal compilation and execution not performed.
+- Protocol v5 (`lazdesk-5`); recording and logind bridge ABI unchanged. Add forced software JPEG and desktop recovery regression tests. Static checks and native logind tests pass; Pascal compilation and execution not performed.
 
 ## 0.3.1 (development)
 
@@ -89,7 +172,7 @@
 - Add an optional versioned tile cache in the encode worker: cache immutable independent patches, select by each peer's acknowledged sequence, share identical variants, reset on quality change, refresh static desktops for input freshness. Enabled in reference server with asynchronous delta encoding; H.264 unchanged.
 - Add `ILdRegionEncoder` and persistent JPEG region workers, each with its own native handle; use direct rectangular reads instead of per-region pixel copies. CLI options `--jpeg-threads`, `--tile-size`, `--no-tile-cache`.
 - Add bounded video fragmentation for large full frames and deltas, three fragment credits in flight, strict sequence/offset validation and final logical FrameAck/Nack. One logical update in flight remains. Full encoded body bound 128 MiB + 35; physical messages remain bounded at 8 MiB.
-- Protocol v4 (`lazdesk-next-4`), recording unchanged. Add deterministic cache, fragment/backpressure, large RAW memory session and JPEG pool regression tests. Native logind C tests pass; Pascal compilation and execution not performed.
+- Protocol v4 (`lazdesk-4`), recording unchanged. Add deterministic cache, fragment/backpressure, large RAW memory session and JPEG pool regression tests. Native logind C tests pass; Pascal compilation and execution not performed.
 
 ## 0.2.9 (development)
 
@@ -97,7 +180,7 @@
 - Add bounded client send FIFO, numbered Unicode requests and partial receipts, last-request deduplication, non-fatal native input errors, modifier and release recovery.
 - Add video NACK and full-frame recovery; allow cursor publication while a frame is pending.
 - Poll asynchronous clipboard reads with a deadline and optional native cancellation. No automatic clipboard synchronization yet.
-- Wire protocol v3, WebSocket lazdesk-next-3. Recording format unchanged. Pascal compilation and execution remain pending.
+- Wire protocol v3, WebSocket lazdesk-3. Recording format unchanged. Pascal compilation and execution remain pending.
 
 ## 0.2.8 (development)
 
@@ -157,7 +240,7 @@
 - Fix reserved Pascal unit-name component `file` by renaming to `lazdesk.renderer.ppm`; rename viewer's clipboard local `Text` to `ClipValue`.
 - Explicit authenticated, unencrypted WebSocket test mode restricted to IPv4 loopback (`--no-tls` / viewer checkbox); TLS remains default.
 - Add injectable desktop guard, native WTS/desktop checks on Windows, logind bridge on Linux, sticky revocation and topology checks. Unverified OS sessions are refused by default.
-- Protocol v2 / WebSocket `lazdesk-next-2`: bounded media deltas, per-viewer ACK base, full-frame fallback, periodic refresh, separate cursor messages, input tied to acknowledged frame sequence. Recording format unchanged.
+- Protocol v2 / WebSocket `lazdesk-2`: bounded media deltas, per-viewer ACK base, full-frame fallback, periodic refresh, separate cursor messages, input tied to acknowledged frame sequence. Recording format unchanged.
 - Isolate GDI/DXGI capture state and Windows cursor/mouse state per instance; retain explicit exclusivity for legacy Linux/macOS native state and physical input.
 - Optional adaptive FPS / JPEG quality policy and server traffic counters.
 - Add tests for deltas, cursor, slow client resync, revoked guard, adaptive policy and actual cleartext loopback WS. Pascal tests not run in delivery environment.

@@ -11,23 +11,39 @@ uses
   lazdesk.core;
 
 type
+  /// Portable frame transformation interface.
   ILdProcessor = interface
     ['{6B4C41F2-7FC8-4A96-AFD8-197F42A61A13}']
+    /// Transform the input frame into the output frame without mutating shared source pixels.
     function Process(const Source: TLdFrame;
       out Dest: TLdFrame): TLdStatus;
   end;
 
+  /// Service comparing two frames and identifying changed regions.
   ILdDamageDetector = interface
     ['{6B4C41F2-7FC8-4A96-AFD8-197F42A61A14}']
+    /// Compare frames and return changed regions or a status indicating a full frame is needed.
     function Compare(const Current, Previous: TLdFrame;
       out Regions: TLdRects): TLdStatus;
   end;
 
+/// Convert a frame to the requested packed pixel format.
 function ConvertFrame(const F: TLdFrame; Fmt: TLdPixelFormat; out Dest: TLdFrame): TLdStatus;
+/// Copy a bounded rectangle into a separate frame.
 function CropFrame(const F: TLdFrame; const R: TLdRect; out Dest: TLdFrame): TLdStatus;
+/// Crop, nearest-neighbour resize and optional format conversion, one output allocation.
+function TransformFrame(const F: TLdFrame; const R: TLdRect; W, H: Integer;
+  Fmt: TLdPixelFormat; out Dest: TLdFrame): TLdStatus;
+/// Write a transformed source rectangle into an existing destination rectangle.
+// Nearest-neighbour mapping matches TransformFrame. Preserves other pixels and
+// destination metadata; performs copy-on-write if the destination is shared.
+function TransformFrameInto(const F: TLdFrame; const R: TLdRect;
+  var Dest: TLdFrame; const Area: TLdRect): TLdStatus;
+/// Create a processor which resizes frames to the configured target dimensions.
 function CreateResize(W, H: Integer): ILdProcessor;
+/// Create a software frame-damage detector with the requested tile size.
 function CreateDamageDetector(TileSize: Integer = 128): ILdDamageDetector;
-// Transactional application of a patch. Base is unchanged on validation failure.
+/// Transactional application of a patch. Base is unchanged on validation failure.
 function ApplyPatch(var Base: TLdFrame; const R: TLdRect; const Patch: TLdFrame): TLdStatus;
 
 implementation
@@ -126,6 +142,113 @@ begin
   Result := lsOk;
 end;
 
+function TransformFrameInto(const F: TLdFrame; const R: TLdRect;
+  var Dest: TLdFrame; const Area: TLdRect): TLdStatus;
+var
+  X, Y, SY, SB, DB: Integer;
+  Offsets: array of Integer;
+  Row, S, D: PByte;
+  Red, Green, Blue, Alpha: Byte;
+  Source: TLdFrame;
+begin
+  if not ValidFrame(F) or not ValidFrame(Dest) or
+    not ValidRect(R, F.Info.Width, F.Info.Height) or
+    not ValidRect(Area, Dest.Info.Width, Dest.Info.Height) then
+      Exit(lsInvalid);
+  // Hold a source reference before detaching the destination. Also works when
+  // the input and output are the same record or share the same pixel string.
+  Source := F;
+  SB := BytesPerPixel(Source.Info.Format);
+  DB := BytesPerPixel(Dest.Info.Format);
+  if (R.W = Area.W) and (R.H = Area.H) and (Source.Info.Format = Dest.Info.Format) then
+  begin
+    UniqueString(Dest.Pixels);
+    for Y := 0 to Area.H - 1 do
+      Move(Source.Pixels[1 + (R.Y + Y) * Source.Info.Stride + R.X * SB],
+        Dest.Pixels[1 + (Area.Y + Y) * Dest.Info.Stride + Area.X * DB], Area.W * DB);
+    Exit(lsOk);
+  end;
+  SetLength(Offsets, Area.W);
+  for X := 0 to Area.W - 1 do
+    Offsets[X] := (R.X + Int64(X) * R.W div Area.W) * SB;
+  UniqueString(Dest.Pixels);
+  for Y := 0 to Area.H - 1 do
+  begin
+    SY := R.Y + Int64(Y) * R.H div Area.H;
+    Row := PByte(Pointer(Source.Pixels)) + SY * Source.Info.Stride;
+    D := PByte(Pointer(Dest.Pixels)) + (Area.Y + Y) * Dest.Info.Stride + Area.X * DB;
+    for X := 0 to Area.W - 1 do
+    begin
+      S := Row + Offsets[X];
+      if Dest.Info.Format = Source.Info.Format then
+        Move(S^, D^, SB)
+      else
+      begin
+        if Source.Info.Format = pfRGB24 then
+        begin
+          Red := S[0];
+          Green := S[1];
+          Blue := S[2];
+        end
+        else
+        begin
+          Blue := S[0];
+          Green := S[1];
+          Red := S[2];
+        end;
+        Alpha := 255;
+        if Source.Info.Format = pfBGRA32 then
+          Alpha := S[3];
+        if Dest.Info.Format = pfRGB24 then
+        begin
+          D[0] := Red;
+          D[1] := Green;
+          D[2] := Blue;
+        end
+        else
+        begin
+          D[0] := Blue;
+          D[1] := Green;
+          D[2] := Red;
+        end;
+        if DB = 4 then
+          if Dest.Info.Format = pfBGRA32 then
+            D[3] := Alpha
+          else
+            D[3] := 0;
+      end;
+      Inc(D, DB);
+    end;
+  end;
+  Result := lsOk;
+end;
+
+function TransformFrame(const F: TLdFrame; const R: TLdRect; W, H: Integer;
+  Fmt: TLdPixelFormat; out Dest: TLdFrame): TLdStatus;
+var
+  A: TLdRect;
+begin
+  Dest := Default(TLdFrame);
+  if not ValidFrame(F) or not ValidRect(R, F.Info.Width, F.Info.Height) or
+    (W < 1) or (H < 1) or (W > LDMaxSide) or (H > LDMaxSide) or
+    (Int64(W) * H > LDMaxPixels) then
+      Exit(lsInvalid);
+  if (W = R.W) and (H = R.H) and (Fmt = F.Info.Format) then
+  begin
+    if (R.X = 0) and (R.Y = 0) and (W = F.Info.Width) and (H = F.Info.Height) then
+    begin
+      Dest := F;
+      Exit(lsOk);
+    end;
+    Exit(CropFrame(F, R, Dest));
+  end;
+  Dest := NewFrame(W, H, Fmt, F.Info.Sequence, F.Info.TimeMs);
+  A := Default(TLdRect);
+  A.W := W;
+  A.H := H;
+  Result := TransformFrameInto(F, R, Dest, A);
+end;
+
 function ApplyPatch(var Base: TLdFrame; const R: TLdRect; const Patch: TLdFrame): TLdStatus;
 var
   Y, B: Integer;
@@ -208,6 +331,8 @@ begin
     Regions[0].H := Current.Info.Height;
     Exit(lsOk);
   end;
+  if Pointer(Current.Pixels) = Pointer(Previous.Pixels) then
+    Exit(lsOk);
   B := BytesPerPixel(Current.Info.Format);
   N := 0;
   SetLength(Regions, ((Current.Info.Width + FTile - 1) div FTile) * ((Current.Info.Height +

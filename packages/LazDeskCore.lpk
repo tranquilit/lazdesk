@@ -4,151 +4,83 @@
     <Name Value="LazDeskCore" />
     <Type Value="RunTimeOnly" />
     <AutoUpdate Value="AsNeeded" />
-    <Description Value="LazDesk Next runtime package" />
-    <Version Major="0" Minor="4" Release="1" />
+    <Description Value="LazDesk runtime package" />
+    <Version Major="0" Minor="7" Release="0" />
     <CompilerOptions>
       <Version Value="11" />
       <SearchPaths>
-        <OtherUnitFiles Value="../src" />
+        <OtherUnitFiles Value="../src/core;../src/desktop/access;../src/desktop/capture;../src/desktop/interaction;../src/media/codecs;../src/media/processing;../src/session;../src/transport" />
         <UnitOutputDirectory Value="lib/LazDeskCore/$(TargetCPU)-$(TargetOS)" />
       </SearchPaths>
     </CompilerOptions>
     <Files>
       <Item>
-        <Filename Value="../src/lazdesk.core.pas" />
+        <Filename Value="../src/core/lazdesk.core.pas" />
         <UnitName Value="lazdesk.core" />
       </Item>
       <Item>
-        <Filename Value="../src/lazdesk.desktop.pas" />
-        <UnitName Value="lazdesk.desktop" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.desktop.worker.pas" />
-        <UnitName Value="lazdesk.desktop.worker" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.cursor.pas" />
-        <UnitName Value="lazdesk.cursor" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.capture.pas" />
-        <UnitName Value="lazdesk.capture" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.capture.worker.pas" />
-        <UnitName Value="lazdesk.capture.worker" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.input.pas" />
-        <UnitName Value="lazdesk.input" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.input.shared.pas" />
-        <UnitName Value="lazdesk.input.shared" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.clipboard.pas" />
-        <UnitName Value="lazdesk.clipboard" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.processing.pas" />
-        <UnitName Value="lazdesk.processing" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.surface.pool.pas" />
-        <UnitName Value="lazdesk.surface.pool" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.compositor.pas" />
-        <UnitName Value="lazdesk.compositor" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.presentation.pas" />
-        <UnitName Value="lazdesk.presentation" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.codec.pas" />
-        <UnitName Value="lazdesk.codec" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.delta.pas" />
-        <UnitName Value="lazdesk.delta" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.tiles.pas" />
-        <UnitName Value="lazdesk.tiles" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.flow.pas" />
-        <UnitName Value="lazdesk.flow" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.pipeline.pas" />
-        <UnitName Value="lazdesk.pipeline" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.worker.pas" />
-        <UnitName Value="lazdesk.worker" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.video.worker.pas" />
-        <UnitName Value="lazdesk.video.worker" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.video.fragments.pas" />
-        <UnitName Value="lazdesk.video.fragments" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.renderer.ppm.pas" />
-        <UnitName Value="lazdesk.renderer.ppm" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.transport.pas" />
-        <UnitName Value="lazdesk.transport" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.transport.memory.pas" />
-        <UnitName Value="lazdesk.transport.memory" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.serialization.pas" />
-        <UnitName Value="lazdesk.serialization" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.protocol.pas" />
-        <UnitName Value="lazdesk.protocol" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.security.pas" />
-        <UnitName Value="lazdesk.security" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.recording.pas" />
-        <UnitName Value="lazdesk.recording" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.recording.capture.pas" />
-        <UnitName Value="lazdesk.recording.capture" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.recording.timeline.pas" />
-        <UnitName Value="lazdesk.recording.timeline" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.recording.session.pas" />
-        <UnitName Value="lazdesk.recording.session" />
-      </Item>
-      <Item>
-        <Filename Value="../src/lazdesk.metrics.pas" />
+        <Filename Value="../src/core/lazdesk.metrics.pas" />
         <UnitName Value="lazdesk.metrics" />
       </Item>
       <Item>
-        <Filename Value="../src/lazdesk.session.pas" />
-        <UnitName Value="lazdesk.session" />
+        <Filename Value="../src/core/lazdesk.security.pas" />
+        <UnitName Value="lazdesk.security" />
       </Item>
       <Item>
-        <Filename Value="../src/lazdesk.clipboard.sync.pas" />
-        <UnitName Value="lazdesk.clipboard.sync" />
+        <Filename Value="../src/desktop/access/lazdesk.desktop.pas" />
+        <UnitName Value="lazdesk.desktop" />
+      </Item>
+      <Item>
+        <Filename Value="../src/desktop/capture/lazdesk.capture.pas" />
+        <UnitName Value="lazdesk.capture" />
+      </Item>
+      <Item>
+        <Filename Value="../src/desktop/interaction/lazdesk.cursor.pas" />
+        <UnitName Value="lazdesk.cursor" />
+      </Item>
+      <Item>
+        <Filename Value="../src/desktop/interaction/lazdesk.input.pas" />
+        <UnitName Value="lazdesk.input" />
+      </Item>
+      <Item>
+        <Filename Value="../src/desktop/interaction/lazdesk.clipboard.pas" />
+        <UnitName Value="lazdesk.clipboard" />
+      </Item>
+      <Item>
+        <Filename Value="../src/media/processing/lazdesk.processing.pas" />
+        <UnitName Value="lazdesk.processing" />
+      </Item>
+      <Item>
+        <Filename Value="../src/media/processing/lazdesk.surface.pas" />
+        <UnitName Value="lazdesk.surface" />
+      </Item>
+      <Item>
+        <Filename Value="../src/media/processing/lazdesk.surface.pool.pas" />
+        <UnitName Value="lazdesk.surface.pool" />
+      </Item>
+      <Item>
+        <Filename Value="../src/media/codecs/lazdesk.codec.pas" />
+        <UnitName Value="lazdesk.codec" />
+      </Item>
+      <Item>
+        <Filename Value="../src/transport/lazdesk.transport.pas" />
+        <UnitName Value="lazdesk.transport" />
+      </Item>
+      <Item>
+        <Filename Value="../src/transport/lazdesk.transport.memory.pas" />
+        <UnitName Value="lazdesk.transport.memory" />
+      </Item>
+      <Item>
+        <Filename Value="../src/transport/lazdesk.transport.buffered.pas" />
+        <UnitName Value="lazdesk.transport.buffered" />
+      </Item>
+      <Item>
+        <Filename Value="../src/session/lazdesk.serialization.pas" />
+        <UnitName Value="lazdesk.serialization" />
+      </Item>
+      <Item>
+        <Filename Value="../src/session/lazdesk.protocol.pas" />
+        <UnitName Value="lazdesk.protocol" />
       </Item>
     </Files>
     <RequiredPkgs />

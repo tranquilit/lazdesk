@@ -10,9 +10,10 @@ uses
   {$ENDIF}
   SysUtils,
   mormot.core.base,
+  mormot.crypt.factory,
   mormot.net.tunnel,
   lazdesk.core,
-  lazdesk.capture,
+  lazdesk.capture, lazdesk.capture.selection,
   lazdesk.codec,
   lazdesk.codec.jpeg,
   lazdesk.security,
@@ -20,7 +21,7 @@ uses
   lazdesk.transport,
   lazdesk.transport.websocket,
   lazdesk.tunnel.websocket,
-  lazdesk.session;
+  lazdesk.session, lazdesk.sharing, lazdesk.settings;
 
 // Minimal network source: only synthetic pixels, never the real desktop.
 // Both transport choices use exactly the same server and encoder.
@@ -28,12 +29,14 @@ procedure Run;
 var
   Mode, Address, Port, Cert, KeyFile: string;
   RelaySecret, TunnelSecret: RawUtf8;
+  SignCert, VerifyCert: ICryptCert;
   Token: RawByteString;
-  Options: TLdCaptureOptions;
-  Capture: ILdCapture;
+  Options: TLdSharingOptions;
   Listener: ILdListener;
-  Tunnel: TLdWebSocketTunnel;
-  Server: TLdRemoteServer;
+  Invite: ILdOpenDirectInvite;
+  Sharing: TLdSharing;
+  Admission: TLdAdmissionInfo;
+  AdmissionID: QWord;
   SessionID: TTunnelSession;
   Deadline: QWord;
   Status: TLdStatus;
@@ -46,6 +49,7 @@ begin
     WriteLn('synthetic_share ws bind port');
     WriteLn('synthetic_share wss bind port certificate.pem key.pem');
     WriteLn('synthetic_share tunnel relay-host relay-port');
+    WriteLn('Optional mutual certificates: see developer-docs/guides/tunnel-certificates.md.');
     WriteLn('JPEG Pascal, view-only synthetic dual-screen, bounded 120 s demo.');
     Exit;
   end;
@@ -70,34 +74,66 @@ begin
     RequireHexSecret(TunnelSecret, 'LAZDESK_TUNNEL_SECRET');
     if SameText(string(RelaySecret), string(TunnelSecret)) then
       raise ELazDesk.Create('Use independent relay and tunnel secrets');
+    LoadTunnelCertificatesFromEnvironment(SignCert, VerifyCert);
   end;
 
-  Tunnel := nil;
-  Server := nil;
-  Options := DefaultCaptureOptions;
-  Options.Backend := 'synthetic-dual';
-  Capture := CreateCapture(Options);
+  Sharing := nil;
+  Options := DefaultSharingOptions;
+  Options.Capture.Backend := 'synthetic-dual';
+  Options.CaptureMaxFPS := 10;
+  Options.Stream.FPS := 10;
+  Options.Selection := Default(TLdShareOptions);
+  Options.AllowUnprotected := Cleartext;
   try
     Token := RandomToken;
-    Server := TLdRemoteServer.Create(Capture,
-      CreateJpegEncoder(80, 1, jbPascal),
+    Sharing := TLdSharing.Create(Options);
+    Deadline := GetTickCount64 + 5000;
+    repeat
+      Status := Sharing.Step;
+      if not (Status in [lsOk, lsAgain, lsFull]) then
+        Require(Status, 'Initial capture');
+      Status := Sharing.Prepare;
+      if Status = lsOk then
+        Break;
+      if Status <> lsAgain then
+        Require(Status, 'Prepare');
+      if GetTickCount64 >= Deadline then
+        raise ELazDesk.Create('Capture timeout');
+      Sleep(5);
+    until False;
+    Sharing.StartConfiguredSharing(CreateJpegEncoder(80, 1, jbPascal),
       CreateTokenAuthenticator(Token, [lpView]),
-      CreateFixedAuthorization([lpView]), 10, nil, nil, Cleartext);
-    Server.EnableAsyncEncoding;
-    Server.EnableTileCache;
+      CreateFixedAuthorization([lpView]));
     if TunnelMode then
     begin
       // No listener or port forwarding on this process.
-      Tunnel := TLdWebSocketTunnel.Create(RawUtf8(Address), RawUtf8(Port),
-        RelaySecret, True);
-      SessionID := Tunnel.PrepareAgent;
+      Invite := StartOpenDirect(RawUtf8(Address), RawUtf8(Port), RelaySecret, TunnelSecret,
+        True, 0, SignCert, VerifyCert);
+      Require(Sharing.QueueConnection(Invite as ILdConnectionAttempt, AdmissionID), 'Queue invitation');
+      Deadline := GetTickCount64 + 30000;
+      repeat
+        Status := Sharing.Step;
+        if not (Status in [lsOk, lsAgain, lsFull]) then
+          Require(Status, 'Server step');
+        SessionID := Invite.Session;
+        if SessionID <> 0 then
+          Break;
+        if not Invite.Pending then
+          raise ELazDesk.Create(Invite.LastError);
+        Sleep(5);
+      until GetTickCount64 >= Deadline;
+      if SessionID = 0 then
+      begin
+        Invite.Cancel;
+        raise ELazDesk.Create('Invitation timeout');
+      end;
       WriteLn('Relay session ID: ', SessionID);
     end
     else
     begin
       Listener := ListenWebSocket(Address, Port, Cert, KeyFile, '', 4,
         not Cleartext);
-      Server.SetListener(Listener);
+      Sharing.SetListener(Listener);
       WriteLn('Synthetic source listening on ', Address, ':', Port);
     end;
     WriteLn('Demo token (authorized viewer only): ', Token);
@@ -106,20 +142,30 @@ begin
 
     if TunnelMode then
     begin
-      if not Tunnel.WaitForPeer(LD_TUNNEL_WAIT_MS) then
-        raise ELazDesk.Create('Tunnel rendezvous timeout');
-      Tunnel.OpenAgent(TunnelSecret);
-      if not Tunnel.IsDirect then
-        raise ELazDesk.Create('Expected OpenDirect without TCP forwarding');
-      Server.AddPeer(Tunnel.Transport);
+      Deadline := GetTickCount64 + LD_TUNNEL_WAIT_MS + 30000;
+      repeat
+        Status := Sharing.Step;
+        if not (Status in [lsOk, lsAgain, lsFull]) then
+          Require(Status, 'Server step');
+        if Sharing.TakeAdmission(AdmissionID, Admission) then
+          Break;
+        if GetTickCount64 >= Deadline then
+        begin
+          Sharing.CancelAdmission(AdmissionID);
+          raise ELazDesk.Create('Rendezvous timeout');
+        end;
+        Sleep(5);
+      until False;
+      Require(Admission.Status, Admission.Diagnostic);
+      Invite := nil;
     end;
 
     Deadline := GetTickCount64 + 120000;
-    while not Server.Stopped and (GetTickCount64 < Deadline) do
+    while (Sharing.State in [shSharing, shPaused]) and (GetTickCount64 < Deadline) do
     begin
-      if TunnelMode and (not Tunnel.Alive or (Server.ClientCount = 0)) then
+      if TunnelMode and (Sharing.ClientCount = 0) then
         Break;
-      Status := Server.Step;
+      Status := Sharing.Step;
       if not (Status in [lsOk, lsAgain, lsFull]) then
         Require(Status, 'server step');
       Sleep(5);
@@ -127,10 +173,10 @@ begin
     WriteLn('Sharing finished.');
   finally
     // Destroy the session BEFORE its external transport owner.
-    Server.Free;
+    Sharing.Free;
     Listener := nil;
-    Tunnel.Free;
-    Capture.Close;
+    if Invite <> nil then
+      Invite.Cancel;
   end;
 end;
 

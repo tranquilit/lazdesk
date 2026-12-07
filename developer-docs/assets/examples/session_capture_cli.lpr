@@ -94,7 +94,8 @@ var
     end
     else if CursorProvider <> nil then
       CursorStatus := CursorProvider.ReadCursor(Cursor);
-    if CursorStatus = lsAgain then Exit;
+    if CursorStatus = lsAgain then
+      Exit;
     if CursorStatus = lsUnsupported then
       Cursor := Default(TLdCursor)
     else
@@ -120,19 +121,24 @@ begin
     Exit;
   end;
   FileName := 'session.ldrec';
-  if ParamCount >= 1 then FileName := ParamStr(1);
+  if ParamCount >= 1 then
+    FileName := ParamStr(1);
   PartialName := FileName + '.part';
   if FileExists(FileName) or FileExists(PartialName) then
     raise ELazDesk.Create('Output or partial file exists; choose a different file');
   Options := DefaultCaptureOptions;
   Options.Backend := 'synthetic-dual';
   Options.SeparateCursor := True;
-  if ParamCount >= 2 then Options.Backend := ParamStr(2);
-  if ParamCount >= 3 then Options.Monitor := StrToInt(ParamStr(3));
+  if ParamCount >= 2 then
+    Options.Backend := ParamStr(2);
+  if ParamCount >= 3 then
+    Options.Monitor := StrToInt(ParamStr(3));
   Seconds := 10;
-  if ParamCount >= 4 then Seconds := StrToInt(ParamStr(4));
+  if ParamCount >= 4 then
+    Seconds := StrToInt(ParamStr(4));
   FPS := 5;
-  if ParamCount >= 5 then FPS := StrToInt(ParamStr(5));
+  if ParamCount >= 5 then
+    FPS := StrToInt(ParamStr(5));
   if (Seconds < 1) or (Seconds > 3600) or (FPS < 1) or (FPS > 60) then
     raise ELazDesk.Create('Seconds must be 1..3600 and FPS 1..60');
   Options.FPS := FPS;
@@ -141,16 +147,21 @@ begin
   Differential := False;
   AllowUnverified := False;
   for I := 6 to ParamCount do
-    if ParamStr(I) = 'demo-events' then DemoEvents := True
-    else if ParamStr(I) = 'delta' then Differential := True
-    else if ParamStr(I) = 'allow-unverified-session' then AllowUnverified := True
-    else raise ELazDesk.Create('Unknown capture option: ' + ParamStr(I));
+    if ParamStr(I) = 'demo-events' then
+      DemoEvents := True
+    else if ParamStr(I) = 'delta' then
+      Differential := True
+    else if ParamStr(I) = 'allow-unverified-session' then
+      AllowUnverified := True
+    else
+      raise ELazDesk.Create('Unknown capture option: ' + ParamStr(I));
   if DemoEvents and not Synthetic then
     raise ELazDesk.Create('demo-events is available only with a synthetic source');
   if AllowUnverified then
     WriteLn('WARNING: explicitly allowing unavailable desktop verification');
   Tracks := [];
-  if DemoEvents then Tracks := [rtMouse, rtKeyboard, rtText];
+  if DemoEvents then
+    Tracks := [rtMouse, rtKeyboard, rtText];
   Capture := CreateCapture(Options);
   try
     Supports(Capture, ILdDesktopGuard, Guard);
@@ -166,7 +177,8 @@ begin
     Saved := 0;
     LastFullAt := 0;
     Previous := Default(TLdFrame);
-    if Differential then Detector := CreateDamageDetector(128);
+    if Differential then
+      Detector := CreateDamageDetector(128);
     Epoch := 0;
     LastRevision := 0;
     Start := GetTickCount64;
@@ -213,7 +225,8 @@ begin
         Require(Status, 'layout');
       LayoutData := PackDisplayLayout(Layout);
       CurrentRevision := 0;
-      if Revision <> nil then CurrentRevision := Revision.Revision;
+      if Revision <> nil then
+        CurrentRevision := Revision.Revision;
       NeedFull := (not ValidFrame(Previous)) or (Stamp - LastFullAt >= 2000) or not Differential;
       if (LayoutData <> LastLayout) or (CurrentRevision <> LastRevision) then
       begin
@@ -246,7 +259,7 @@ begin
               Previous := Frame;
               Inc(Saved);
             end;
-          lsAgain: ; // preserve last actually written reference
+          lsAgain: ;  // preserve last actually written reference
           lsFull, lsInvalid: NeedFull := True;
         else
           Require(Status, 'encode delta');
@@ -311,9 +324,11 @@ begin
         Require(Writer.WriteEvent(Event), 'marker');
       end;
       NextAt := Start + (QWord(Count) * 1000) div FPS;
-      if NextAt < GetTickCount64 then NextAt := GetTickCount64 + 1000 div FPS;
+      if NextAt < GetTickCount64 then
+        NextAt := GetTickCount64 + 1000 div FPS;
     until GetTickCount64 >= Deadline;
-    if Count = 0 then raise ELazDesk.Create('No captured frame');
+    if Count = 0 then
+      raise ELazDesk.Create('No captured frame');
     Require(Writer.Finish, 'finish');
     Writer := nil;
     if FileExists(FileName) or not RenameFile(PartialName, FileName) then

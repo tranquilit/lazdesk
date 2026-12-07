@@ -24,17 +24,17 @@ class Page(HTMLParser):
     handle_startendtag=handle_starttag
 
 manifest=json.loads((DOC/'assets/source-manifest.json').read_text())
-expected={p.stem for p in (ROOT/'src').glob('lazdesk.*.pas')}
+expected={p.stem for p in (ROOT/'src').rglob('lazdesk.*.pas')}
 assert {m['unit'] for m in manifest} == expected
 for m in manifest:
-    n=m['unit']+'.pas'; data=(ROOT/'src'/n).read_bytes()
+    n=m['unit']+'.pas'; data=(ROOT/m['path']).read_bytes()
     assert hashlib.sha256(data).hexdigest()==m['sha256'], n
     assert (DOC/'assets/source'/n).read_bytes()==data, n
     assert (DOC/'reference'/(m['unit'].removeprefix('lazdesk.')+'.md')).exists(), n
 for p in (ROOT/'examples').iterdir():
     if p.suffix in ('.lpi','.lpr','.pas'):
         assert (DOC/'assets/examples'/p.name).read_bytes()==p.read_bytes(), p
-server=(ROOT/'applications/server/LazDeskNextServer.lpr').read_text()
+server=(ROOT/'applications/server/LazDeskServer.lpr').read_text()
 options=set(re.findall(r"(?:Arg|Flag)\('([^']+)'",server))
 config=(DOC/'guides/configuration.md').read_text()
 assert all('--'+o in config for o in options), 'Missing server argument in option reference'

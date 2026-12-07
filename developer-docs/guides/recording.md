@@ -106,3 +106,13 @@ Open `recording_viewer.lpi` for 12 tracks, 512 time bins, paginated list, speed 
 Use `CreateAesGcmProtector(Key)` with a random **raw 32-byte** key, plus a unique 16-byte context (`FileContext`) for the file. The writer requires both when protected. The `encrypted_recording` example handles hex decoding and random context generation; never pass a password or hex string directly as raw key. Keep keys separate from files and retain them for reading. A new file/context is needed; no append or recovery API. Cleartext files have no authentication. MP4/AVI muxers are not present in this version.
 
 While connected, use `Demarrer REC` / `Arreter REC`; the viewer remains connected. `recorded_session.lpi` demonstrates late attachment, grouped shortcuts, receipts and detachment. Finish drains the worker and can wait; this is not asynchronous shutdown. Local capture and playback remain synchronous.
+
+## Incremental and authenticated cached indexes
+
+Use `Reader as ILdRecordingIndex`; call `BeginIndex`, then `StepIndex(MaxEvents, Progress)` until `lsOk`. `lsAgain` indicates more blocks; `CancelIndex` rewinds and drops the unfinished index. A step is bounded by the number of blocks, not elapsed time. Do not play or seek on the same reader while indexing. The traditional `BuildIndex` calls the same state machine synchronously.
+
+For a finalized immutable LDREC002 file, `ILdRecordingIndexCache.ExportIndex(CreateRecordingSha256, Protector, Bytes)` exports an authenticated binary sidecar. Store it separately. Import verifies the authenticated cache against SHA-256 of the entire opened stream and validates checkpoint bounds/order. Use a trusted authenticated protector and keep the original file immutable while the reader is open. The digest pass still performs sequential file I/O, but avoids decrypting/parsing every recording event on a successful cache hit. `LDREC002` itself is unchanged; old readers ignore the sidecar. The host chooses the sidecar filename and atomic persistence strategy.
+
+## Reusing complete network frames
+
+On the console server `--record-reuse-video` opts in to reusing a complete JPEG image when the prepared network video contains one. It requires `--record` and JPEG video. The default retains a dedicated recording encoder and its quality. The recording reference chain and LDREC002 stay independent; no client-specific delta is copied into a recording. Use the optional factory argument `ReuseNetworkFull=True` for embedded servers and pass an optional shared budget to the async recorder. Independent `Sharing.StartRecording` still encodes its own source. Reuse changes the recording quality to the network quality for reused images; choose it only when that is acceptable.

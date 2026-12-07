@@ -3,7 +3,10 @@ program quick_start;
 {$mode objfpc}{$H+}
 
 uses
-  SysUtils, lazdesk.core, lazdesk.capture, lazdesk.renderer.ppm;
+  SysUtils,
+  lazdesk.core,
+  lazdesk.capture,
+  lazdesk.renderer.ppm;
 
 procedure Run;
 var

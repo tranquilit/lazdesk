@@ -452,7 +452,8 @@ begin
         WindowState := wsMinimized;
       fTimer.Enabled := True;
     except
-      on E: Exception do FailRecording(E.Message);
+      on E: Exception do
+        FailRecording(E.Message);
     end;
   finally
     fBusy := False;
@@ -536,7 +537,7 @@ begin
     Saved := fRecorder.VideoUpdates;
     Duration := fWriter.ElapsedMs;
     Require(fWriter.Finish, 'finish recording');
-    ReleaseResources; // close the writer before renaming on Windows
+    ReleaseResources;  // close the writer before renaming on Windows
     if FileExists(fFileName) or not RenameFile(fPartialName, fFileName) then
       raise ELazDesk.Create('Cannot publish the recording');
     fOwnPartial := False;
@@ -549,7 +550,8 @@ begin
       [Saved, Duration / 1000.0, fFileName]));
     Result := True;
   except
-    on E: Exception do FailRecording(E.Message);
+    on E: Exception do
+      FailRecording(E.Message);
   end;
 end;
 
@@ -577,7 +579,8 @@ begin
       Require(fRecorder.AddMarker(RawByteString(fMarker.Text)), 'write marker');
       SetStatus('Marker added: ' + fMarker.Text);
     except
-      on E: Exception do FailRecording(E.Message);
+      on E: Exception do
+        FailRecording(E.Message);
     end;
   finally
     fBusy := False;
@@ -669,7 +672,8 @@ begin
         fNextStatus := GetTickCount64 + 200;
       end;
     except
-      on E: Exception do FailRecording(E.Message);
+      on E: Exception do
+        FailRecording(E.Message);
     end;
   finally
     fBusy := False;

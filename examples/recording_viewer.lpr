@@ -346,7 +346,8 @@ end;
 procedure TRecordingViewer.OpenClick(Sender: TObject);
 begin
   StopPlayback;
-  if fDialog.Execute then OpenFile(fDialog.FileName);
+  if fDialog.Execute then
+    OpenFile(fDialog.FileName);
 end;
 
 procedure TRecordingViewer.RestartClick(Sender: TObject);
@@ -360,7 +361,8 @@ begin
     StopPlayback
   else if fPlayer <> nil then
   begin
-    if (fPlayed = fIndex.Count) and (fPlayer.PositionMs >= fDuration) then SeekTo(0);
+    if (fPlayed = fIndex.Count) and (fPlayer.PositionMs >= fDuration) then
+      SeekTo(0);
     fBase := fPlayer.PositionMs;
     fStart := GetTickCount64;
     fPlayButton.Caption := 'Pause';
@@ -383,13 +385,16 @@ var
   S: TLdStatus;
 begin
   StopPlayback;
-  if fPlayer = nil then Exit;
+  if fPlayer = nil then
+    Exit;
   try
     S := fPlayer.Step(Event);
-    if S <> lsClosed then Require(S, 'next event');
+    if S <> lsClosed then
+      Require(S, 'next event');
     UpdateView;
   except
-    on E: Exception do ReportError(E.Message);
+    on E: Exception do
+      ReportError(E.Message);
   end;
 end;
 
@@ -398,12 +403,16 @@ var
   N: Integer;
   P: QWord;
 begin
-  if fPlayer = nil then Exit;
+  if fPlayer = nil then
+    Exit;
   P := fPlayer.PositionMs;
-  if P = 0 then Exit;
+  if P = 0 then
+    Exit;
   N := fIndex.Through(P - 1);
-  if N = 0 then SeekTo(0)
-  else SeekTo(fIndex[N - 1].TimeMs);
+  if N = 0 then
+    SeekTo(0)
+  else
+    SeekTo(fIndex[N - 1].TimeMs);
 end;
 
 procedure TRecordingViewer.SeekTo(Target: QWord);
@@ -411,15 +420,18 @@ var
   S: TLdStatus;
 begin
   StopPlayback;
-  if fPlayer = nil then Exit;
-  if Target > fDuration then Target := fDuration;
+  if fPlayer = nil then
+    Exit;
+  if Target > fDuration then
+    Target := fDuration;
   fSeeking := True;
   try
     try
       fShown := Default(TLdFrame);
       fView.Clear;
       S := fPlayer.Seek(Target);
-      if S <> lsClosed then Require(S, 'seek');
+      if S <> lsClosed then
+        Require(S, 'seek');
       // Seek may start at a checkpoint: the list represents the recording
       // prefix at this position, not just callbacks since that checkpoint.
       fPlayed := fIndex.Through(fPlayer.PositionMs);
@@ -442,7 +454,8 @@ procedure TRecordingViewer.SeekChange(Sender: TObject);
 var
   Target, P: QWord;
 begin
-  if fUpdating or (fPlayer = nil) then Exit;
+  if fUpdating or (fPlayer = nil) then
+    Exit;
   P := fSlider.Position;
   Target := (fDuration div 10000) * P + ((fDuration mod 10000) * P) div 10000;
   SeekTo(Target);
@@ -455,7 +468,8 @@ begin
       UpdateView;
       GridClick(nil);
     except
-      on E: Exception do ReportError(E.Message);
+      on E: Exception do
+        ReportError(E.Message);
     end;
 end;
 
@@ -465,17 +479,23 @@ var
   Elapsed: Extended;
   S: TLdStatus;
 begin
-  if fPlayer = nil then Exit;
+  if fPlayer = nil then
+    Exit;
   try
     Elapsed := (GetTickCount64 - fStart) * Speeds[fSpeed.ItemIndex];
-    if Elapsed >= fDuration - fBase then Target := fDuration
-    else Target := fBase + QWord(Trunc(Elapsed));
+    if Elapsed >= fDuration - fBase then
+      Target := fDuration
+    else
+      Target := fBase + QWord(Trunc(Elapsed));
     S := fPlayer.AdvanceTo(Target);
-    if S = lsClosed then StopPlayback
-    else Require(S, 'playback');
+    if S = lsClosed then
+      StopPlayback
+    else
+      Require(S, 'playback');
     UpdateView;
   except
-    on E: Exception do ReportError(E.Message);
+    on E: Exception do
+      ReportError(E.Message);
   end;
 end;
 
@@ -495,7 +515,8 @@ begin
       fShown := F;
     end;
     C := Default(TLdCursor);
-    if fCursorBox.Checked then C := fPlayer.Cursor;
+    if fCursorBox.Checked then
+      C := fPlayer.Cursor;
     Require(fView.PresentCursor(C), 'present cursor');
   end
   else if ValidFrame(fShown) then
@@ -513,22 +534,26 @@ begin
     P := 0;
     if fDuration <> 0 then
     begin
-      if fPlayer.PositionMs >= fDuration then P := 10000
-      else P := Trunc(10000.0 * (fPlayer.PositionMs / fDuration));
+      if fPlayer.PositionMs >= fDuration then
+        P := 10000
+      else
+        P := Trunc(10000.0 * (fPlayer.PositionMs / fDuration));
     end;
     fSlider.Position := P;
   finally
     fUpdating := False;
   end;
   RefreshList;
-  if fFollowBox.Checked then GridClick(nil);
+  if fFollowBox.Checked then
+    GridClick(nil);
   fTracks.Invalidate;
 end;
 
 procedure TRecordingViewer.EventReceived(const Event: TLdRecordEvent);
 begin
   // One callback for every applied event, including events with equal times.
-  if not fSeeking and (fPlayed < fIndex.Count) then Inc(fPlayed);
+  if not fSeeking and (fPlayed < fIndex.Count) then
+    Inc(fPlayed);
 end;
 
 function TRecordingViewer.DisplayDetail(const Item: TLdTimelineItem): string;
@@ -572,12 +597,18 @@ begin
   while L < H do
   begin
     M := L + (H - L) div 2;
-    if fFiltered[M] < fPlayed then L := M + 1 else H := M;
+    if fFiltered[M] < fPlayed then
+      L := M + 1
+    else
+      H := M;
   end;
-  if fPlayedBox.Checked then fVisibleCount := L
-  else fVisibleCount := Length(fFiltered);
+  if fPlayedBox.Checked then
+    fVisibleCount := L
+  else
+    fVisibleCount := Length(fFiltered);
   LastPage := Max(0, (fVisibleCount - 1) div PageSize);
-  if fFollowBox.Checked then fPage := Max(0, (L - 1) div PageSize);
+  if fFollowBox.Checked then
+    fPage := Max(0, (L - 1) div PageSize);
   fPage := Max(0, Min(fPage, LastPage));
   N := Min(PageSize, Max(0, fVisibleCount - fPage * PageSize));
   fGrid.RowCount := Max(2, N + 1);
@@ -633,7 +664,8 @@ var
   I: Integer;
 begin
   I := SelectedEvent;
-  if I >= 0 then SeekTo(fIndex[I].TimeMs);
+  if I >= 0 then
+    SeekTo(fIndex[I].TimeMs);
 end;
 
 procedure TRecordingViewer.DrawCell(Sender: TObject; ACol, ARow: Integer;
@@ -661,9 +693,13 @@ begin
     begin
       Ordinal := fFiltered[I];
       Item := fIndex[Ordinal];
-      if Ordinal >= fPlayed then fGrid.Canvas.Font.Color := clGrayText;
+      if Ordinal >= fPlayed then
+        fGrid.Canvas.Font.Color := clGrayText;
       case ACol of
-        0: if Ordinal < fPlayed then S := 'Yes' else S := '-';
+        0: if Ordinal < fPlayed then
+          S := 'Yes'
+        else
+          S := '-';
         1: S := TimeLabel(Item.TimeMs);
         2: S := TimelineTrackName(Item.Track);
         3: S := DisplayDetail(Item);
@@ -693,11 +729,14 @@ begin
   C.FillRect(Rect(0, 0, fTracks.Width, fTracks.Height));
   C.Font.Color := clWindowText;
   W := fTracks.Width - TrackLabelWidth - 10;
-  if W < 2 then Exit;
+  if W < 2 then
+    Exit;
   P := 0;
-  if fPlayer <> nil then P := fPlayer.PositionMs;
+  if fPlayer <> nil then
+    P := fPlayer.PositionMs;
   PlayX := TrackLabelWidth;
-  if fDuration > 0 then PlayX := TrackLabelWidth + Trunc(W * (P / fDuration));
+  if fDuration > 0 then
+    PlayX := TrackLabelWidth + Trunc(W * (P / fDuration));
   C.TextOut(4, 3, 'Event tracks');
   for T := 0 to 4 do
   begin
@@ -708,9 +747,11 @@ begin
   for Track := Low(TLdTimelineTrack) to High(TLdTimelineTrack) do
   begin
     Y := TrackHeader + Ord(Track) * TrackHeight;
-    if Y >= fTracks.Height then Break;
+    if Y >= fTracks.Height then
+      Break;
     C.Brush.Color := clBtnFace;
-    if fFilter.ItemIndex = Ord(Track) + 1 then C.Brush.Color := clInfoBk;
+    if fFilter.ItemIndex = Ord(Track) + 1 then
+      C.Brush.Color := clInfoBk;
     C.FillRect(Rect(0, Y, TrackLabelWidth - 1, Y + TrackHeight - 1));
     C.Font.Color := clWindowText;
     C.TextOut(4, Y + 2, TimelineTrackName(Track) + ' (' + IntToStr(fIndex.TrackCount(Track)) + ')');
@@ -720,7 +761,8 @@ begin
     for B := 0 to LDRecordingTimelineBins - 1 do
     begin
       N := fIndex.BinCount(Track, B);
-      if N = 0 then Continue;
+      if N = 0 then
+        Continue;
       BX := TrackLabelWidth + ((W - 1) * B) div (LDRecordingTimelineBins - 1);
       BW := Max(2, W div LDRecordingTimelineBins);
       C.FillRect(Rect(BX, Y + 3, Min(BX + BW, TrackLabelWidth + W),
@@ -738,20 +780,24 @@ var
   W, T: Integer;
   Fraction: Double;
 begin
-  if (Button <> mbLeft) or (fPlayer = nil) then Exit;
+  if (Button <> mbLeft) or (fPlayer = nil) then
+    Exit;
   if X < TrackLabelWidth then
   begin
     T := (Y - TrackHeader) div TrackHeight;
     if (Y >= TrackHeader) and (T >= 0) and (T <= Ord(High(TLdTimelineTrack))) then
     begin
-      if fFilter.ItemIndex = T + 1 then fFilter.ItemIndex := 0
-      else fFilter.ItemIndex := T + 1;
+      if fFilter.ItemIndex = T + 1 then
+        fFilter.ItemIndex := 0
+      else
+        fFilter.ItemIndex := T + 1;
       FilterChange(nil);
     end;
     Exit;
   end;
   W := fTracks.Width - TrackLabelWidth - 10;
-  if W <= 0 then Exit;
+  if W <= 0 then
+    Exit;
   Fraction := Min(1.0, Max(0.0, (X - TrackLabelWidth) / W));
   // The slider and the painted overview use the same bounded time mapping.
   T := Round(Fraction * 10000);
@@ -760,7 +806,8 @@ end;
 
 destructor TRecordingViewer.Destroy;
 begin
-  if fTimer <> nil then fTimer.Enabled := False;
+  if fTimer <> nil then
+    fTimer.Enabled := False;
   FreeAndNil(fPlayer);
   fReader := nil;
   FreeAndNil(fIndex);

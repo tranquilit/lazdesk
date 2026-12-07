@@ -1,13 +1,13 @@
-# Protocole LazDesk Next v8
+# Protocole LazDesk v9
 
-Incompatible avec les versions réseau précédentes. Nouveau protocole : sous-protocole WSS `lazdesk-next-8`, route `/ldnext`. Toutes les valeurs entières multioctets sont little-endian, sans alignement Pascal implicite. Le transport doit fournir des messages fiables et ordonnés. Il ne connaît ni les types d'images ni les permissions. Limite par message : 8 Mio.
+Incompatible avec les versions réseau précédentes. Nouveau protocole : sous-protocole WSS `lazdesk-9`, route `/ldnext`. Toutes les valeurs entières multioctets sont little-endian, sans alignement Pascal implicite. Le transport doit fournir des messages fiables et ordonnés. Il ne connaît ni les types d'images ni les permissions. Limite par message : 8 Mio.
 
 ## Enveloppe
 
 | Offset (base 0) | Taille | Signification |
 |---:|---:|---|
 | 0 | 2 | ASCII LD |
-| 2 | 1 | Version 8 |
+| 2 | 1 | Version 9 |
 | 3 | 1 | Type de message |
 | 4 | 4 | Longueur du corps |
 | 8 | N | Corps |
@@ -41,7 +41,7 @@ La sérialisation n'impose aucun transport. Les blocs vidéo de la session sont 
 
 ## Delta (type 11)
 
-Corps : séquence de base u64, nouvelle séquence u64, temps monotone u64, nombre de régions u32. Pour chaque région : X, Y, largeur, hauteur et longueur du bloc encodé (cinq u32), puis une Frame sérialisée (en-tête de 35 octets + données). Maximum 128 régions, limite globale de 8 Mio pour le message complet. Chaque bloc est indépendant, de même codec que la session (RAW/RLE/JPEG), de mêmes séquence et temps que le delta. H264 est exclu des deltas. Toutes les régions sont validées et décodées avant application transactionnelle. Le client rejette une base incorrecte ou une région hors écran ; l'ACK contient la nouvelle séquence. Le serveur ne propose un delta que si la dernière séquence acquittée correspond exactement à sa base. En mode cache versionné, il rassemble les tuiles dont la version est strictement supérieure à la base de ce client, en réécrivant la séquence et le temps du bloc avec ceux de la nouvelle mise à jour ; les octets encodés sont réutilisés. Une base antérieure à la génération du cache, un NACK ou un delta trop grand imposent une image complète. Le mode cache effectue également un rafraîchissement complet lorsque la dernière image acquittée date d'au moins 1,5 s et qu'aucune région n'a changé pour ce client ; le mode historique conserve le rafraîchissement périodique à 2 s. Le nombre de régions et les dimensions restent bornés.
+Corps : séquence de base u64, nouvelle séquence u64, temps monotone u64, nombre de régions u32. Pour chaque région : X, Y, largeur, hauteur et longueur du bloc encodé (cinq u32), puis une Frame sérialisée (en-tête de 35 octets + données). Maximum 128 régions, limite globale de 8 Mio pour le message complet. Chaque bloc est indépendant, de même codec que la session (RAW/RLE/JPEG), de mêmes séquence et temps que le delta. H264 est exclu des deltas. Toutes les régions sont validées; le chemin de décodage direct vers une surface privée invalide la base entière si un patch échoue. Aucun résultat partiel ne doit être publié. Le client rejette une base incorrecte ou une région hors écran ; l'ACK contient la nouvelle séquence. Le serveur ne propose un delta que si la dernière séquence acquittée correspond exactement à sa base. En mode cache versionné, il rassemble les tuiles dont la version est strictement supérieure à la base de ce client, en réécrivant la séquence et le temps du bloc avec ceux de la nouvelle mise à jour ; les octets encodés sont réutilisés. Une base antérieure à la génération du cache, un NACK ou un delta trop grand imposent une image complète. Le mode cache effectue également un rafraîchissement complet lorsque la dernière image acquittée date d'au moins 1,5 s et qu'aucune région n'a changé pour ce client ; le mode historique conserve le rafraîchissement périodique à 2 s. Le nombre de régions et les dimensions restent bornés.
 
 ## Fragmentation vidéo (v4)
 
@@ -59,7 +59,7 @@ Une Frame ou un Delta dont le corps dépasse 512 Kio, ou ne tient pas dans un me
 
 ## Époque du bureau (v5)
 
-`DesktopEpoch` (18) est un message serveur vers client, corps de 8 octets (u64 little-endian), indiquant la première séquence vidéo autorisée dans la nouvelle référence. Cette valeur est strictement croissante pour une session et supérieure à toute séquence vidéo logique déjà reçue. Le serveur invalide les ACK utilisés pour les entrées, libère les touches et boutons et annule les lectures de presse-papiers en attente. Un transfert déjà commencé peut encore être drainé et acquitté, y compris ses crédits de fragmentation, sans restaurer la référence ni le contrôle. Le client écarte les images obsolètes et réinitialise la base et la file de présentation. Le premier lot accepté pour la nouvelle époque doit être une image complète ; un delta sans base est rejeté. Les entrées restent suspendues jusqu'à un ACK de cette époque et, côté client avec présentation différée, jusqu'à la présentation de l'image. Le curseur et le presse-papiers sont suspendus pendant la resynchronisation. Les séquences vidéo globales ne sont jamais remises à zéro. Un refus du garde ferme toujours le partage. Le format JPEG et celui des enregistrements restent inchangés.
+`DesktopEpoch` (18) est un message serveur vers client, corps de 8 octets (u64 little-endian), indiquant la première séquence vidéo autorisée dans la nouvelle référence. Cette valeur est strictement croissante pour une session et supérieure à toute séquence vidéo logique déjà reçue. Le serveur invalide les ACK utilisés pour les entrées, libère les touches et boutons et annule les lectures de presse-papiers en attente. En v9, les fragments non encore acceptés du transport sont annulés ; le client abandonne son assemblage partiel à la réception de DesktopEpoch. Les crédits tardifs des séquences annulées sont ignorés. Une image entièrement envoyée doit toujours terminer son acquittement sans restaurer la référence ni le contrôle. Le client écarte les images obsolètes et réinitialise la base et la file de présentation. Le premier lot accepté pour la nouvelle époque doit être une image complète ; un delta sans base est rejeté. Les entrées restent suspendues jusqu'à un ACK de cette époque et, côté client avec présentation différée, jusqu'à la présentation de l'image. Le curseur et le presse-papiers sont suspendus pendant la resynchronisation. Les séquences vidéo globales ne sont jamais remises à zéro. Un refus du garde ferme toujours le partage. Le format JPEG et celui des enregistrements restent inchangés.
 
 ## Cursor (type 12)
 
@@ -132,3 +132,7 @@ la taille du bloc. Un ancien lecteur LDREC peut l'interpréter comme transparent
 ## Raccourcis groupés (v8)
 
 `ShortcutRequest` (22) : séquence vidéo u64, identifiant indépendant u64 (1, 2, ...), puis 1 à 8 codes VK distincts u8 (1..255). Appuis dans l'ordre et relâchements dans l'ordre inverse, sans entrelacement de commandes serveur. Le contrôle doit être actif et frais ; toutes les entrées logiques doivent être relâchées (y compris les autres contrôleurs). Le budget d'entrée compte les appuis et relâchements. `ShortcutReceipt` (23), 11 octets : ID u64, demandé u8, appliqué u8, statut u8. Demande = deux fois le nombre de touches ; `lsOk` seulement si tout est appliqué. Un échec partiel ne doit jamais être rejoué automatiquement. La dernière demande identique peut être répétée sans réinjection. Maximum 16 receipts en attente côté client. Le groupe n'est pas atomique au niveau OS. LDREC002 conserve les entrées individuelles et un marqueur de résultat.
+
+## Evolution capture mutualisee
+
+Les changements à chaud et la pause/reprise utilisent DesktopEpoch en v9. Les fragments non encore acceptés sont annulés ; les octets déjà remis au transport restent irrévocables. La renégociation du codec reste à traiter.

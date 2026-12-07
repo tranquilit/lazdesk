@@ -16,7 +16,7 @@ Native `CreateNativeClipboard` uses platform adapter; pump even if no video upda
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.clipboard.pas) · interface ends before line 29.
+[Read the complete Pascal source](../assets/source/lazdesk.clipboard.pas) · interface ends before line 36.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -25,21 +25,28 @@ uses
   lazdesk.core;
 
 type
+  /// Portable owner-thread interface for text clipboard operations.
   ILdClipboard = interface
     ['{6B4C41F2-7FC8-4A96-AFD8-197F42A61A19}']
+    /// Allow the backend to advance pending clipboard work.
     procedure Pump;
+    /// Read text from the clipboard, or return an operation status.
     function ReadText(out Text: RawByteString): TLdStatus;
+    /// Replace clipboard text with the supplied validated text payload.
     function WriteText(const Text: RawByteString): TLdStatus;
   end;
 
-  // Optional: cancel a native asynchronous read when the requester leaves
+  /// Optional: cancel a native asynchronous read when the requester leaves
   // or the transaction deadline expires. Called on the clipboard owner thread.
   ILdClipboardCancel = interface
     ['{D2872853-01CD-48B9-88E1-B8EFB3376CC2}']
+    /// Cancel an outstanding clipboard read when supported.
     procedure CancelRead;
   end;
 
+/// Validate the UTF-8 clipboard payload against the supported limits.
 function ValidText(const S: RawByteString): Boolean;
+/// Create an in-memory clipboard implementation for tests and portable use.
 function CreateMemoryClipboard: ILdClipboard;
 ```
 
@@ -49,7 +56,7 @@ Direct status literals and explicit raises in matching implementation routines (
 
 | Implementation | Line | Direct status literals | Explicit raises |
 |---|---:|---|---|
-| `TLdClipboard.ReadText` | 99 | lsOk | — |
-| `TLdClipboard.WriteText` | 105 | lsInvalid, lsOk | — |
+| `TLdClipboard.ReadText` | 106 | lsOk | — |
+| `TLdClipboard.WriteText` | 112 | lsInvalid, lsOk | — |
 
 <!-- END GENERATED API -->

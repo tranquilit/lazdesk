@@ -23,7 +23,7 @@ Use a mock injector in tests. Server `EnableSharedControl` wraps the native inpu
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.input.shared.pas) · interface ends before line 24.
+[Read the complete Pascal source](../assets/source/lazdesk.input.shared.pas) · interface ends before line 27.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -33,14 +33,17 @@ uses
   lazdesk.input;
 
 type
-  // Owner-thread only. Each peer receives its own logical injector. The
+  /// Owner-thread only. Each peer receives its own logical injector. The
   // hub outlives its peers through interface references (no reference cycle).
   ILdSharedInput = interface
     ['{CCFA390A-7B7B-4815-BCB2-17D94B3D9D41}']
+    /// Create an injector that tracks one peer's input ownership independently.
     function NewPeer: ILdInputInjector;
+    /// Retry pending native releases across shared input owners.
     function RetryRelease: TLdStatus;
   end;
 
+/// Wrap a native injector with per-peer held-key and button accounting.
 function CreateSharedInput(const Native: ILdInputInjector): ILdSharedInput;
 ```
 
@@ -50,6 +53,6 @@ Direct status literals and explicit raises in matching implementation routines (
 
 | Implementation | Line | Direct status literals | Explicit raises |
 |---|---:|---|---|
-| `TLdInputHub.RetryRelease` | 89 | lsAgain, lsOk | — |
+| `TLdInputHub.RetryRelease` | 92 | lsAgain, lsOk | — |
 
 <!-- END GENERATED API -->

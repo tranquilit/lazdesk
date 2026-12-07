@@ -13,7 +13,7 @@ uses
   lazdesk.core;
 
 type
-  // Owner-thread persistent top-down BGRX DIB. Only changed rows are copied.
+  /// Owner-thread persistent top-down BGRX DIB. Only changed rows are copied.
   // No LCL, codec or transport dependency.
   TLdWindowsSurface = class
   private
@@ -25,12 +25,18 @@ type
     function EnsureSize(W, H: Integer): Boolean;
     procedure CopyArea(const Frame: TLdFrame; const Area: TLdRect);
   public
+    /// Initialize the Windows bitmap surface object.
     constructor Create;
+    /// Release Windows bitmap and device-context resources.
     destructor Destroy; override;
+    /// Release the currently allocated drawing surface.
     procedure Reset;
+    /// Update the bitmap from a frame and its damage information.
     function Update(const Frame: TLdFrame; Full: Boolean;
       const Areas: TLdRects): Boolean;
+    /// Paint the surface to the destination device context.
     function Paint(DC: HDC; X, Y, W, H: Integer): Boolean;
+    /// Paint the specified source rectangle into the destination rectangle.
     function PaintArea(DC: HDC; X, Y, W, H: Integer;
       const Area: TLdRect): Boolean;
   end;

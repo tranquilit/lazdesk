@@ -21,7 +21,7 @@ end;
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.flow.pas) · interface ends before line 29.
+[Read the complete Pascal source](../assets/source/lazdesk.flow.pas) · interface ends before line 34.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -30,15 +30,20 @@ uses
   lazdesk.core;
 
 type
-  // Pure rate policy: supply one observation per due capture opportunity.
+  /// Pure rate policy: supply one observation per due capture opportunity.
   // A slow individual viewer does not count as congestion while others are ready.
   TLdAdaptiveRate = class
   // Private implementation members omitted.
   public
+    /// Initialize the adaptive rate controller with its configured frame-rate and quality bounds.
     constructor Create(MinFPS, MaxFPS, MinQuality, MaxQuality: Integer);
+    /// Feed the controller with recent congestion and timing observations.
     function Observe(NowMs: QWord; Congested: Boolean): Boolean;
+    /// Clear the controller's current observation window.
     procedure ResetWindow;
+    /// Return the current adaptive frame-rate target.
     property FPS: Integer read FFPS;
+    /// Return the current adaptive encoder-quality target.
     property Quality: Integer read FQuality;
   end;
 ```
@@ -49,6 +54,6 @@ Direct status literals and explicit raises in matching implementation routines (
 
 | Implementation | Line | Direct status literals | Explicit raises |
 |---|---:|---|---|
-| `TLdAdaptiveRate.Create` | 31 | — | ELazDesk: Invalid adaptive limits |
+| `TLdAdaptiveRate.Create` | 36 | — | ELazDesk: Invalid adaptive limits |
 
 <!-- END GENERATED API -->

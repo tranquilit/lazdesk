@@ -26,7 +26,7 @@ if (Bytes = '') or not UnpackEncoded(Bytes, Decoded) then
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.serialization.pas) · interface ends before line 36.
+[Read the complete Pascal source](../assets/source/lazdesk.serialization.pas) · interface ends before line 53.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -37,24 +37,41 @@ uses
   lazdesk.input;
 
 const
-  LdMaxEncoded = LDMaxEncodedBytes; // raw/RLE record bound, separate from network
+  /// Upper bound for serialized encoded-frame payloads.
+  LdMaxEncoded = LDMaxEncodedBytes;  // raw/RLE record bound, separate from network
+/// Write a 32-bit little-endian value at a one-based buffer position; caller checks capacity.
 procedure Put32(var S: RawByteString; P: Integer; V: Cardinal);
+/// Write a 64-bit little-endian value at a one-based buffer position; caller checks capacity.
 procedure Put64(var S: RawByteString; P: Integer; V: QWord);
+/// Read a 32-bit little-endian value at a one-based buffer position; caller checks bounds.
 function Get32(const S: RawByteString; P: Integer): Cardinal;
+/// Read a 64-bit little-endian value at a one-based buffer position; caller checks bounds.
 function Get64(const S: RawByteString; P: Integer): QWord;
+/// Serialize frame metadata and encoded frame bytes.
 function PackEncoded(const E: TLdEncoded): RawByteString;
+/// Parse and validate an encoded frame representation.
 function UnpackEncoded(const S: RawByteString; out E: TLdEncoded): Boolean;
+/// Serialize a differential update including its base and encoded regions.
 function PackDelta(const U: TLdEncodedUpdate): RawByteString;
+/// Parse and validate the regions and metadata of a differential update.
 function UnpackDelta(const S: RawByteString; out U: TLdEncodedUpdate): Boolean;
+/// Serialize a validated cursor state and optional shape.
 function PackCursor(const C: TLdCursor): RawByteString;
+/// Parse and validate serialized cursor metadata and shape bytes.
 function UnpackCursor(const S: RawByteString; out C: TLdCursor): Boolean;
 
+/// Serialize a validated input event.
 function PackInput(const E: TLdInputEvent): RawByteString;
+/// Parse and validate a serialized input event.
 function UnpackInput(const S: RawByteString; out E: TLdInputEvent): Boolean;
+/// Serialize a text input receipt.
 function PackTextReceipt(const Receipt: TLdTextReceipt): RawByteString;
+/// Parse and validate a text input receipt.
 function UnpackTextReceipt(const S: RawByteString; out Receipt: TLdTextReceipt): Boolean;
 
+/// Serialize a validated display layout.
 function PackDisplayLayout(const L: TLdDisplayLayout): RawByteString;
+/// Parse and validate a serialized display layout.
 function UnpackDisplayLayout(const S: RawByteString;
   out L: TLdDisplayLayout): Boolean;
 ```

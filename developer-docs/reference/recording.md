@@ -55,7 +55,7 @@ end;
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.recording.pas) · interface ends before line 127.
+[Read the complete Pascal source](../assets/source/lazdesk.recording.pas) · interface ends before line 193.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
@@ -72,12 +72,14 @@ uses
   lazdesk.compositor;
 
 type
-  // Values are stable file identifiers, NOT network message identifiers.
+  /// Values are stable file identifiers, NOT network message identifiers.
   TLdRecordKind = (rkEnd, rkFrame, rkDelta, rkCursor, rkInput,
     rkTextReceipt, rkLayout, rkEpoch, rkMarker);
+
+  /// One timestamped recording event with its kind, sequence and data.
   TLdRecordEvent = record
     Kind: TLdRecordKind;
-    TimeMs: QWord; // milliseconds since start, not UTC or frame sequence
+    TimeMs: QWord;  // milliseconds since start, not UTC or frame sequence
     Encoded: TLdEncoded;
     Delta: TLdEncodedUpdate;
     Cursor: TLdCursor;
@@ -85,83 +87,147 @@ type
     Receipt: TLdTextReceipt;
     Layout: TLdDisplayLayout;
     Epoch: QWord;
-    Marker: RawByteString; // application-supplied UTF-8 annotation
+    Marker: RawByteString;  // application-supplied UTF-8 annotation
   end;
+
+  /// Optional event track included in a session recording.
   TLdRecordTrack = (rtMouse, rtKeyboard, rtText);
+
+  /// Set of enabled optional recording tracks.
   TLdRecordTracks = set of TLdRecordTrack;
 
+  /// Portable writer for encoded recording frames and finalization.
   ILdRecordingWriter = interface
     (ILdEncodedSink)['{6B4C41F2-7FC8-4A96-AFD8-197F42A61A23}']
+    /// Finalize the recording writer and return its completion status.
     function Finish: TLdStatus;
   end;
 
+  /// Extended writer supporting timestamped session events and tracks.
   ILdSessionRecordingWriter = interface
     (ILdRecordingWriter)['{CB44230E-3934-4BFC-9DD9-B77DF7D29301}']
+    /// Return elapsed recording time in milliseconds.
     function ElapsedMs: QWord;
+    /// Append a session event to the recording.
     function WriteEvent(const Event: TLdRecordEvent): TLdStatus;
   end;
 
-  // Optional exact stop timestamp for asynchronous writers.
+  /// Optional exact stop timestamp for asynchronous writers.
   ILdRecordingFinishAt = interface
     ['{55158706-B73D-4C5F-9D91-0A16BA919110}']
+    /// Finalize the recording with the supplied elapsed duration.
     function FinishAt(TimeMs: QWord): TLdStatus;
   end;
 
+  /// Sequential reader of encoded frames from a recording.
   ILdRecordingReader = interface
     ['{6B4C41F2-7FC8-4A96-AFD8-197F42A61A24}']
-    // Encoded-frame compatibility API. Rejects differential recordings.
+    /// Encoded-frame compatibility API. Rejects differential recordings.
     function Next(out Encoded: TLdEncoded): TLdStatus;
   end;
 
+  /// Extended reader for session events, duration and indexed seeking.
   ILdSessionRecordingReader = interface
     (ILdRecordingReader)['{CB44230E-3934-4BFC-9DD9-B77DF7D29302}']
+    /// Read the next validated recording event.
     function NextEvent(out Event: TLdRecordEvent): TLdStatus;
+    /// Reset the reader to the beginning of the recording events.
     procedure Rewind;
+    /// Scan the recording to construct seek checkpoints.
     function BuildIndex: TLdStatus;
+    /// Return the recording duration currently known to the reader.
     function DurationMs: QWord;
+    /// Return the detected recording format version.
     function FormatVersion: Integer;
-    // Restore metadata immediately preceding the nearest independent frame.
+    /// Restore metadata immediately preceding the nearest independent frame.
     // NextEvent starts at that frame; before the first frame, starts at zero.
     function SeekFrame(TimeMs: QWord; out Cursor: TLdCursor;
       out Layout: TLdDisplayLayout): TLdStatus;
   end;
 
-  // Optional diagnostics, preserved after a failed BuildIndex (including its
+  /// Optional owner-thread incremental indexer. StepIndex processes at most
+  // MaxEvents validated blocks. No concurrent playback during a scan.
+  TLdIndexProgress = record
+    BytesRead, TotalBytes: Int64;
+    Keyframes: Integer;
+  end;
+
+  /// Optional incremental indexing interface.
+  ILdRecordingIndex = interface
+    ['{E57F0CDC-029A-4E1A-A947-C87F820B3160}']
+    /// Begin constructing an index and reset previous index progress.
+    function BeginIndex: TLdStatus;
+    /// Process up to MaxEvents recording events and report indexing progress.
+    function StepIndex(MaxEvents: Integer; out Progress: TLdIndexProgress): TLdStatus;
+    /// Cancel incremental indexing and discard its partial result.
+    procedure CancelIndex;
+  end;
+
+  /// Optional authenticated export/import of a recording seek index.
+  ILdRecordingIndexCache = interface
+    ['{E57F0CDC-029A-4E1A-A947-C87F820B3162}']
+    /// Export an authenticated cache bound to the exact recording digest.
+    function ExportIndex(const Digest: ILdRecordingDigest; const Protector: ILdProtector;
+      out Cache: RawByteString): TLdStatus;
+    /// Authenticate and validate a cached index against the current recording.
+    function ImportIndex(const Cache: RawByteString; const Digest: ILdRecordingDigest;
+      const Protector: ILdProtector): TLdStatus;
+  end;
+
+  /// Optional diagnostics, preserved after a failed BuildIndex (including its
   // internal Rewind). No changes to the existing reader interface vtable.
   ILdRecordingDiagnostics = interface
     ['{FB6A6F70-7127-43C1-9CE2-01ED5EFB6C47}']
+    /// Return the reader's last diagnostic, including indexing failure details.
     function LastError: string;
   end;
 
-  // Owner-thread state machine; never injects recorded input. The caller
-  // presents Frame and Cursor and decides how to display optional events.
+  /// Owner-thread callback receiving a recording event applied by playback.
   TLdRecordEventHandler = procedure(const Event: TLdRecordEvent) of object;
 
+  /// Owner-thread playback state machine reconstructing frame, layout and cursor events.
+  // - Never injects recorded input. The caller presents Frame and Cursor
+  // and decides how to display optional events.
   TLdRecordingPlayback = class
   // Private implementation members omitted.
   public
+    /// Create playback state over a session recording reader.
     constructor Create(const Reader: ILdSessionRecordingReader);
+    /// Apply the next recording event and expose it to the caller.
     function Step(out Event: TLdRecordEvent): TLdStatus;
+    /// Apply events up to the specified recording time in milliseconds.
     function AdvanceTo(TimeMs: QWord): TLdStatus;
+    /// Reposition playback using the recording's seek support and rebuild visible state.
     function Seek(TimeMs: QWord): TLdStatus;
+    /// Current decoded playback frame.
     property Frame: TLdFrame read fFrame;
+    /// Current recorded cursor state.
     property Cursor: TLdCursor read fCursor;
+    /// Current recorded display layout.
     property Layout: TLdDisplayLayout read fLayout;
+    /// Most recently applied recording event.
     property LastEvent: TLdRecordEvent read fLast;
+    /// Current playback position in milliseconds.
     property PositionMs: QWord read fPosition;
+    /// Optional callback for applied recording events.
     property OnEvent: TLdRecordEventHandler read fOnEvent write fOnEvent;
   end;
 
-// New writes default to LDREC002. Legacy output is explicit.
+/// New writes default to LDREC002. Legacy output is explicit.
 function CreateRecordingWriter(const FileName: string; const Protector: ILdProtector = nil;
   const FileContext: RawByteString = ''): ILdRecordingWriter;
+/// Create a writer for the legacy LDREC001 format.
 function CreateLegacyRecordingWriter(const FileName: string; const Protector: ILdProtector = nil;
   const FileContext: RawByteString = ''): ILdRecordingWriter;
+/// Create an LDREC002 writer with optional event tracks and protection.
 function CreateSessionRecordingWriter(const FileName: string; Tracks: TLdRecordTracks = [];
   const Protector: ILdProtector = nil; const FileContext: RawByteString = ''): ILdSessionRecordingWriter;
+/// Open a recording for sequential encoded-frame reading.
 function OpenRecording(const FileName: string; const Protector: ILdProtector = nil): ILdRecordingReader;
+/// Open a recording for event-based reading and seeking.
 function OpenSessionRecording(const FileName: string;
   const Protector: ILdProtector = nil): ILdSessionRecordingReader;
+/// Adapt a recording reader to the portable capture interface.
 function CreateRecordingCapture(const Reader: ILdRecordingReader): ILdCapture;
 ```
 
@@ -171,17 +237,20 @@ Direct status literals and explicit raises in matching implementation routines (
 
 | Implementation | Line | Direct status literals | Explicit raises |
 |---|---:|---|---|
-| `TLdWriter.Create` | 312 | — | ELazDesk: Encrypted recording requires unique 16-byte context |
-| `TLdWriter.WriteEvent` | 384 | lsClosed, lsDenied, lsInvalid, lsUnsupported | — |
-| `TLdWriter.FinishAt` | 453 | lsOk | — |
-| `TLdReader.Create` | 473 | — | ELazDesk: Encrypted recording requires a protector; ELazDesk: Invalid recording protection mode; ELazDesk: Recording is not encrypted; ELazDesk: Truncated recording header (expected 25 bytes); ELazDesk: Unknown recording signature (expected LDREC001 or LDREC002) |
-| `TLdReader.NextEvent` | 567 | lsClosed, lsInvalid, lsOk | — |
-| `TLdReader.Next` | 640 | lsUnsupported | — |
-| `TLdReader.BuildIndex` | 674 | lsOk | — |
-| `TLdReader.SeekFrame` | 765 | lsInvalid, lsOk | — |
-| `TLdRecordingPlayback.Create` | 819 | — | ELazDesk: Missing recording reader |
-| `TLdRecordingPlayback.AdvanceTo` | 929 | lsOk | — |
-| `TLdPlayer.Create` | 967 | — | ELazDesk: Missing recording |
-| `TLdPlayer.Next` | 985 | lsClosed, lsOk | — |
+| `TLdWriter.Create` | 399 | — | ELazDesk: Encrypted recording requires unique 16-byte context |
+| `TLdWriter.WriteEvent` | 471 | lsClosed, lsDenied, lsInvalid, lsUnsupported | — |
+| `TLdWriter.FinishAt` | 543 | lsOk | — |
+| `TLdReader.Create` | 563 | — | ELazDesk: Encrypted recording requires a protector; ELazDesk: Invalid recording protection mode; ELazDesk: Recording is not encrypted; ELazDesk: Truncated recording header (expected 25 bytes); ELazDesk: Unknown recording signature (expected LDREC001 or LDREC002) |
+| `TLdReader.NextEvent` | 658 | lsAgain, lsClosed, lsInvalid, lsOk | — |
+| `TLdReader.Next` | 733 | lsUnsupported | — |
+| `TLdReader.BeginIndex` | 774 | lsAgain, lsOk | — |
+| `TLdReader.StepIndex` | 797 | lsAgain, lsInvalid, lsOk | — |
+| `TLdReader.ExportIndex` | 912 | lsInvalid | — |
+| `TLdReader.ImportIndex` | 952 | lsFull, lsInvalid, lsOk | — |
+| `TLdReader.SeekFrame` | 1043 | lsInvalid, lsOk | — |
+| `TLdRecordingPlayback.Create` | 1099 | — | ELazDesk: Missing recording reader |
+| `TLdRecordingPlayback.AdvanceTo` | 1213 | lsOk | — |
+| `TLdPlayer.Create` | 1254 | — | ELazDesk: Missing recording |
+| `TLdPlayer.Next` | 1272 | lsClosed, lsOk | — |
 
 <!-- END GENERATED API -->

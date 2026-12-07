@@ -20,45 +20,74 @@ end;
 
 **Risk:** one owner thread and one source/codec/quality per cache. Reset on encoder parameter change. Snapshot arrays and strings are immutable; don't update retained aliases. Fallback to full if lsFull. `delta_roundtrip.lpi` demonstrates two different consumer bases.
 
+## Shared retained-payload budget
+
+The optional constructor `Budget` charges the raw comparison base and encoded tile payloads retained by this cache. `Stats` reports `RetainedBytes`, `PeakBytes` and `BudgetDrops`; the peak and rejection counters are cumulative over the cache lifetime. On budget denial the cache establishes a new baseline, so older peers need a complete frame (`TileDelta = lsFull`). If even the raw base does not fit, only its sequence metadata is retained and a future sample establishes another baseline. No stale or falsely unchanged delta is returned. `Reset` and destruction release retained reservations. Transient encoding allocations, external snapshots and shared references elsewhere are not covered; the same buffer can be charged by two independent retaining components.
+
+```pascal
+Budget := CreateQueueBudget(64*1024*1024);
+Cache := TLdTileCache.Create(256, Budget);
+```
+
 <!-- BEGIN GENERATED API -->
 ## Exact interface declarations
 
-[Read the complete Pascal source](../assets/source/lazdesk.tiles.pas) · interface ends before line 51.
+[Read the complete Pascal source](../assets/source/lazdesk.tiles.pas) · interface ends before line 74.
 
 Private class fields/helpers are omitted; public and protected declarations are retained. The source remains authoritative (including conditional compilation and property backing fields).
 
 ```pascal
 uses
   lazdesk.core,
-  lazdesk.codec;
+  lazdesk.codec,
+  lazdesk.transport;
 
 type
+  /// Retained encoded/cache bytes, peak retention and budget-related drops.
+  TLdTileCacheStats = record
+    RetainedBytes, PeakBytes, BudgetDrops: QWord;
+  end;
+
+  /// Encoded patch together with the sequence at which its pixels last changed.
   TLdVersionedTile = record
     Version: QWord;
     Patch: TLdEncodedPatch;
   end;
+
+  /// Collection of versioned tile encodings.
   TLdVersionedTiles = array of TLdVersionedTile;
 
-  // Immutable snapshot. Baseline is the first sequence in this generation.
+  /// Immutable snapshot. Baseline is the first sequence in this generation.
   // A consumer acknowledges a complete image, not individual tiles.
   TLdTileSnapshot = record
     Baseline, Sequence, TimeMs: QWord;
     Tiles: TLdVersionedTiles;
   end;
 
-  // Owner-thread only, one cache per source/codec/quality. Call Reset after
+  /// Owner-thread only, one cache per source/codec/quality. Call Reset after
   // changing encoder parameters. No transport, client or protocol dependency.
   TLdTileCache = class
   // Private implementation members omitted.
   public
-    constructor Create(TileSize: Integer = 256);
+    /// Create a tile cache with a requested 64..1024 pixel tile size and optional budget.
+    constructor Create(TileSize: Integer = 256; const Budget: ILdQueueBudget = nil);
+    /// Release the cached frame, encodings and budget reservations.
+    destructor Destroy; override;
+    /// Invalidate the current tile base and release retained data.
     procedure Reset;
+    /// Update the tile cache for a source frame, using damage metadata only when its base matches.
     function Update(const Frame: TLdFrame; const Encoder: ILdEncoder;
-      out Snapshot: TLdTileSnapshot): TLdStatus;
+      out Snapshot: TLdTileSnapshot): TLdStatus; overload;
+    /// Update the tile cache for a source frame, using damage metadata only when its base matches.
+    function Update(const Frame: TLdFrame; const Encoder: ILdEncoder;
+      const Damage: TLdFrameDamage; out Snapshot: TLdTileSnapshot): TLdStatus; overload;
+    /// Effective tile size, which may grow to respect the patch-count bound.
     property TileSize: Integer read fTileSize;
+    /// Return cache retention and budget statistics.
+    property Stats: TLdTileCacheStats read fStats;
   end;
 
-// Reuse the newest encoding of each tile changed after BaseSequence. All
+/// Reuse the newest encoding of each tile changed after BaseSequence. All
 // patches describe Snapshot.Sequence, even if their pixels were encoded earlier.
 // lsAgain: the consumer is up to date; lsFull: a complete image is required.
 function TileDelta(const Snapshot: TLdTileSnapshot; BaseSequence: QWord;
@@ -71,8 +100,8 @@ Direct status literals and explicit raises in matching implementation routines (
 
 | Implementation | Line | Direct status literals | Explicit raises |
 |---|---:|---|---|
-| `TLdTileCache.Create` | 57 | — | ELazDesk: Tile size must be between 64 and 1024 |
-| `TLdTileCache.Update` | 104 | lsInvalid, lsOk | — |
-| `TileDelta` | 183 | lsAgain, lsFull, lsInvalid, lsOk | — |
+| `TLdTileCache.Create` | 80 | — | ELazDesk: Tile size must be between 64 and 1024 |
+| `TLdTileCache.Update` | 164 | lsInvalid, lsOk | — |
+| `TileDelta` | 257 | lsAgain, lsFull, lsInvalid, lsOk | — |
 
 <!-- END GENERATED API -->
