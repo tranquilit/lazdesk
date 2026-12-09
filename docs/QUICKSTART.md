@@ -35,6 +35,31 @@ For raw pixels, use `ILdCapture.Next` or `AcquireSample` and `SelectFrame` with
 an explicitly authorized source; see `capture.lpr`. The facade enforces a native
 guard or explicit trusted host source; a low-level source alone is not consent.
 
+## Sharing status
+
+Read `Sharing.Status` at any time while the object is alive. `SharingStatusText`
+returns a display label. For example, on the owner thread of a GUI:
+
+```pascal
+if Sharing.Status in [lssRunning, lssPaused] then
+  Sharing.Step;
+StatusLabel.Caption := SharingStatusText(Sharing.Status);
+if Sharing.Status in [lssRevoked, lssFailed] then
+  StatusLabel.Caption := StatusLabel.Caption + ': ' + Sharing.LastError;
+```
+
+A running context need not have clients. `Pause` suspends remote publication
+and control, but `Step` must continue for local preview and protocol work.
+`Resume` returns to Running; old control grants are not restored. Stop is
+idempotent and terminal. Do not call Start again after Stopped, Revoked or
+Failed; create a new `TLdSharing`. `Start` may raise, and its status then
+becomes Failed. Stop before Start also closes the context.
+
+Only Status itself is an atomic cross-thread snapshot; other reads and all
+mutations belong to the owner thread. A retained revocation interface can
+signal authorization loss from any thread, but the terminal state changes
+when the owner processes it. See [architecture](ARCHITECTURE.md#sharing-lifecycle).
+
 ## Consent and connection
 
 After the host has verified the identity and obtained viewing consent, attach a

@@ -122,6 +122,7 @@ begin
     Check(not Viewer.ControlEnabled,'Geometry epoch must revoke control');
     Sharing.Revocation.Revoke('test lock');
     Check(Sharing.Step=lsDenied,'Revocation not applied');
+    Check(Sharing.Status=lssRevoked,'Revoked lifecycle status missing');
     Viewer.Step;
     Check(not Latest.Snapshot(F),'Old frame remained visible');
     Check(Native.Releases>0,'Input release missing');

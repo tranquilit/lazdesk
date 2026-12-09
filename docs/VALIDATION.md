@@ -65,6 +65,18 @@ packages, new Pascal tests and CI workflow are not compiled or executed here.
    Markdown documentation and a MkDocs configuration replace historical docs.
    No old API/protocol compatibility is promised. No measured performance gain.
 
+## Sharing lifecycle change (unreleased)
+
+The structural checker passes against the provided mORMot2 source snapshot
+(43 LazDesk units, 114 Pascal source/program files, 470 unit references).
+The new `tests/test_sharing_status.lpr` is registered in `tools/build.py test`.
+It covers initial and terminal states, invalid transitions, paused local
+preview, observation from another thread during Start and Stop, reentrant
+Stop rejection, startup/close/capture failures, stop before Start, and
+revocation while paused. The existing consent integration test also checks
+Revoked after Step. Pascal compilation and execution remain blocked by missing
+`fpc` and `lazbuild`; these tests have not run here.
+
 ## Acceptance gate
 
 Run `tools/build.py session-x11` on Linux, `test`, `examples-smoke`, `network`, `network-smoke`, `apps`, `examples-ide`;

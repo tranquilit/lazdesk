@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Replace sharing lifecycle booleans with the public, atomically readable
+`TLdSharingStatus`. Distinguish creation, startup, running, pause, shutdown,
+normal stop, authorization revocation and failure. Preserve owner-thread
+mutations, terminal Stop and fail-closed authorization; clean up on startup
+exceptions and preserve terminal failures across repeated Stop. Show status
+in the reference server and add lifecycle regression tests. No wire protocol
+or core dependency changes.
+
 ## 0.8.5-minimal-dev
 
 Handle persistent stale logind UID-list entries under X11. After the existing

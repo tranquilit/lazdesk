@@ -23,6 +23,11 @@ uses
   lazdesk.audit;
 
 type
+  /// Sharing lifecycle, independent of the operation result TLdStatus.
+  // Created is the zero-initialized state; Stopped, Revoked and Failed are terminal.
+  TLdSharingStatus = (lssCreated, lssStarting, lssRunning, lssPaused,
+    lssStopping, lssStopped, lssRevoked, lssFailed);
+
   /// Explicit host attestation only when the OS guard cannot verify access.
   // Never overrides a denial. Default nil fails closed.
   TLdVerifyDesktop = function: Boolean of object;
@@ -53,8 +58,9 @@ type
   end;
 
   /// One capture, one common JPEG stream, independent peer references.
-  // Start, configuration and Step run on the owner thread. AddPeer is the
-  // host's explicit consent to viewing by the supplied authenticated identity.
+  // All operations except Status and the Revocation latch run on the owner thread.
+  // AddPeer is the host's explicit consent to viewing by the supplied
+  // authenticated identity. Callbacks must not mutate or destroy the sharing.
   TLdSharing = class
   private
     fOptions: TLdOptions;
@@ -63,8 +69,8 @@ type
     fGuard: ILdDesktopGuard;
     fRevision: ILdDesktopRevision;
     fRevocation: ILdDesktopRevocation;
-    fStatus: TLdSharingStatus;
-    fTrustedSource, fStarted, fClosed, fBusy, fPaused, fClipboardEnabled: Boolean;
+    fStatus: LongInt; // atomic Ord(TLdSharingStatus), written only by the owner
+    fTrustedSource, fBusy, fClipboardEnabled: Boolean;
     fVerifyDesktop: TLdVerifyDesktop;
     fProtocol: ILdProtocol;
     fEncoder: ILdEncoder;
@@ -81,15 +87,19 @@ type
     fPreviewIndependent: Boolean;
     fPreviewMonitor, fPreviewW, fPreviewH, fPreviewFPS: Integer;
     fAuditDirectory, fLastError: string;
+    function GetStatus: TLdSharingStatus;
+    procedure SetStatus(Value: TLdSharingStatus);
     procedure CheckOwnerOperation;
+    procedure CheckConfigurable;
+    procedure SetVerifyDesktop(Value: TLdVerifyDesktop);
     function AccessAllowed: Boolean;
     function IndexOf(ID: QWord): Integer;
     function Log(P: TLdSharePeer; const EventName, Actor, Detail, Outcome: string): Boolean;
     function Send(P: TLdSharePeer; Kind: TLdMessageKind; const Data: RawByteString): TLdStatus;
-    procedure ReleaseControl(const Reason: string);
+    function ReleaseControl(const Reason: string): Boolean;
     procedure ResetPeerInput(P: TLdSharePeer);
     procedure RemoveAt(Index: Integer; const Reason: string);
-    procedure StopInternal(const Reason: string);
+    procedure StopInternal(const Reason: string; FinalStatus: TLdSharingStatus);
     procedure Invalidate(const Reason: string);
     procedure Handle(P: TLdSharePeer; const Msg: TLdMessage);
     procedure ReadPeer(P: TLdSharePeer);
@@ -115,7 +125,7 @@ type
     destructor Destroy; override;
     /// Open the desktop context, without acquiring images until demanded.
     procedure Start;
-    /// Terminal stop. Create a new context after revocation or closure.
+    /// Terminal, idempotent stop, including before Start. Create a new context to restart.
     procedure Stop;
     /// Advance bounded protocol work and at most one capture opportunity.
     function Step: TLdStatus;
@@ -147,14 +157,19 @@ type
     function Peers: TLdPeers;
     /// Enable native clipboard services before Start; remote grants remain separate.
     procedure EnableClipboard;
-    /// Suspend remote publication and revoke control; local preview may continue.
+    /// Suspend a running share and revoke control; local preview may continue.
+    // Repeated Pause is harmless; other non-running states are rejected.
     procedure Pause;
-    /// Resume with an independent frame; control must be granted again.
+    /// Resume a paused share; control must be granted again.
+    // Repeated Resume while running is harmless; other states are rejected.
     procedure Resume;
+    /// Atomic lifecycle snapshot; safe to read from any thread while this object lives.
+    // Does not query the native guard or imply that a pending revocation is processed.
+    property Status: TLdSharingStatus read GetStatus;
     /// Signal loss from any thread; Step performs coordinated teardown.
     property Revocation: ILdDesktopRevocation read fRevocation;
     /// Optional host attestation for a platform with an incomplete native guard.
-    property VerifyDesktop: TLdVerifyDesktop read fVerifyDesktop write fVerifyDesktop;
+    property VerifyDesktop: TLdVerifyDesktop read fVerifyDesktop write SetVerifyDesktop;
     /// Local private directory for per-peer JSONL files; set before Start.
     property AuditDirectory: string read fAuditDirectory write SetAuditDirectory;
     /// Current validated options.
@@ -167,9 +182,12 @@ type
     property Quality: Integer read GetQuality write SetQuality;
     /// Number of attached clients, including unauthenticated connections.
     property ClientCount: Integer read GetClientCount;
-    /// Latest local failure message (never contains authentication payloads).
+    /// Latest local failure message (owner thread only; no authentication payloads).
     property LastError: string read fLastError;
   end;
+
+/// Human-readable lifecycle label for a host UI or diagnostic.
+function SharingStatusText(Value: TLdSharingStatus): string;
 
 implementation
 
@@ -190,6 +208,14 @@ const
   PeerTimeout = 20000;
   FrameTimeout = 15000;
   PingInterval = 5000;
+
+function SharingStatusText(Value: TLdSharingStatus): string;
+const
+  Names: array[TLdSharingStatus] of string = ('Created', 'Starting', 'Running',
+    'Paused', 'Stopping', 'Stopped', 'Revoked', 'Failed');
+begin
+  Result := Names[Value];
+end;
 
 destructor TLdSharePeer.Destroy;
 begin
@@ -223,20 +249,46 @@ end;
 
 destructor TLdSharing.Destroy;
 begin
-  StopInternal('destroyed');
-  inherited Destroy;
+  try
+    StopInternal('destroyed', lssStopped);
+  finally
+    inherited Destroy;
+  end;
+end;
+
+function TLdSharing.GetStatus: TLdSharingStatus;
+begin
+  Result := TLdSharingStatus(InterlockedCompareExchange(fStatus, 0, 0));
+end;
+
+procedure TLdSharing.SetStatus(Value: TLdSharingStatus);
+begin
+  InterlockedExchange(fStatus, Ord(Value));
 end;
 
 procedure TLdSharing.CheckOwnerOperation;
 begin
-  if fBusy then
+  if fBusy or (Status in [lssStarting, lssStopping]) then
     raise ELazDesk.Create('Sharing callbacks must not mutate the active sharing');
+end;
+
+procedure TLdSharing.CheckConfigurable;
+begin
+  CheckOwnerOperation;
+  if not (Status in [lssCreated, lssRunning, lssPaused]) then
+    raise ELazDesk.Create('Sharing context is closed');
+end;
+
+procedure TLdSharing.SetVerifyDesktop(Value: TLdVerifyDesktop);
+begin
+  CheckConfigurable;
+  fVerifyDesktop := Value;
 end;
 
 procedure TLdSharing.SetAuditDirectory(const Value: string);
 begin
   CheckOwnerOperation;
-  if fStarted or (Value = '') then
+  if (Status <> lssCreated) or (Value = '') then
     raise ELazDesk.Create('Audit directory must be set before Start');
   fAuditDirectory := Value;
 end;
@@ -244,7 +296,7 @@ end;
 procedure TLdSharing.EnableClipboard;
 begin
   CheckOwnerOperation;
-  if fStarted then
+  if Status <> lssCreated then
     raise ELazDesk.Create('Enable clipboard before Start');
   fClipboardEnabled := True;
 end;
@@ -254,37 +306,44 @@ var
   O: TLdCaptureOptions;
 begin
   CheckOwnerOperation;
-  if fClosed or fStarted then
+  if Status <> lssCreated then
     raise ELazDesk.Create('Sharing already started or closed');
-  O := DefaultCaptureOptions;
-  O.Backend := fOptions.Backend;
-  O.FPS := fOptions.FPS;
-  if fPreviewIndependent then
-    O.FPS := Max(O.FPS, fPreviewFPS);
-  O.Monitor := 0; // authorized virtual desktop (portal/primary on Wayland/macOS)
-  O.AllowInput := fOptions.AllowControl;
-  O.SeparateCursor := True;
-  if fServices.Capture = nil then
-    if SameText(O.Backend, 'synthetic') or SameText(O.Backend, 'synthetic-dual') then
+  SetStatus(lssStarting);
+  try
+    O := DefaultCaptureOptions;
+    O.Backend := fOptions.Backend;
+    O.FPS := fOptions.FPS;
+    if fPreviewIndependent then
+      O.FPS := Max(O.FPS, fPreviewFPS);
+    O.Monitor := 0; // authorized virtual desktop (portal/primary on Wayland/macOS)
+    O.AllowInput := fOptions.AllowControl;
+    O.SeparateCursor := True;
+    if fServices.Capture = nil then
+      if SameText(O.Backend, 'synthetic') or SameText(O.Backend, 'synthetic-dual') then
+      begin
+        fServices.Capture := CreateCapture(O);
+        fTrustedSource := True;
+      end
+      else
+        OpenDesktopServices(O, fClipboardEnabled, fServices);
+    fSource := fServices.Capture;
+    Supports(fSource, ILdDesktopGuard, fGuard);
+    Supports(fSource, ILdDesktopRevision, fRevision);
+    if not AccessAllowed then
+      raise ELazDesk.Create('Desktop authorization unavailable');
+    if fRevision <> nil then
+      fNativeRevision := fRevision.Revision;
+    fEncoder := CreateJpegEncoder(fOptions.Quality, 1);
+    fCache := TLdTileCache.Create(fOptions.TileSize);
+    SetStatus(lssRunning);
+  except
+    on E: Exception do
     begin
-      fServices.Capture := CreateCapture(O);
-      fTrustedSource := True;
-    end
-    else
-      OpenDesktopServices(O, fClipboardEnabled, fServices);
-  fSource := fServices.Capture;
-  Supports(fSource, ILdDesktopGuard, fGuard);
-  Supports(fSource, ILdDesktopRevision, fRevision);
-  if not AccessAllowed then
-  begin
-    StopInternal('desktop authorization unavailable');
-    raise ELazDesk.Create('Desktop authorization unavailable');
+      fLastError := 'Sharing start failed: ' + E.ClassName;
+      StopInternal('startup failed', lssFailed);
+      raise;
+    end;
   end;
-  if fRevision <> nil then
-    fNativeRevision := fRevision.Revision;
-  fEncoder := CreateJpegEncoder(fOptions.Quality, 1);
-  fCache := TLdTileCache.Create(fOptions.TileSize);
-  fStarted := True;
 end;
 
 function TLdSharing.AccessAllowed: Boolean;
@@ -293,7 +352,8 @@ var
   Reason: string;
 begin
   Result := False;
-  if fClosed or (fRevocation = nil) or fRevocation.Revoked(Reason) then
+  if not (Status in [lssStarting, lssRunning, lssPaused]) or
+    (fRevocation = nil) or fRevocation.Revoked(Reason) then
     Exit;
   if fGuard = nil then
     Exit(fTrustedSource);
@@ -336,24 +396,29 @@ begin
   Result := P.Transport.Send(Wire);
 end;
 
-procedure TLdSharing.ReleaseControl(const Reason: string);
+function TLdSharing.ReleaseControl(const Reason: string): Boolean;
 var
   I: Integer;
 begin
+  Result := True;
   I := IndexOf(fControlID);
   fControlID := 0;
   if I >= 0 then
   begin
-    Log(fPeers[I], 'control.released', 'local', Reason, 'revoked');
-    fPeers[I].Permissions := fPeers[I].Permissions - [lpMouse,lpKeyboard];
-    fPeers[I].Requested := False;
-    if fServices.Input <> nil then
-      try
-        fServices.Input.ReleaseAll;
-      except
-        fLastError := 'Native input release failed';
-        fPeers[I].Dead := True;
-      end;
+    try
+      Log(fPeers[I], 'control.released', 'local', Reason, 'revoked');
+    finally
+      fPeers[I].Permissions := fPeers[I].Permissions - [lpMouse,lpKeyboard];
+      fPeers[I].Requested := False;
+      if fServices.Input <> nil then
+        try
+          fServices.Input.ReleaseAll;
+        except
+          fLastError := 'Native input release failed';
+          fPeers[I].Dead := True;
+          Result := False;
+        end;
+    end;
     if not fPeers[I].Dead and ((Send(fPeers[I], mkControlState, #0) <> lsOk) or
       (Send(fPeers[I], mkAccepted, AnsiChar(PermissionBits(fPeers[I].Permissions))) <> lsOk)) then
       fPeers[I].Dead := True;
@@ -393,12 +458,18 @@ var
 begin
   P := fPeers[Index];
   P.Dead := True;
-  AbortTransport(P.Transport);
-  if fControlID = P.ID then
-    ReleaseControl(Reason);
-  Log(P, 'session.end', 'local', Reason, 'closed');
   try
-    P.Connection.Close;
+    try
+      try
+        AbortTransport(P.Transport);
+      finally
+        if fControlID = P.ID then
+          ReleaseControl(Reason);
+        Log(P, 'session.end', 'local', Reason, 'closed');
+      end;
+    finally
+      P.Connection.Close;
+    end;
   finally
     for I := Index to High(fPeers) - 1 do
       fPeers[I] := fPeers[I + 1];
@@ -407,54 +478,88 @@ begin
   end;
 end;
 
-procedure TLdSharing.StopInternal(const Reason: string);
+procedure TLdSharing.StopInternal(const Reason: string; FinalStatus: TLdSharingStatus);
 var
   I: Integer;
+  procedure ShutdownFailed(const Detail: string);
+  begin
+    if (FinalStatus = lssFailed) and (fLastError <> '') then
+      fLastError := fLastError + '; ' + Detail
+    else
+      fLastError := Detail;
+    FinalStatus := lssFailed;
+  end;
 begin
-  if fClosed then
+  if Status in [lssStopping, lssStopped, lssRevoked, lssFailed] then
     Exit;
-  fClosed := True;
-  if fRevocation <> nil then
-    fRevocation.Revoke(Reason);
-  for I := 0 to High(fPeers) do
-    fPeers[I].Dead := True;
-  // Abort buffered transports before any joining close or renderer callback.
-  for I := 0 to High(fPeers) do
-    AbortTransport(fPeers[I].Transport);
+  SetStatus(lssStopping);
   try
-    ReleaseControl(Reason);
+    try
+      if fRevocation <> nil then
+        fRevocation.Revoke(Reason);
+    except
+      ShutdownFailed('Revocation signal failed');
+    end;
+    for I := 0 to High(fPeers) do
+      fPeers[I].Dead := True;
+    // Abort every buffered transport before any joining close or renderer callback.
+    for I := 0 to High(fPeers) do
+      try
+        AbortTransport(fPeers[I].Transport);
+      except
+        ShutdownFailed('Transport abort failed');
+      end;
+    try
+      if not ReleaseControl(Reason) then
+        ShutdownFailed('Native input release failed');
+    except
+      ShutdownFailed('Control release failed');
+    end;
     while Length(fPeers) <> 0 do
       try
         RemoveAt(High(fPeers), Reason);
       except
-        fLastError := 'Peer shutdown failed';
+        ShutdownFailed('Peer shutdown failed');
       end;
-  finally
-    ClearFrameSink(fPreview);
-    fPreview := nil;
-    fFrame := Default(TLdFrame);
-    fTiles := Default(TLdTileSnapshot);
-    fFull := '';
-    FreeAndNil(fCache);
-    fEncoder := nil;
-    fServices.Input := nil;
-    fServices.Cursor := nil;
-    fServices.Clipboard := nil;
-    fGuard := nil;
-    fRevision := nil;
-    if fSource <> nil then
-      fSource.Close
-    else if fServices.Capture <> nil then
-      fServices.Capture.Close;
-    fSource := nil;
-    fServices.Capture := nil;
+    try
+      ClearFrameSink(fPreview);
+      fPreview := nil;
+      fFrame := Default(TLdFrame);
+      fTiles := Default(TLdTileSnapshot);
+      fFull := '';
+      fLayout := Default(TLdDisplayLayout);
+      fSourceLayout := Default(TLdDisplayLayout);
+      FreeAndNil(fCache);
+      fEncoder := nil;
+      fServices.Input := nil;
+      fServices.Cursor := nil;
+      fServices.Clipboard := nil;
+      fGuard := nil;
+      fRevision := nil;
+    finally
+      try
+        if fSource <> nil then
+          fSource.Close
+        else if fServices.Capture <> nil then
+          fServices.Capture.Close;
+      finally
+        fSource := nil;
+        fServices.Capture := nil;
+      end;
+    end;
+  except
+    on E: Exception do
+      ShutdownFailed('Sharing shutdown failed: ' + E.ClassName)
+    else
+      ShutdownFailed('Sharing shutdown failed');
   end;
+  SetStatus(FinalStatus);
 end;
 
 procedure TLdSharing.Stop;
 begin
   CheckOwnerOperation;
-  StopInternal('local stop');
+  StopInternal('local stop', lssStopped);
 end;
 
 procedure TLdSharing.Invalidate(const Reason: string);
@@ -488,23 +593,28 @@ procedure TLdSharing.Configure(const Options: TLdOptions);
 var
   Changed: Boolean;
 begin
-  CheckOwnerOperation;
-  if fClosed or not ValidOptions(Options) then
-    raise ELazDesk.Create('Invalid options or closed context');
-  if fStarted and ((Options.Backend <> fOptions.Backend) or
-    (Options.IncludeCursor <> fOptions.IncludeCursor) or
-    (Options.AllowControl <> fOptions.AllowControl) or
-    (Options.AllowUnprotected <> fOptions.AllowUnprotected) or
-    (Options.TileSize <> fOptions.TileSize)) then
-    raise ELazDesk.Create('Backend, cursor, native control, transport policy and tile size are initial-only');
-  Changed := (Options.Monitor <> fOptions.Monitor) or
-    (Options.MaxWidth <> fOptions.MaxWidth) or (Options.MaxHeight <> fOptions.MaxHeight) or
-    (Options.Quality <> fOptions.Quality) or (Options.EnableDelta <> fOptions.EnableDelta);
-  if fStarted and (Options.Quality <> fOptions.Quality) then
-    fEncoder := CreateJpegEncoder(Options.Quality, 1);
-  fOptions := Options;
-  if Changed and fStarted then
-    Invalidate('local video configuration changed');
+  CheckConfigurable;
+  fBusy := True;
+  try
+    if not ValidOptions(Options) then
+      raise ELazDesk.Create('Invalid sharing options');
+    if (Status <> lssCreated) and ((Options.Backend <> fOptions.Backend) or
+      (Options.IncludeCursor <> fOptions.IncludeCursor) or
+      (Options.AllowControl <> fOptions.AllowControl) or
+      (Options.AllowUnprotected <> fOptions.AllowUnprotected) or
+      (Options.TileSize <> fOptions.TileSize)) then
+      raise ELazDesk.Create('Backend, cursor, native control, transport policy and tile size are initial-only');
+    Changed := (Options.Monitor <> fOptions.Monitor) or
+      (Options.MaxWidth <> fOptions.MaxWidth) or (Options.MaxHeight <> fOptions.MaxHeight) or
+      (Options.Quality <> fOptions.Quality) or (Options.EnableDelta <> fOptions.EnableDelta);
+    if (Status <> lssCreated) and (Options.Quality <> fOptions.Quality) then
+      fEncoder := CreateJpegEncoder(Options.Quality, 1);
+    fOptions := Options;
+    if Changed and (Status <> lssCreated) then
+      Invalidate('local video configuration changed');
+  finally
+    fBusy := False;
+  end;
 end;
 
 function TLdSharing.GetMonitor: Integer;
@@ -550,13 +660,18 @@ procedure TLdSharing.SetPreview(const Sink: ILdFrameSink);
 var
   Clearable: ILdFrameClearSink;
 begin
-  CheckOwnerOperation;
-  if (Sink <> nil) and not Supports(Sink, ILdFrameClearSink, Clearable) then
-    raise ELazDesk.Create('Preview sink must support clearing');
-  ClearFrameSink(fPreview);
-  fPreview := Sink;
-  fPreviewIndependent := False;
-  fNextPreview := 0;
+  CheckConfigurable;
+  fBusy := True;
+  try
+    if (Sink <> nil) and not Supports(Sink, ILdFrameClearSink, Clearable) then
+      raise ELazDesk.Create('Preview sink must support clearing');
+    ClearFrameSink(fPreview);
+    fPreview := Sink;
+    fPreviewIndependent := False;
+    fNextPreview := 0;
+  finally
+    fBusy := False;
+  end;
 end;
 
 procedure TLdSharing.SetPreview(const Sink: ILdFrameSink; DisplayIndex, MaxWidth, MaxHeight, FrameRate: Integer);
@@ -601,39 +716,44 @@ var
   T: ILdTransport;
 begin
   CheckOwnerOperation;
-  if not fStarted or fClosed or not AccessAllowed or (Length(fPeers) >= MaxPeers) then
-    raise ELazDesk.Create('Sharing unavailable or full');
-  if (Connection = nil) or not Connection.Connected then
-    raise ELazDesk.Create('Missing connected channel');
-  T := Connection.Transport;
-  for Existing in fPeers do
-    if (Existing.Connection = Connection) or (Existing.Transport = T) then
-      raise ELazDesk.Create('Connection already attached');
-  if not ChannelAllowed(T, fOptions.AllowUnprotected) or (T.MaxMessage < 1024) then
-    raise ELazDesk.Create('Protected transport required');
-  P := TLdSharePeer.Create;
+  fBusy := True;
   try
-    P.Auth := CreateTokenAuthenticator(Token, [lpView]);
-    P.Identity := Identity;
-    P.Audit := TLdAuditLog.Create(fAuditDirectory, Identity);
-    if (T.Security = csUnprotected) and
-      not Log(P, 'transport.unprotected', 'local', 'explicit test mode; no TLS', 'allowed') then
-      raise ELazDesk.Create('Cannot journal transport policy');
-    if not Log(P, 'permission.granted', 'local', 'view', 'consented') then
-      raise ELazDesk.Create('Cannot journal consent');
-    P.Permissions := [lpView];
-    P.Connection := Connection;
-    P.Transport := T;
-    P.Started := GetTickCount64;
-    P.LastSeen := P.Started;
-    Inc(fPeerID);
-    P.ID := fPeerID;
-    SetLength(fPeers, Length(fPeers) + 1);
-    fPeers[High(fPeers)] := P;
-    Result := P.ID;
-  except
-    P.Free;
-    raise;
+    if not (Status in [lssRunning, lssPaused]) or not AccessAllowed or (Length(fPeers) >= MaxPeers) then
+      raise ELazDesk.Create('Sharing unavailable or full');
+    if (Connection = nil) or not Connection.Connected then
+      raise ELazDesk.Create('Missing connected channel');
+    T := Connection.Transport;
+    for Existing in fPeers do
+      if (Existing.Connection = Connection) or (Existing.Transport = T) then
+        raise ELazDesk.Create('Connection already attached');
+    if not ChannelAllowed(T, fOptions.AllowUnprotected) or (T.MaxMessage < 1024) then
+      raise ELazDesk.Create('Protected transport required');
+    P := TLdSharePeer.Create;
+    try
+      P.Auth := CreateTokenAuthenticator(Token, [lpView]);
+      P.Identity := Identity;
+      P.Audit := TLdAuditLog.Create(fAuditDirectory, Identity);
+      if (T.Security = csUnprotected) and
+        not Log(P, 'transport.unprotected', 'local', 'explicit test mode; no TLS', 'allowed') then
+        raise ELazDesk.Create('Cannot journal transport policy');
+      if not Log(P, 'permission.granted', 'local', 'view', 'consented') then
+        raise ELazDesk.Create('Cannot journal consent');
+      P.Permissions := [lpView];
+      P.Connection := Connection;
+      P.Transport := T;
+      P.Started := GetTickCount64;
+      P.LastSeen := P.Started;
+      Inc(fPeerID);
+      P.ID := fPeerID;
+      SetLength(fPeers, Length(fPeers) + 1);
+      fPeers[High(fPeers)] := P;
+      Result := P.ID;
+    except
+      P.Free;
+      raise;
+    end;
+  finally
+    fBusy := False;
   end;
 end;
 
@@ -641,9 +761,14 @@ procedure TLdSharing.RemovePeer(ID: QWord);
 var I: Integer;
 begin
   CheckOwnerOperation;
-  I := IndexOf(ID);
-  if I >= 0 then
-    RemoveAt(I, 'local disconnect');
+  fBusy := True;
+  try
+    I := IndexOf(ID);
+    if I >= 0 then
+      RemoveAt(I, 'local disconnect');
+  finally
+    fBusy := False;
+  end;
 end;
 
 procedure TLdSharing.SetPermissions(ID: QWord; Permissions: TLdPermissions);
@@ -652,28 +777,33 @@ var
   P: TLdSharePeer;
 begin
   CheckOwnerOperation;
-  I := IndexOf(ID);
-  if I < 0 then
-    raise ELazDesk.Create('Unknown peer');
-  P := fPeers[I];
-  if not (lpView in Permissions) then
-  begin
-    RemoveAt(I, 'view consent withdrawn');
-    Exit;
+  fBusy := True;
+  try
+    I := IndexOf(ID);
+    if I < 0 then
+      raise ELazDesk.Create('Unknown peer');
+    P := fPeers[I];
+    if not (lpView in Permissions) then
+    begin
+      RemoveAt(I, 'view consent withdrawn');
+      Exit;
+    end;
+    if not fOptions.AllowControl or (fServices.Input = nil) then
+      Permissions := Permissions - [lpMouse, lpKeyboard];
+    if fControlID <> ID then
+      Permissions := Permissions - [lpMouse, lpKeyboard];
+    if fServices.Clipboard = nil then
+      Permissions := Permissions - [lpClipboardRead, lpClipboardWrite];
+    if not Log(P, 'permission.changed', 'local', IntToStr(PermissionBits(Permissions)), 'consented') then
+      Exit;
+    if (fControlID = ID) and ([lpMouse, lpKeyboard] * Permissions <> [lpMouse, lpKeyboard]) then
+      ReleaseControl('permissions changed');
+    P.Permissions := Permissions;
+    if P.Accepted and (Send(P, mkAccepted, AnsiChar(PermissionBits(Permissions))) <> lsOk) then
+      P.Dead := True;
+  finally
+    fBusy := False;
   end;
-  if not fOptions.AllowControl or (fServices.Input = nil) then
-    Permissions := Permissions - [lpMouse, lpKeyboard];
-  if fControlID <> ID then
-    Permissions := Permissions - [lpMouse, lpKeyboard];
-  if fServices.Clipboard = nil then
-    Permissions := Permissions - [lpClipboardRead, lpClipboardWrite];
-  if not Log(P, 'permission.changed', 'local', IntToStr(PermissionBits(Permissions)), 'consented') then
-    Exit;
-  if (fControlID = ID) and ([lpMouse, lpKeyboard] * Permissions <> [lpMouse, lpKeyboard]) then
-    ReleaseControl('permissions changed');
-  P.Permissions := Permissions;
-  if P.Accepted and (Send(P, mkAccepted, AnsiChar(PermissionBits(Permissions))) <> lsOk) then
-    P.Dead := True;
 end;
 
 procedure TLdSharing.GrantControl(ID: QWord; Enable: Boolean);
@@ -682,32 +812,37 @@ var
   P: TLdSharePeer;
 begin
   CheckOwnerOperation;
-  I := IndexOf(ID);
-  if I < 0 then
-    raise ELazDesk.Create('Unknown peer');
-  P := fPeers[I];
-  if not Enable then
-  begin
+  fBusy := True;
+  try
+    I := IndexOf(ID);
+    if I < 0 then
+      raise ELazDesk.Create('Unknown peer');
+    P := fPeers[I];
+    if not Enable then
+    begin
+      P.Requested := False;
+      Log(P, 'control.consent', 'local', 'keyboard/mouse', 'denied');
+      if fControlID = ID then
+        ReleaseControl('local withdrawal')
+      else if Send(P, mkControlState, #0) <> lsOk then
+        P.Dead := True;
+      Exit;
+    end;
+    if P.Dead or not P.Accepted or not P.Requested or (P.Base = 0) or (P.Epoch <> fEpoch) or (Status <> lssRunning) or not fOptions.AllowControl or
+      (fServices.Input = nil) or not AccessAllowed then
+      raise ELazDesk.Create('No eligible control request');
+    ReleaseControl('control transferred');
+    if not Log(P, 'control.consent', 'local', 'whole native session keyboard/mouse', 'granted') then
+      Exit;
+    P.Permissions := P.Permissions + [lpKeyboard, lpMouse];
     P.Requested := False;
-    Log(P, 'control.consent', 'local', 'keyboard/mouse', 'denied');
-    if fControlID = ID then
-      ReleaseControl('local withdrawal')
-    else if Send(P, mkControlState, #0) <> lsOk then
+    fControlID := ID;
+    if (Send(P, mkAccepted, AnsiChar(PermissionBits(P.Permissions))) <> lsOk) or
+      (Send(P, mkControlState, #1) <> lsOk) then
       P.Dead := True;
-    Exit;
+  finally
+    fBusy := False;
   end;
-  if P.Dead or not P.Accepted or not P.Requested or (P.Base = 0) or (P.Epoch <> fEpoch) or fPaused or not fOptions.AllowControl or
-    (fServices.Input = nil) or not AccessAllowed then
-    raise ELazDesk.Create('No eligible control request');
-  ReleaseControl('control transferred');
-  if not Log(P, 'control.consent', 'local', 'whole native session keyboard/mouse', 'granted') then
-    Exit;
-  P.Permissions := P.Permissions + [lpKeyboard, lpMouse];
-  P.Requested := False;
-  fControlID := ID;
-  if (Send(P, mkAccepted, AnsiChar(PermissionBits(P.Permissions))) <> lsOk) or
-    (Send(P, mkControlState, #1) <> lsOk) then
-    P.Dead := True;
 end;
 
 function TLdSharing.Peers: TLdPeers;
@@ -729,20 +864,48 @@ end;
 procedure TLdSharing.Pause;
 begin
   CheckOwnerOperation;
-  if not fPaused then
-  begin
-    fPaused := True;
-    Invalidate('local pause');
+  if Status = lssPaused then Exit;
+  if Status <> lssRunning then
+    raise ELazDesk.Create('Pause requires a running sharing');
+  fBusy := True;
+  try
+    SetStatus(lssPaused);
+    try
+      Invalidate('local pause');
+    except
+      on E: Exception do
+      begin
+        fLastError := 'Sharing pause failed: ' + E.ClassName;
+        StopInternal('pause failed', lssFailed);
+        raise;
+      end;
+    end;
+  finally
+    fBusy := False;
   end;
 end;
 
 procedure TLdSharing.Resume;
 begin
   CheckOwnerOperation;
-  if fPaused then
-  begin
-    fPaused := False;
-    Invalidate('local resume');
+  if Status = lssRunning then Exit;
+  if Status <> lssPaused then
+    raise ELazDesk.Create('Resume requires a paused sharing');
+  fBusy := True;
+  try
+    try
+      Invalidate('local resume');
+      SetStatus(lssRunning);
+    except
+      on E: Exception do
+      begin
+        fLastError := 'Sharing resume failed: ' + E.ClassName;
+        StopInternal('resume failed', lssFailed);
+        raise;
+      end;
+    end;
+  finally
+    fBusy := False;
   end;
 end;
 
@@ -759,7 +922,7 @@ var
   Text: RawByteString;
   function CanInput: Boolean;
   begin
-    Result := not P.Dead and not fPaused and (fControlID = P.ID) and (fServices.Input <> nil) and
+    Result := not P.Dead and (Status = lssRunning) and (fControlID = P.ID) and (fServices.Input <> nil) and
       (P.Epoch = fEpoch) and (P.Base <> 0) and (Length(Msg.Data) >= 8) and
       (Get64(Msg.Data, 1) = P.Base) and AccessAllowed and
       ((fRevision = nil) or (fRevision.Revision = fNativeRevision));
@@ -828,7 +991,7 @@ begin
           if fControlID = P.ID then
             ReleaseControl('remote release');
         end
-        else if fOptions.AllowControl and (fServices.Input <> nil) and not fPaused then
+        else if fOptions.AllowControl and (fServices.Input <> nil) and (Status = lssRunning) then
         begin
           P.Requested := Log(P, 'control.request', 'remote', 'keyboard/mouse', 'pending local consent');
           if Send(P, mkControlState, #2) <> lsOk then P.Dead := True;
@@ -900,7 +1063,7 @@ begin
         if Msg.Kind = mkClipboardRead then Kind := 'clipboard.read' else Kind := 'clipboard.write';
         Text := '';
         S := lsDenied;
-        if not fPaused and (fServices.Clipboard <> nil) and AccessAllowed and
+        if (Status = lssRunning) and (fServices.Clipboard <> nil) and AccessAllowed and
           (((Msg.Kind = mkClipboardRead) and (Msg.Data = '') and (lpClipboardRead in P.Permissions)) or
            ((Msg.Kind = mkClipboardWrite) and (lpClipboardWrite in P.Permissions) and ValidText(Msg.Data))) then
         begin
@@ -971,7 +1134,7 @@ begin
     if S <> lsOk then begin P.Dead := True; Exit; end;
     P.Epoch := fEpoch;
   end;
-  if fPaused then Exit;
+  if (Status <> lssRunning) then Exit;
   if ValidFrame(fFrame) and (P.LayoutEpoch <> fEpoch) then
   begin
     S := Send(P, mkDisplayLayout, lazdesk.serialization.PackDisplayLayout(fLayout));
@@ -1001,7 +1164,7 @@ var
   S: TLdStatus;
   Kind: TLdMessageKind;
 begin
-  if P.Dead or not P.Accepted or fPaused or (P.Epoch <> fEpoch) or (P.LayoutEpoch <> fEpoch) or P.WaitingAck or
+  if P.Dead or not P.Accepted or (Status <> lssRunning) or (P.Epoch <> fEpoch) or (P.LayoutEpoch <> fEpoch) or P.WaitingAck or
     (NowMs-fCaptureAt > 1000) or not ValidFrame(fFrame) or (P.Base = fFrame.Info.Sequence) then Exit;
   S := lsFull;
   if fOptions.EnableDelta and (P.Base <> 0) and (NowMs-P.LastFull < fOptions.KeyFrameInterval) then
@@ -1120,11 +1283,16 @@ var
   NowMs: QWord;
 begin
   CheckOwnerOperation;
-  if not fStarted or fClosed then Exit(lsClosed);
+  if not (Status in [lssRunning, lssPaused]) then Exit(lsClosed);
   fBusy := True;
   try
     try
-      if not AccessAllowed then begin StopInternal('desktop access revoked'); Exit(lsDenied); end;
+      if not AccessAllowed then
+      begin
+        fLastError := 'Desktop access revoked';
+        StopInternal('desktop access revoked', lssRevoked);
+        Exit(lsDenied);
+      end;
       if (fRevision <> nil) and (fRevision.Revision <> fNativeRevision) then
       begin
         fNativeRevision := fRevision.Revision;
@@ -1136,17 +1304,30 @@ begin
       NeedVideo := False;
       for P in fPeers do
         if P.Accepted and not P.WaitingAck then NeedVideo := True;
-      NeedVideo := NeedVideo and not fPaused;
+      NeedVideo := NeedVideo and (Status = lssRunning);
       NowMs := GetTickCount64;
       Result := Acquire(NowMs,NeedVideo);
-      if not (Result in [lsOk,lsAgain]) then begin StopInternal('capture unavailable'); Exit; end;
+      if not (Result in [lsOk,lsAgain]) then
+      begin
+        fLastError := 'Capture unavailable: ' + StatusText(Result);
+        if Result = lsDenied then
+          StopInternal('desktop access revoked', lssRevoked)
+        else
+          StopInternal('capture unavailable', lssFailed);
+        Exit;
+      end;
       for P in fPeers do
       begin
         FlushPeer(P);
         if AccessAllowed then SchedulePeer(P,NowMs);
         FlushPeer(P);
       end;
-      if not AccessAllowed then begin StopInternal('desktop access revoked'); Exit(lsDenied); end;
+      if not AccessAllowed then
+      begin
+        fLastError := 'Desktop access revoked';
+        StopInternal('desktop access revoked', lssRevoked);
+        Exit(lsDenied);
+      end;
       for I := High(fPeers) downto 0 do
         if fPeers[I].Dead then RemoveAt(I,'connection or policy failure');
       if Length(fPeers) = 0 then
@@ -1161,7 +1342,7 @@ begin
       on E: Exception do
       begin
         fLastError := 'Sharing operation failed: ' + E.ClassName;
-        StopInternal('internal error');
+        StopInternal('internal error', lssFailed);
         Result := lsFailed;
       end;
     end;

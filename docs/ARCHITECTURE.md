@@ -49,6 +49,37 @@ Direct WebSocket channels require TLS by default. An explicit local test-only
 channel policy admits cleartext without changing the consent model; the audit
 records this exception.
 
+### Sharing lifecycle
+
+`TLdSharing.Status` is the single lifecycle state, not the last `TLdStatus`
+returned by `Step`. Its zero-initialized state is `lssCreated`. Only `Start`
+can transition from Created through `lssStarting` to `lssRunning`. Running
+and `lssPaused` accept `Step` and live configuration; the paused state permits
+local preview and protocol housekeeping, but no remote video or input/clipboard
+operations. Pause and Resume invalidate the video epoch and revoke control.
+Both are idempotent in their target state and rejected in other inactive states.
+`ClientCount` is independent of the lifecycle.
+
+Every shutdown passes through `lssStopping`, then `lssStopped` for local Stop,
+`lssRevoked` for authorization loss processed by Step, or `lssFailed` for a
+startup/fatal capture or processing failure, or a detected shutdown failure.
+The terminal status is not overwritten by later Stop calls. Stop before Start
+is terminal too. A failed Start attempts cleanup and re-raises the original
+exception. A failed adapter shutdown is not a guarantee of native resource
+release. The original operation result from Step remains separate from the
+terminal status; a shutdown error can therefore produce Failed even after a
+capture result of Denied.
+
+The owner thread alone mutates state. Status is an atomic snapshot using the
+FPC RTL Interlocked functions, following the existing buffered transport pattern
+without a new mORMot2 dependency in LazDeskCore. Only Status and a retained
+`ILdDesktopRevocation` latch may be used from other threads while the facade's
+lifetime is guaranteed. Status does not make the other public methods, including
+Start, Stop, LastError or ClientCount, thread-safe. It does not synchronously
+check OS permissions. A latched revocation is processed by the next owner Step;
+a blocked native call can delay this transition. Callbacks must not mutate or
+free the facade. `fBusy` is a separate owner-thread reentrancy guard.
+
 `Stop` marks the context revoked and closes all known transport queues before
 joining/cleanup. It cannot recall data accepted by a native or external adapter.
 A host notification sets the revocation latch; the next owner Step acts on it.

@@ -142,7 +142,7 @@ begin
     fSharing.SetPreview(CreateLclRenderer(fPreview));
     fListener := ListenWebSocket(Bind, Port, CertFile, KeyFile,
       RawByteString(Password), 8, fUseTLS);
-    fStatus.Caption := 'Listening on ' + Bind + ':' + Port + '; no remote access until invited.';
+    fStatus.Caption := SharingStatusText(fSharing.Status) + ': listening on ' + Bind + ':' + Port + '; no remote access until invited.';
     fTimer.Enabled := True;
   except
     on E: Exception do
@@ -202,7 +202,7 @@ begin
     S := fSharing.Step;
     if not (S in [lsOk,lsAgain]) then
     begin
-      fStatus.Caption := 'Stopped: ' + fSharing.LastError;
+      fStatus.Caption := SharingStatusText(fSharing.Status) + ': ' + fSharing.LastError;
       Shutdown;
       Exit;
     end;
@@ -251,7 +251,8 @@ begin
           mtConfirmation,[mbYes,mbNo],0) = mrYes;
         fSharing.GrantControl(P.ID,Allow);
       end;
-    fStatus.Caption := Format('%d peer(s). Audit directory: %s',[fSharing.ClientCount,fSharing.AuditDirectory]);
+    fStatus.Caption := Format('%s: %d peer(s). Audit directory: %s',
+      [SharingStatusText(fSharing.Status),fSharing.ClientCount,fSharing.AuditDirectory]);
   except
     on E: Exception do
     begin
