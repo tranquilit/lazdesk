@@ -42,7 +42,7 @@ procedure InjectKey(Pressed: Boolean; VKey: Word);
 /// Inject the supplied shortcut key sequence through the Windows backend.
 procedure InjectShortcut(const Keys: TKvmShortcutKeys);
 /// Inject vertical wheel notches through Windows input APIs.
-procedure InjectWheel(Notches: SmallInt);
+procedure InjectWheel(Notches: SmallInt; Horizontal: Boolean = False);
 /// Request Windows secure attention when the host privileges and API allow it.
 function RequestSecureAttention: TKvmSasResult;
 /// Request locking the interactive Windows session; return whether the request succeeded.
@@ -654,7 +654,7 @@ begin
   end;
 end;
 
-procedure InjectWheel(Notches: SmallInt);
+procedure InjectWheel(Notches: SmallInt; Horizontal: Boolean);
 var
   TI: TInput;
 begin
@@ -662,7 +662,10 @@ begin
     Exit;
   FillChar(TI, SizeOf(TI), 0);
   TI._Type := INPUT_MOUSE;
-  TI.mi.dwFlags := MOUSEEVENTF_WHEEL;
+  if Horizontal then
+    TI.mi.dwFlags := $1000 // MOUSEEVENTF_HWHEEL (Vista+)
+  else
+    TI.mi.dwFlags := MOUSEEVENTF_WHEEL;
   TI.mi.mouseData := DWORD(LongInt(Notches) * WHEEL_DELTA);
   if KvmSendInput(1, @TI, SizeOf(TI)) <> 1 then
     raise Exception.Create('Windows rejected the mouse wheel event.');

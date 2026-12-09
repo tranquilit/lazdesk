@@ -26,7 +26,7 @@ procedure WaylandKey(Pressed: Boolean; VKey: Word);
 /// Forward a Unicode input operation to the portal-controlled desktop.
 procedure WaylandText(CodePoint: Cardinal);
 /// Forward scroll-wheel notches to the portal-controlled desktop.
-procedure WaylandWheel(Notches: SmallInt);
+procedure WaylandWheel(Notches: SmallInt; Horizontal: Boolean = False);
 
 implementation
 
@@ -54,6 +54,7 @@ var
   NativeMouse: function(H: Pointer; Action, Button: CInt; X, Y: Word): CInt; cdecl;
   NativeKey: function(H: Pointer; Sym: CUInt; Down: CInt): CInt; cdecl;
   NativeWheel: function(H: Pointer; Steps: CInt): CInt; cdecl;
+  NativeWheelAxis: function(H: Pointer; Steps, Axis: CInt): CInt; cdecl;
 
 function OpenWayland(Control: Boolean; FPS: Integer; out Reason: string): Boolean;
 var
@@ -80,6 +81,7 @@ begin
   NativeMouse := @KvmPortalMouse;
   NativeKey := @KvmPortalKey;
   NativeWheel := @KvmPortalWheel;
+  NativeWheelAxis := @KvmPortalWheelAxis;
   {$ELSE}
   Reason :=
     'Wayland is not included in this standalone profile. Rebuild with --with-portal; the default build targets X11.';
@@ -112,6 +114,7 @@ begin
   Pointer(NativeMouse) := GetProcedureAddress(Lib, 'kvm_portal_pointer');
   Pointer(NativeKey) := GetProcedureAddress(Lib, 'kvm_portal_key');
   Pointer(NativeWheel) := GetProcedureAddress(Lib, 'kvm_portal_wheel');
+  Pointer(NativeWheelAxis) := GetProcedureAddress(Lib, 'kvm_portal_wheel_axis');
   if not Assigned(NativeOpen) or not Assigned(NativeClose) or not Assigned(NativeRead) or
     not Assigned(NativeAlive) or not Assigned(NativeActive) or not Assigned(NativeMouse) or
     not Assigned(NativeKey) or not Assigned(NativeWheel) then
@@ -232,7 +235,7 @@ var
 begin
   if (CodePoint < 32) or (CodePoint > $10ffff) or ((CodePoint >= $d800) and (CodePoint <= $dfff))
     or not WaylandAlive then
-    Exit;
+    raise Exception.Create('Portal: unavailable or invalid character');
   if CodePoint <= $ff then
     Sym := CodePoint
   else
@@ -243,10 +246,17 @@ begin
     raise Exception.Create('Portal: character key release rejected.');
 end;
 
-procedure WaylandWheel(Notches: SmallInt);
+procedure WaylandWheel(Notches: SmallInt; Horizontal: Boolean);
 begin
-  if WaylandAlive and (NativeWheel(Handle, Notches) = 0) then
-    raise Exception.Create('Portal: mouse wheel command rejected.');
+  if not WaylandAlive then
+    raise Exception.Create('Portal unavailable');
+  if Assigned(NativeWheelAxis) then
+  begin
+    if NativeWheelAxis(Handle, Notches, Ord(Horizontal)) <> 0 then Exit;
+  end
+  else if not Horizontal then
+    if NativeWheel(Handle, Notches) <> 0 then Exit;
+  raise Exception.Create('Portal: mouse wheel command rejected.');
 end;
 
 finalization

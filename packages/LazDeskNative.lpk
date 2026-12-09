@@ -5,7 +5,7 @@
     <Type Value="RunTimeOnly" />
     <AutoUpdate Value="AsNeeded" />
     <Description Value="LazDesk runtime package" />
-    <Version Major="0" Minor="7" Release="0" />
+    <Version Major="0" Minor="8" Release="4" />
     <CompilerOptions>
       <Version Value="11" />
       <SearchPaths>
@@ -18,13 +18,14 @@
         <Filename Value="../src/platform/lazdesk.platform.native.pas" />
         <UnitName Value="lazdesk.platform.native" />
       </Item>
+      <Item>
+        <Filename Value="../src/platform/host/kvm_session_linux.pas" />
+        <UnitName Value="kvm_session_linux" />
+      </Item>
     </Files>
     <RequiredPkgs>
       <Item>
-        <PackageName Value="LazDeskEngine" />
-      </Item>
-      <Item>
-        <PackageName Value="LazDeskCompat" />
+        <PackageName Value="LazDeskCore" />
       </Item>
     </RequiredPkgs>
     <UsageOptions>

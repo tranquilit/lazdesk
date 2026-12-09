@@ -3,6 +3,7 @@ unit LazDeskNative;
 {$warn 5023 off}
 interface
 uses
-  lazdesk.platform.native;
+  lazdesk.platform.native,
+  kvm_session_linux;
 implementation
 end.

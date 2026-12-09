@@ -4,7 +4,6 @@
     <Version Value="12" />
     <General>
       <Title Value="LazDeskClient" />
-      <UseAppBundle Value="False" />
       <SessionStorage Value="InProjectDir" />
       <Flags>
         <MainUnitHasCreateFormStatements Value="False" />
@@ -24,25 +23,13 @@
         <PackageName Value="LCL" />
       </Item>
       <Item>
-        <PackageName Value="LazDeskCodecs" />
-      </Item>
-      <Item>
         <PackageName Value="LazDeskCore" />
-      </Item>
-      <Item>
-        <PackageName Value="LazDeskEngine" />
       </Item>
       <Item>
         <PackageName Value="LazDeskLCL" />
       </Item>
       <Item>
         <PackageName Value="LazDeskNetwork" />
-      </Item>
-      <Item>
-        <PackageName Value="LazDeskSDK" />
-      </Item>
-      <Item>
-        <PackageName Value="mormot2" />
       </Item>
     </RequiredPackages>
   </ProjectOptions>
@@ -52,7 +39,8 @@
       <Filename Value="LazDeskClient" />
     </Target>
     <SearchPaths>
-      <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
+      <UnitOutputDirectory Value="lib/LazDeskClient/$(TargetCPU)-$(TargetOS)" />
+      <OtherUnitFiles Value="../common" />
     </SearchPaths>
   </CompilerOptions>
 </CONFIG>

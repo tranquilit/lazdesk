@@ -4,7 +4,6 @@
     <Version Value="12" />
     <General>
       <Title Value="memory_session" />
-      <UseAppBundle Value="False" />
       <SessionStorage Value="InProjectDir" />
       <Flags>
         <MainUnitHasCreateFormStatements Value="False" />
@@ -22,12 +21,6 @@
     <RequiredPackages>
       <Item>
         <PackageName Value="LazDeskCore" />
-      </Item>
-      <Item>
-        <PackageName Value="LazDeskEngine" />
-      </Item>
-      <Item>
-        <PackageName Value="LazDeskSDK" />
       </Item>
     </RequiredPackages>
   </ProjectOptions>

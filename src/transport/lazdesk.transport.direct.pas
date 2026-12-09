@@ -17,7 +17,7 @@ type
   /// Host owns TTunnelLocal and relay. Construct receiver, pass it as
   // ITunnelTransmit to OpenDirect, Bind after successful handshake.
   // Owner must Close/Detach before destroying TTunnelLocal. No local socket.
-  TLdDirectEndpoint = class(TInterfacedObject, ILdTransport, ITunnelTransmit, ILdTransportDiagnostics)
+  TLdDirectEndpoint = class(TInterfacedObject, ILdTransport, ITunnelTransmit, ILdTransportDiagnostics, ILdTransportAbort)
   private
     FInbox: ILdMailbox;
     FTunnel: TTunnelLocal;
@@ -44,6 +44,7 @@ type
     /// Return the supported maximum LazDesk message size.
     function MaxMessage: Integer;
     /// Close the logical OpenDirect channel; the underlying relay WebSocket is not owned here.
+    procedure Abort;
     procedure Close;
     /// Receive plaintext from the mORMot2 tunnel callback and enqueue it for the owner.
     procedure TunnelSend(const Frame: RawByteString);
@@ -140,6 +141,11 @@ begin
   if not Connected then
     Exit(lsClosed);
   Result := FInbox.Pop(Data);
+end;
+
+procedure TLdDirectEndpoint.Abort;
+begin
+  if FInbox <> nil then FInbox.Close;
 end;
 
 procedure TLdDirectEndpoint.Close;

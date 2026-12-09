@@ -17,7 +17,7 @@ uses
   lazdesk.core;
 
 type
-  TLdMemory = class(TInterfacedObject, ILdTransport)
+  TLdMemory = class(TInterfacedObject, ILdTransport, ILdTransportAbort)
   private
     FIn, FOut: ILdMailbox;
   public
@@ -28,6 +28,7 @@ type
     function Connected: Boolean;
     function Security: TLdChannelSecurity;
     function MaxMessage: Integer;
+    procedure Abort;
     procedure Close;
   end;
 
@@ -69,6 +70,11 @@ end;
 function TLdMemory.MaxMessage: Integer;
 begin
   Result := LDMaxPayload;
+end;
+
+procedure TLdMemory.Abort;
+begin
+  Close;
 end;
 
 procedure TLdMemory.Close;

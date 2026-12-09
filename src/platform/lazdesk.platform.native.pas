@@ -9,7 +9,6 @@ interface
 uses
   lazdesk.core,
   lazdesk.capture,
-  lazdesk.capture.displays,
   lazdesk.input,
   lazdesk.clipboard,
   lazdesk.desktop,
@@ -32,15 +31,6 @@ function CreateNativeDesktop(const Options: TLdCaptureOptions; NeedCapture: Bool
 function CreateNativeCapture(const Options: TLdCaptureOptions): ILdCapture; overload;
 /// Create a native capture from options or an already authorized desktop context.
 function CreateNativeCapture(const Desktop: ILdNativeDesktop): ILdCapture; overload;
-/// Windows GDI/DXGI: open a physical display by its current enumerated identity.
-// Independent read-only sources can coexist; no full-desktop capture is opened.
-// Other platforms remain unsupported until their native lifetime is isolated.
-function OpenNativeDisplayCapture(const Options: TLdCaptureOptions; DisplayID: QWord;
-  out Source: ILdCapture; out Diagnostic: string): TLdStatus;
-/// Open a set of independent read-only Windows display sources. Configure
-// its active IDs through ILdDisplayCaptureSet. No virtual desktop fallback.
-function CreateNativeDisplayCaptureSet(const Options: TLdCaptureOptions;
-  const IDs: TLdDisplayIDs): ILdCapture;
 /// Create native input services associated with the supplied capture/context.
 function CreateNativeInput(const Capture: ILdCapture): ILdInputInjector; overload;
 /// Create native input services associated with the supplied capture/context.
@@ -90,6 +80,7 @@ uses
   kvm_wayland,
   kvm_inject_x11,
   kvm_x11_session,
+  kvm_session_linux,
   kvm_x11_api,
   kvm_cursor_x11,
   kvm_wire,
@@ -101,13 +92,6 @@ uses
   lazdesk.processing;
 
 type
-  TLdNativeDisplayFactory = class(TInterfacedObject, ILdDisplayCaptureFactory)
-  private
-    FOptions: TLdCaptureOptions;
-  public
-    constructor Create(const Options: TLdCaptureOptions);
-    function OpenDisplay(ID: QWord; out Source: ILdCapture): TLdStatus;
-  end;
   ILdNativeMonitor = interface
     ['{46392810-1467-44A3-A3C1-FAD164401205}']
     function SelectedMonitor(out Monitor: TKvmMonitor):
@@ -141,6 +125,7 @@ type
     FDxgi: TKvmDxgiCapture;
     {$ENDIF}
     {$IFDEF LINUX}
+    FX11Guard: TKvmX11SessionGuard;
     FSessionLib: TLibHandle;
     FSessionHandle: Pointer;
     FSessionX11Generation: QWord;
@@ -418,6 +403,15 @@ begin
     Exit;
   end;
 
+  if FName = 'x11' then
+  begin
+    FX11Guard := TKvmX11SessionGuard.Create(DisplayName);
+    Exit;
+  end;
+
+  // The Wayland portal still uses the existing native session bridge.
+  if FName <> 'wayland' then
+    Exit;
   LibPath := ExtractFilePath(ExpandFileName(ParamStr(0))) + 'liblazdesk_session.so';
   FSessionLib := LoadLibrary(LibPath);
   if FSessionLib = NilHandle then
@@ -473,15 +467,24 @@ begin
   end;
   if FDisableSessionGuard then
     Exit(lsOk);
-  if FSessionHandle = nil then
-    Exit(lsUnsupported);
-
-  FillChar(B, SizeOf(B), 0);
-  FillChar(Detail, SizeOf(Detail), 0);
-  State := FSessionPoll(FSessionHandle, @B[0], SizeOf(B),
-    @Detail[0], SizeOf(Detail));
-  Id := string(PAnsiChar(@B[0]));
-  FGuardDiagnostic := string(PAnsiChar(@Detail[0]));
+  if FName = 'x11' then
+  begin
+    if FX11Guard = nil then
+      Exit(lsUnsupported);
+    State := Ord(FX11Guard.Poll(Id, FGuardDiagnostic));
+    FGuardNativeError := FX11Guard.ErrorCode;
+  end
+  else
+  begin
+    if FSessionHandle = nil then
+      Exit(lsUnsupported);
+    FillChar(B, SizeOf(B), 0);
+    FillChar(Detail, SizeOf(Detail), 0);
+    State := FSessionPoll(FSessionHandle, @B[0], SizeOf(B),
+      @Detail[0], SizeOf(Detail));
+    Id := string(PAnsiChar(@B[0]));
+    FGuardDiagnostic := string(PAnsiChar(@Detail[0]));
+  end;
   if (FSessionIdentity <> '') and (Id <> '') and (Id <> FSessionIdentity) then
   begin
     FGuardDiagnostic := 'Captured logind session identity changed';
@@ -1074,6 +1077,7 @@ begin
     end;
   finally
     {$IFDEF LINUX}
+    FreeAndNil(FX11Guard);
     if (FSessionHandle <> nil) and Assigned(FSessionClose) then
       FSessionClose(FSessionHandle);
     FSessionHandle := nil;
@@ -1171,7 +1175,7 @@ begin
       ikText:
         WaylandText(E.Code);
       ikWheel:
-        WaylandWheel(E.Wheel);
+        WaylandWheel(E.Wheel, E.Code = 1);
     end;
     Exit;
   end;
@@ -1193,7 +1197,7 @@ begin
     ikText:
       InjectText(E.Code);
     ikWheel:
-      InjectWheel(E.Wheel);
+      InjectWheel(E.Wheel, E.Code = 1);
   end;
   {$ELSE}
   raise ELazDesk.Create('Unsupported platform');
@@ -1524,87 +1528,6 @@ begin
     raise ELazDesk.Create('Context cannot capture');
 end;
 
-function OpenNativeDisplayCapture(const Options: TLdCaptureOptions; DisplayID: QWord;
-  out Source: ILdCapture; out Diagnostic: string): TLdStatus;
-{$IFDEF WINDOWS}
-var
-  Monitors: TKvmMonitors;
-  Selected: TKvmMonitor;
-  I: Integer;
-  O: TLdCaptureOptions;
-  Candidate: ILdCapture;
-  Identity: ILdNativeMonitor;
-{$ENDIF}
-begin
-  Source := nil;
-  Diagnostic := '';
-  if (DisplayID = 0) or Options.AllowInput then
-    Exit(lsInvalid);
-  {$IFDEF WINDOWS}
-  if not (SameText(Options.Backend, 'auto') or SameText(Options.Backend, 'gdi') or
-    SameText(Options.Backend, 'dxgi')) then Exit(lsUnsupported);
-  try
-    Monitors := EnumerateMonitors;
-    I := 1;  // index zero is the virtual desktop on Windows
-    while (I < Length(Monitors)) and (Monitors[I].NativeID <> DisplayID) do
-      Inc(I);
-    if I >= Length(Monitors) then
-      Exit(lsAgain);
-    O := Options;
-    O.Monitor := I;
-    Candidate := CreateNativeCapture(O);
-    // Re-enumeration during construction could reorder or replace the target.
-    if not Supports(Candidate, ILdNativeMonitor, Identity) or not Identity.SelectedMonitor(Selected) or
-      (Selected.Name <> Monitors[I].Name) or not SameMonitor(Selected, Monitors[I]) then
-    begin
-      Candidate.Close;
-      Diagnostic := 'Display identity changed during open';
-      Exit(lsAgain);
-    end;
-    Source := Candidate;
-    Result := lsOk;
-  except
-    on E: Exception do
-    begin
-      try
-        if Candidate <> nil then
-          Candidate.Close;
-      except
-      end;
-      Diagnostic := E.ClassName + ': ' + E.Message;
-      Result := lsFailed;
-    end;
-  end;
-  {$ELSE}
-  Diagnostic := 'Independent native display sources currently require Windows';
-  Result := lsUnsupported;
-  {$ENDIF}
-end;
-
-constructor TLdNativeDisplayFactory.Create(const Options: TLdCaptureOptions);
-begin
-  inherited Create;
-  FOptions := Options;
-end;
-
-function TLdNativeDisplayFactory.OpenDisplay(ID: QWord; out Source: ILdCapture): TLdStatus;
-var
-  Diagnostic: string;
-begin
-  Result := OpenNativeDisplayCapture(FOptions, ID, Source, Diagnostic);
-end;
-
-function CreateNativeDisplayCaptureSet(const Options: TLdCaptureOptions;
-  const IDs: TLdDisplayIDs): ILdCapture;
-var
-  Factory: ILdDisplayCaptureFactory;
-begin
-  if Options.AllowInput then
-    raise ELazDesk.Create('Display sets are read-only');
-  Factory := TLdNativeDisplayFactory.Create(Options);
-  Result := CreateDisplayCaptureSet(Factory, IDs);
-end;
-
 function CreateNativeInput(const Desktop: ILdNativeDesktop): ILdInputInjector;
 begin
   Result := TLdNativeInput.Create(Desktop);
@@ -1699,6 +1622,22 @@ begin
   end;
 end;
 
+procedure OpenDefaultDesktop(const Options: TLdCaptureOptions;
+  NeedClipboard: Boolean; out Services: TLdDesktopServices);
+var
+  Worker: Boolean;
+begin
+  Worker := False;
+  {$IFDEF WINDOWS}
+  Worker := True;
+  {$ENDIF}
+  {$IFDEF LINUX}
+  Worker := (Options.Backend = 'x11') or ((Options.Backend = 'auto') and
+    (LowerCase(GetEnvironmentVariable('XDG_SESSION_TYPE')) <> 'wayland'));
+  {$ENDIF}
+  Services := CreateNativeDesktopServices(Options, NeedClipboard, Worker, False);
+end;
+
 function NativeFactory(const O: TLdCaptureOptions): ILdCapture;
 begin
   Result := CreateNativeCapture(O);
@@ -1706,6 +1645,7 @@ end;
 
 initialization
   InitCriticalSection(Guard);
+  RegisterDesktopFactory(@OpenDefaultDesktop);
   RegisterCapture('auto', @NativeFactory);
   {$IFDEF WINDOWS}
   RegisterCapture('gdi', @NativeFactory);

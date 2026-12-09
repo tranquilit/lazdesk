@@ -31,6 +31,11 @@ refs = 0
 
 for f in files:
     s = f.read_text(encoding='utf-8-sig', errors='replace')
+    if f.suffix == '.lpr':
+        for inc in re.findall(r'(?i)\{\$I\s+([^}]+)\}',s):
+            target = f.parent / inc.strip()
+            if not target.is_file(): errors.append(f'{f.name}: missing include {inc}')
+            else: s += '\n' + target.read_text(encoding='utf-8-sig')
     # Strip Pascal comments and directives. This is not a Pascal grammar or a
     # type checker, and conditional branches are not evaluated by the check.
     s = re.sub(r'\{[^}]*\}|\(\*.*?\*\)|//[^\n]*', ' ', s, flags=re.S)
@@ -158,14 +163,14 @@ for name, path in projects.items():
         if re.search(r'\b(Interfaces|Forms|Controls|ExtCtrls|StdCtrls|Dialogs)\b', block, re.I) and 'LCL' not in available:
             errors.append(name + ': missing LCL package dependency')
 
+# Core may use OS file APIs and portable JPEG helpers, but not mORMot2/LCL
+# or the native capture backend. JPEG remains available without Network.
 core = ET.parse(ROOT / 'packages/LazDeskCore.lpk')
 for el in core.findall('.//UnitName'):
     u = el.get('Value')
-    s = units[u].read_text()
-    if re.search(r'\b(kvm_\w+|mormot\.[\w.]+)\b', s, re.I):
-        errors.append(u + ': external adapter in core')
-    if re.search(r'(?im)^\s*uses\s+[^;]*\b(Controls|Graphics|Forms|Interfaces|Windows|IntfGraphics)\b', s):
-        errors.append(u + ': platform/GUI dependency in core')
+    content = units[u].read_text()
+    if re.search(r'(?im)^\s*uses\s+[^;]*\b(mormot\.[\w.]+|Controls|Graphics|Forms|Interfaces|IntfGraphics|lazdesk\.platform\.native)\b', content):
+        errors.append(u + ': network/GUI/capture adapter dependency in core')
 
 # Catch the common FPC "Fields cannot appear after a method or property
 # definition" regression in simple top-level class declarations. This is

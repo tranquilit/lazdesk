@@ -34,8 +34,7 @@ struct Capture
   std::vector<RECT> dirty, damage, assembled_damage;
   std::vector<DXGI_OUTDUPL_MOVE_RECT> moved;
   bool valid = false, rgb_valid = false, separate_cursor = true;
-  bool rgb_changed = false, rgb_partial = false, fast_scale = false;
-  bool force_separate_cursor = false;
+  bool rgb_changed = false, rgb_partial = false;
   bool virtual_desktop = false, assembled_complete = false;
   KvmDesktopRect desktop{};
   std::vector<std::unique_ptr<Capture>> outputs;
@@ -86,14 +85,6 @@ static int open_output(uintptr_t monitor, void **out, char *error, int cap)
   Capture *c = new (std::nothrow) Capture;
   if (!c)
     return -1;
-  // GDI defaults to HALFTONE and offers a fast nearest-neighbour switch.
-  // Match that user-facing choice for downscaled DXGI captures.
-  char fast[4] = {};
-  c->fast_scale =
-    (GetEnvironmentVariableA("LAZDESK_DXGI_FAST_SCALE", fast, sizeof(fast)) == 1 && fast[0] == '1');
-  c->force_separate_cursor =
-    (GetEnvironmentVariableA("LAZDESK_DXGI_FORCE_SEPARATE_CURSOR", fast, sizeof(fast)) == 1 &&
-     fast[0] == '1');
   HRESULT hr = S_OK;
   bool found = false;
   ComPtr<IDXGIFactory1> factory;
@@ -383,9 +374,9 @@ static int read_output(void *handle, uint8_t *rgb, size_t capacity, int w, int h
     else if (desktop_changed || full_conversion)
     {
       // Native resolution: exact BGRA->RGB conversion. At reduced sizes,
-      // smooth bilinear filtering by default, or opt into faster nearest.
+      // use smooth bilinear filtering.
       const bool scaled = (UINT)w != ((rot & 1) ? sh : sw) || (UINT)h != ((rot & 1) ? sw : sh);
-      const bool ok = (scaled && !c->fast_scale)
+      const bool ok = scaled
                         ? kvm_rgb_bilinear_bgra(c->pixels.data(), c->pixels.size(), sw * 4, sw, sh,
                                                 rot, c->rgb_pixels.data(), c->rgb_pixels.size(),
                                                 (uint32_t)w, (uint32_t)h) != 0
@@ -466,10 +457,6 @@ API int kvm_dxgi_open(uintptr_t monitor, void **out, char *error, int cap)
     }
     parent->virtual_desktop = true;
     parent->desktop = {x, y, (int32_t)right, (int32_t)bottom};
-    char forced[4] = {};
-    parent->force_separate_cursor =
-      (GetEnvironmentVariableA("LAZDESK_DXGI_FORCE_SEPARATE_CURSOR", forced, sizeof(forced)) == 1 &&
-       forced[0] == '1');
     std::vector<HMONITOR> monitors;
     if (!EnumDisplayMonitors(nullptr, nullptr, collect_monitor,
                              reinterpret_cast<LPARAM>(&monitors)) ||
@@ -711,7 +698,7 @@ API int kvm_dxgi_read(void *handle, uint8_t *rgb, size_t capacity, int w, int h,
 API int kvm_dxgi_cursor_embedded(void *handle)
 {
   Capture *c = static_cast<Capture *>(handle);
-  if (!c || c->force_separate_cursor)
+  if (!c)
     return 0;
   CURSORINFO ci{};
   ci.cbSize = sizeof(ci);

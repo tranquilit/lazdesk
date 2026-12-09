@@ -5,26 +5,32 @@
     <Type Value="RunTimeOnly" />
     <AutoUpdate Value="AsNeeded" />
     <Description Value="LazDesk runtime package" />
-    <Version Major="0" Minor="7" Release="0" />
+    <Version Major="0" Minor="8" Release="4" />
     <CompilerOptions>
       <Version Value="11" />
       <SearchPaths>
-        <OtherUnitFiles Value="../src/sdk" />
+        <OtherUnitFiles Value="../src/core" />
         <UnitOutputDirectory Value="lib/LazDeskFull/$(TargetCPU)-$(TargetOS)" />
       </SearchPaths>
     </CompilerOptions>
     <Files>
       <Item>
-        <Filename Value="../src/sdk/lazdesk.full.pas" />
+        <Filename Value="../src/core/lazdesk.full.pas" />
         <UnitName Value="lazdesk.full" />
       </Item>
     </Files>
     <RequiredPkgs>
       <Item>
-        <PackageName Value="LazDeskRuntime" />
+        <PackageName Value="LazDeskNative" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskNetwork" />
       </Item>
       <Item>
         <PackageName Value="LazDeskLCL" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskExtensions" />
       </Item>
     </RequiredPkgs>
     <UsageOptions>

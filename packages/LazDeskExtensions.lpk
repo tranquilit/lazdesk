@@ -1,0 +1,36 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CONFIG>
+  <Package Version="5">
+    <Name Value="LazDeskExtensions" />
+    <Type Value="RunTimeOnly" />
+    <AutoUpdate Value="AsNeeded" />
+    <Description Value="LazDesk runtime package" />
+    <Version Major="0" Minor="8" Release="4" />
+    <CompilerOptions>
+      <Version Value="11" />
+      <SearchPaths>
+        <OtherUnitFiles Value="../extensions/video;../src/platform/host;../src/platform/shared;../src/platform/viewer" />
+        <UnitOutputDirectory Value="lib/LazDeskExtensions/$(TargetCPU)-$(TargetOS)" />
+      </SearchPaths>
+    </CompilerOptions>
+    <Files>
+      <Item>
+        <Filename Value="../extensions/video/lazdesk.recording.pas" />
+        <UnitName Value="lazdesk.recording" />
+      </Item>
+      <Item>
+        <Filename Value="../extensions/video/lazdesk.codec.h264.pas" />
+        <UnitName Value="lazdesk.codec.h264" />
+      </Item>
+    </Files>
+    <RequiredPkgs>
+      <Item>
+        <PackageName Value="LazDeskCore" />
+      </Item>
+    </RequiredPkgs>
+    <UsageOptions>
+      <UnitPath Value="$(PkgOutDir)" />
+      <IncludePath Value="$(PkgIncPath)" />
+    </UsageOptions>
+  </Package>
+</CONFIG>

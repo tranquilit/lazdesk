@@ -43,6 +43,12 @@ type
     function WorkerStats: TLdDesktopWorkerStats;
   end;
 
+/// Register the native service factory once at startup.
+procedure RegisterDesktopFactory(Factory: TLdDesktopServicesFactory);
+/// Open a native context; the factory chooses platform-appropriate services.
+procedure OpenDesktopServices(const Options: TLdCaptureOptions;
+  NeedClipboard: Boolean; out Services: TLdDesktopServices);
+
 /// The returned capture also exposes ILdCapturePending, ILdCaptureLayout,
 // ILdDesktopGuard/Revision/Diagnostics, ILdCursorProvider, ILdInputInjector/
 // Recovery and ILdClipboard/Cancel. Use only from one session owner thread.
@@ -60,6 +66,23 @@ uses
   Classes,
   SysUtils,
   SyncObjs;
+
+var
+  DesktopFactory: TLdDesktopServicesFactory;
+
+procedure RegisterDesktopFactory(Factory: TLdDesktopServicesFactory);
+begin
+  DesktopFactory := Factory;
+end;
+
+procedure OpenDesktopServices(const Options: TLdCaptureOptions;
+  NeedClipboard: Boolean; out Services: TLdDesktopServices);
+begin
+  Services := Default(TLdDesktopServices);
+  if not Assigned(DesktopFactory) then
+    raise ELazDesk.Create('Link lazdesk.platform.native to open a native desktop');
+  DesktopFactory(Options, NeedClipboard, Services);
+end;
 
 type
   TLdDesktopCommand = (dcGuard, dcCursor, dcInject, dcRelease, dcRecover,

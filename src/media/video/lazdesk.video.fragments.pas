@@ -18,7 +18,7 @@ const
   /// Byte size of the video fragment metadata preceding its payload.
   LDVideoFragmentHeader = 17;
   /// Maximum logical video body size accepted by the fragment machinery.
-  LDMaxVideoBody = LDMaxEncodedBytes + 35;
+  LDMaxVideoBody = 16 * 1024 * 1024;
 
 type
   /// One ordered logical video update per peer. Credits are acknowledged

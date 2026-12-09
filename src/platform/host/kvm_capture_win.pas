@@ -20,8 +20,6 @@ type
     OldObj: HGDIOBJ;
     Bits: Pointer;
     BufferW, BufferH, BufferStride: Integer;
-    SettingsRead, Use32BitDib, UseCaptureBlt, FastScale: Boolean;
-    procedure ReadCaptureSettings;
     function EnsureBuffer(W, H: Integer): Boolean;
   public
     /// Release the GDI capture resources.
@@ -40,22 +38,6 @@ uses
   SysUtils,
   Math;
 
-const
-  CAPTUREBLT_FLAG = $40000000;
-  // Environment options are read once by the single capture worker.
-  // CAPTUREBLT can make the REAL local Windows pointer blink while capturing.
-  // Use SRCCOPY alone by default. Layered windows can still be captured by
-  // explicitly opting in via LAZDESK_GDI_CAPTUREBLT=1, if needed.
-
-procedure TKvmGdiCapture.ReadCaptureSettings;
-begin
-  if SettingsRead then
-    Exit;
-  Use32BitDib := GetEnvironmentVariable('LAZDESK_GDI_32BIT') = '1';
-  UseCaptureBlt := GetEnvironmentVariable('LAZDESK_GDI_CAPTUREBLT') = '1';
-  FastScale := GetEnvironmentVariable('LAZDESK_GDI_FAST_SCALE') = '1';
-  SettingsRead := True;
-end;
 // Called only by the capture worker, including destruction. A GetDC handle
 // must be released on the thread which acquired it.
 
@@ -89,7 +71,6 @@ function TKvmGdiCapture.EnsureBuffer(W, H: Integer): Boolean;
 var
   BI: TBitmapInfo;
 begin
-  ReadCaptureSettings;
   if (DIB <> 0) and (W = BufferW) and (H = BufferH) then
     Exit(True);
   CloseCapture;
@@ -105,10 +86,7 @@ begin
   BI.bmiHeader.biWidth := W;
   BI.bmiHeader.biHeight := -H;
   BI.bmiHeader.biPlanes := 1;
-  if Use32BitDib then
-    BI.bmiHeader.biBitCount := 32
-  else
-    BI.bmiHeader.biBitCount := 24;
+  BI.bmiHeader.biBitCount := 24;
   BI.bmiHeader.biCompression := BI_RGB;
   DIB := CreateDIBSection(ScreenDC, BI, DIB_RGB_COLORS, Bits, 0, 0);
   if (DIB = 0) or (Bits = nil) then
@@ -119,19 +97,11 @@ begin
     OldObj := 0;
     Exit;
   end;
-  if FastScale then
-    SetStretchBltMode(MemDC, COLORONCOLOR)
-  else
-  begin
-    SetStretchBltMode(MemDC, HALFTONE);
-    SetBrushOrgEx(MemDC, 0, 0, nil);
-  end;
+  SetStretchBltMode(MemDC, HALFTONE);
+  SetBrushOrgEx(MemDC, 0, 0, nil);
   BufferW := W;
   BufferH := H;
-  if Use32BitDib then
-    BufferStride := W * 4
-  else
-    BufferStride := (W * 3 + 3) and not 3;
+  BufferStride := (W * 3 + 3) and not 3;
   Result := True;
 end;
 
@@ -151,8 +121,6 @@ begin
     Exit;
   end;
   Rop := SRCCOPY;
-  if UseCaptureBlt then
-    Rop := Rop or CAPTUREBLT_FLAG;
   if (W = M.Bounds.W) and (H = M.Bounds.H) then
     Result := BitBlt(MemDC, 0, 0, W, H, ScreenDC, M.Bounds.X, M.Bounds.Y, Rop)
   else
@@ -172,10 +140,7 @@ begin
   end;
   // Native BGR24 stays BGR through damage detection and TurboJPEG. No
   // per-pixel channel swap; only row padding is removed by bounded copies.
-  if Use32BitDib then
-    Result := CopyBgraDib32(Bits, SizeUInt(BufferStride) * SizeUInt(H), BufferStride, W, H, Frame)
-  else
-    Result := CopyBgrDib24(Bits, SizeUInt(BufferStride) * SizeUInt(H), BufferStride, W, H, Frame);
+  Result := CopyBgrDib24(Bits, SizeUInt(BufferStride) * SizeUInt(H), BufferStride, W, H, Frame);
 end;
 
 end.

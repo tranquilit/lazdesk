@@ -1,0 +1,36 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CONFIG>
+  <ProjectOptions>
+    <Version Value="12" />
+    <General>
+      <Title Value="encoding" />
+      <SessionStorage Value="InProjectDir" />
+      <Flags>
+        <MainUnitHasCreateFormStatements Value="False" />
+      </Flags>
+    </General>
+    <BuildModes>
+      <Item Name="Default" Default="True" />
+    </BuildModes>
+    <Units>
+      <Unit>
+        <Filename Value="encoding.lpr" />
+        <IsPartOfProject Value="True" />
+      </Unit>
+    </Units>
+    <RequiredPackages>
+      <Item>
+        <PackageName Value="LazDeskCore" />
+      </Item>
+    </RequiredPackages>
+  </ProjectOptions>
+  <CompilerOptions>
+    <Version Value="11" />
+    <Target>
+      <Filename Value="encoding" />
+    </Target>
+    <SearchPaths>
+      <UnitOutputDirectory Value="lib/encoding/$(TargetCPU)-$(TargetOS)" />
+    </SearchPaths>
+  </CompilerOptions>
+</CONFIG>

@@ -1,9 +1,33 @@
-PASS: 30 new units; 82 Pascal source/program files; 281 checked internal/external unit references; 8 packages.
-PASS: package/project paths, new-unit dependency graph, core isolation, Python syntax.
-NOT TESTED: Pascal syntax, compilation, runtime behaviour, native platforms, security and performance.
-PASS: 82 pre-existing Pascal source/include files compared after functional corrections; tokens, comments, directives, and literals unchanged by formatting.
-PASS: 11 pre-existing native C/C++/Objective-C source/header files compared; non-comment tokens unchanged by formatting.
-PASS: native reproducer XRandR early dlclose -> SIGSEGV (139), XCloseDisplay before dlclose -> exit 0.
-PASS: native C reproducer, 10 Xvfb open/close cycles keeping RandR and XFixes loaded.
-PASS: session bridge builds with warnings treated as errors, ABI verified, three open/poll/close cycles (state 0 = unknown in container).
-NOT RUN: FPC/Lazarus and Pascal test suite (compiler unavailable).
+LazDesk 0.8.5-minimal-dev validation
+Base: lazdesk-0.8.4-minimal-dev.zip
+Scope: persistent stale X11 logind UID-list entries. No protocol/API change.
+
+PASS: 43 LazDesk units, 113 Pascal source/program files, 464 unit references,
+      six packages, ten Lazarus example pairs, 54 unique interface GUIDs.
+PASS: 12 Python tests (audit reader and configuration checks).
+PASS: 23 session poll assertions against the unchanged legacy C guard for Wayland.
+PASS: full and missing-property mock libraries compile with cc -std=c11 -O2
+      -Wall -Wextra -Werror.
+PASS: all 17 dynamically bound symbols present in installed libsystemd.so.0.
+PASS: ctypes inspection of real sd_bus_error/free ABI (24-byte C record on this
+      x86-64 host). NoSuchSession maps to -ENXIO; ordinary local errno-to-error
+      conversions for ENXIO, ENOENT, EACCES, EIO and ETIMEDOUT do not produce
+      that named logind error.
+PASS: six mock missing-file / D-Bus error fixtures inspected via ctypes,
+      including named absence, timeout, unnamed ENXIO, access denied,
+      malformed success, generic failure and release of error/message/bus handles.
+      These inspect the C mock and system-library ABI, NOT the Pascal implementation.
+NOT RUN: tools/build.py session-x11 (fpc not found on PATH).
+NOT RUN: full Pascal engine, Lazarus apps, actual X11/logind capture and lock/revoke.
+
+The new Pascal regressions cover persistent stale references, multiple stale
+entries, ambiguity, no matching display, locked target, still-registered
+session, invalid or failed manager reply, missing pinned/PID-bound session,
+noncached absence and resource ownership. No extra runtime bridge is added.
+Each persistent stale entry costs an additional synchronous D-Bus probe
+(150 ms per-method timeout, not a total poll deadline); no performance test.
+The guard only excludes an unrelated missing session confirmed by logind.
+Still-registered or ambiguous sessions remain unsupported. The user's actual
+session 2386 must be checked on the target machine to confirm the diagnosis.
+PASS: original MIT license and all native bridge sources unchanged.
+PASS: ZIP CRC, exact contents and clean patch application (182 files, 9 changed).

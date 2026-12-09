@@ -4,7 +4,6 @@
     <Version Value="12" />
     <General>
       <Title Value="LazDeskRelay" />
-      <UseAppBundle Value="False" />
       <SessionStorage Value="InProjectDir" />
       <Flags>
         <MainUnitHasCreateFormStatements Value="False" />
@@ -34,7 +33,8 @@
       <Filename Value="LazDeskRelay" />
     </Target>
     <SearchPaths>
-      <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)" />
+      <UnitOutputDirectory Value="lib/LazDeskRelay/$(TargetCPU)-$(TargetOS)" />
+      <OtherUnitFiles Value="../common" />
     </SearchPaths>
   </CompilerOptions>
 </CONFIG>

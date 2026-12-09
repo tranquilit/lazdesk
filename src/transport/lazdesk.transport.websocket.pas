@@ -35,12 +35,12 @@ uses
   kvm_transport;
 
 const
-  SubProtocol = 'lazdesk-9';
-  Route = 'ldnext';
-  Path = '/ldnext';
+  SubProtocol = 'lazdesk-11';
+  Route = 'lazdesk';
+  Path = '/lazdesk';
 
 type
-  TLdWsClient = class(TInterfacedObject, ILdTransport, ILdTransportDiagnostics)
+  TLdWsClient = class(TInterfacedObject, ILdTransport, ILdTransportDiagnostics, ILdTransportAbort)
   private
     FSocket: THttpClientWebSockets;
     FInbox: ILdMailbox;
@@ -56,10 +56,11 @@ type
     function DisconnectReason: string;
     function Security: TLdChannelSecurity;
     function MaxMessage: Integer;
+    procedure Abort;
     procedure Close;
   end;
 
-  TLdWsPeer = class(TInterfacedObject, ILdTransport, ILdTransportDiagnostics)
+  TLdWsPeer = class(TInterfacedObject, ILdTransport, ILdTransportDiagnostics, ILdTransportAbort)
   private
     FServer: TKvmWebSocketServer;
     FId: THttpServerConnectionID;
@@ -74,6 +75,7 @@ type
     function DisconnectReason: string;
     function Security: TLdChannelSecurity;
     function MaxMessage: Integer;
+    procedure Abort;
     procedure Close;
     procedure RemoteClosed(const Reason: string = 'WebSocket peer closed');
     procedure Detach;
@@ -127,7 +129,7 @@ begin
     RawUtf8(IntToStr(P)), RawUtf8(Path)) then
     raise ELazDesk.Create('Invalid WebSocket host');
 
-  WebSocketsMaxFrameMB := 8;
+  // The host owns global WebSocket limits. LazDesk validates each message.
   Proto := TWebSocketProtocolChat.Create(SubProtocol, Route, @Incoming);
   // The factory takes ownership of Proto, also on connection failure.
   FSocket := THttpClientWebSockets.WebSocketsConnect(Uri, Options, Proto,
@@ -242,6 +244,11 @@ begin
   Result := LDMaxPayload;
 end;
 
+procedure TLdWsClient.Abort;
+begin
+  if FInbox <> nil then FInbox.Close;
+end;
+
 procedure TLdWsClient.Close;
 begin
   if FInbox <> nil then
@@ -334,6 +341,11 @@ begin
   FServer := nil;
 end;
 
+procedure TLdWsPeer.Abort;
+begin
+  if FInbox <> nil then FInbox.Close;
+end;
+
 procedure TLdWsPeer.Close;
 begin
   RemoteClosed;
@@ -364,7 +376,7 @@ begin
     Include(Opt, hsoEnableTls);
   end;
   SetLength(FEntries, MaxClients);
-  WebSocketsMaxFrameMB := 8;
+  // The host owns global WebSocket limits. LazDesk validates each message.
   FServer := TKvmWebSocketServer.Create(RawUtf8(Bind + ':' + IntToStr(P)), nil, nil, 'LazDesk',
     2, 30000, Opt);
   FServer.Settings^.NotifyAllFrames := True;

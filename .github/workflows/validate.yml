@@ -1,0 +1,54 @@
+name: Validate minimal LazDesk
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: synopse/mORMot2
+          ref: 883701d6ac32a7d4394298538bcc5638abc50e49
+          path: .dependencies/mormot2
+      - run: sudo apt-get update && sudo apt-get install -y fp-compiler fp-units-fcl fp-units-net fp-units-misc lazarus libgtk2.0-dev libx11-dev libturbojpeg0 libssl-dev
+      - run: python3 tools/check_sources.py --mormot .dependencies/mormot2
+      - run: python3 -m unittest discover -s tests -p 'test_*.py'
+      - run: python3 tools/build.py session
+      - run: python3 tools/build.py session-x11
+      - run: python3 tools/build.py test
+      - run: python3 tools/build.py examples-smoke
+      - run: python3 tools/build.py network --mormot .dependencies/mormot2
+      - run: python3 tools/build.py network-smoke --mormot .dependencies/mormot2
+      - run: python3 tools/build.py apps --mormot .dependencies/mormot2
+      - run: python3 tools/build.py examples-ide --mormot .dependencies/mormot2
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: synopse/mORMot2
+          ref: 883701d6ac32a7d4394298538bcc5638abc50e49
+          path: .dependencies/mormot2
+      - shell: pwsh
+        run: |
+          choco install lazarus --yes --no-progress
+          $roots = @('C:\lazarus','C:\tools\lazarus','C:\Program Files\Lazarus') | Where-Object { Test-Path $_ }
+          $fpc = Get-ChildItem -Path $roots -Recurse -Filter fpc.exe | Select-Object -First 1
+          $laz = Get-ChildItem -Path $roots -Recurse -Filter lazbuild.exe | Select-Object -First 1
+          if (!$fpc -or !$laz) { throw 'Lazarus/FPC installation not found' }
+          $fpc.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $laz.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - run: python tools/check_sources.py --mormot .dependencies/mormot2
+      - run: python tools/build.py test
+      - run: python tools/build.py examples-smoke
+      - run: python tools/build.py apps --mormot .dependencies/mormot2
+      - run: python tools/build.py examples-ide --mormot .dependencies/mormot2
+  macos-portable:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install fpc jpeg-turbo
+      - run: python3 tools/check_sources.py
+      - run: python3 tools/build.py test
+      - run: python3 tools/build.py examples-smoke

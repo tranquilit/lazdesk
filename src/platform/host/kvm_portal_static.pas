@@ -38,6 +38,10 @@ function KvmPortalKey(Handle: Pointer; Sym: cuint; Down: cint): cint; cdecl;
 function KvmPortalWheel(Handle: Pointer; Steps: cint): cint; cdecl;
   external name 'kvm_portal_wheel';
 
+/// Forward vertical (0) or horizontal (1) scroll-wheel input.
+function KvmPortalWheelAxis(Handle: Pointer; Steps, Axis: cint): cint; cdecl;
+  external name 'kvm_portal_wheel_axis';
+
 implementation
 
 end.

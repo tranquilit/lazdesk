@@ -1,0 +1,39 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CONFIG>
+  <ProjectOptions>
+    <Version Value="12" />
+    <General>
+      <Title Value="video_file" />
+      <SessionStorage Value="InProjectDir" />
+      <Flags>
+        <MainUnitHasCreateFormStatements Value="False" />
+      </Flags>
+    </General>
+    <BuildModes>
+      <Item Name="Default" Default="True" />
+    </BuildModes>
+    <Units>
+      <Unit>
+        <Filename Value="video_file.lpr" />
+        <IsPartOfProject Value="True" />
+      </Unit>
+    </Units>
+    <RequiredPackages>
+      <Item>
+        <PackageName Value="LazDeskCore" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskExtensions" />
+      </Item>
+    </RequiredPackages>
+  </ProjectOptions>
+  <CompilerOptions>
+    <Version Value="11" />
+    <Target>
+      <Filename Value="video_file" />
+    </Target>
+    <SearchPaths>
+      <UnitOutputDirectory Value="lib/video_file/$(TargetCPU)-$(TargetOS)" />
+    </SearchPaths>
+  </CompilerOptions>
+</CONFIG>

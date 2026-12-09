@@ -171,7 +171,7 @@ begin
     ikKey:
       Result := (E.Code >= 1) and (E.Code <= 255) and (E.Wheel = 0);
     ikWheel:
-      Result := (E.Code = 0) and not E.Down and (E.Wheel <> 0) and (Abs(Integer(E.Wheel)) <= 20);
+      Result := (E.Code <= 1) and not E.Down and (E.Wheel <> 0) and (Abs(Integer(E.Wheel)) <= 20);
     ikText:
       Result := (E.Code >= 32) and (E.Code <= $10ffff) and not ((E.Code >= $d800) and
         (E.Code <= $dfff)) and not E.Down and (E.Wheel = 0);

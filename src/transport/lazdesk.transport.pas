@@ -33,6 +33,12 @@ type
     procedure Close;
   end;
 
+  /// Nonblocking local queue revocation, when provided by a transport.
+  ILdTransportAbort = interface
+    ['{C37138EC-F1BF-4AFB-9D87-E0818CA4AD51}']
+    procedure Abort;
+  end;
+
   /// Owner-thread connection lifetime, including adapter-specific resources.
   ILdConnection = interface
     ['{5A736981-4A1A-49D7-92F9-BE3D0C21F33C}']
@@ -108,6 +114,8 @@ type
     function DisconnectReason: string;
   end;
 
+/// Abort local queues without joining an I/O worker.
+procedure AbortTransport(const Transport: ILdTransport);
 /// Wrap an established transport in an owning connection; other borrowed native resources remain
 // external.
 function OwnTransport(const Transport: ILdTransport): ILdConnection;
@@ -124,6 +132,15 @@ function SecureChannel(const T: ILdTransport): Boolean;
 function ChannelAllowed(const T: ILdTransport; AllowUnprotected: Boolean): Boolean;
 
 implementation
+
+procedure AbortTransport(const Transport: ILdTransport);
+var
+  A: ILdTransportAbort;
+begin
+  if Supports(Transport, ILdTransportAbort, A) then
+    A.Abort;
+end;
+
 
 type
   TLdConnection = class(TInterfacedObject, ILdConnection)

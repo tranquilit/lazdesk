@@ -1,0 +1,46 @@
+<?xml version='1.0' encoding='utf-8'?>
+<CONFIG>
+  <ProjectOptions>
+    <Version Value="12" />
+    <General>
+      <Title Value="opendirect" />
+      <SessionStorage Value="InProjectDir" />
+      <Flags>
+        <MainUnitHasCreateFormStatements Value="False" />
+      </Flags>
+    </General>
+    <BuildModes>
+      <Item Name="Default" Default="True" />
+    </BuildModes>
+    <Units>
+      <Unit>
+        <Filename Value="opendirect.lpr" />
+        <IsPartOfProject Value="True" />
+      </Unit>
+    </Units>
+    <RequiredPackages>
+      <Item>
+        <PackageName Value="LCL" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskCore" />
+      </Item>
+      <Item>
+        <PackageName Value="LazDeskNetwork" />
+      </Item>
+      <Item>
+        <PackageName Value="mormot2" />
+      </Item>
+    </RequiredPackages>
+  </ProjectOptions>
+  <CompilerOptions>
+    <Version Value="11" />
+    <Target>
+      <Filename Value="opendirect" />
+    </Target>
+    <SearchPaths>
+      <UnitOutputDirectory Value="lib/opendirect/$(TargetCPU)-$(TargetOS)" />
+      <OtherUnitFiles Value="../applications/common" />
+    </SearchPaths>
+  </CompilerOptions>
+</CONFIG>

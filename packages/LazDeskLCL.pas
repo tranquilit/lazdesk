@@ -4,6 +4,7 @@ unit LazDeskLCL;
 interface
 uses
   lazdesk.renderer.lcl,
-  lazdesk.renderer.windows;
+  lazdesk.renderer.windows,
+  lazdesk.viewer.lcl;
 implementation
 end.

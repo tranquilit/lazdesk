@@ -13,7 +13,7 @@ uses
   Graphics,
   Types,
   lazdesk.core,
-  lazdesk.pipeline,
+  lazdesk.render,
   lazdesk.cursor,
   lazdesk.presentation
   {$IFDEF WINDOWS},
@@ -22,7 +22,7 @@ uses
 
 type
   /// All calls must run on LCL main thread. The form owns TLdView. Release
-  // every sink referring to it before destroying it.
+  // the view and its sinks on the LCL owner thread.
   TLdView = class(TCustomControl)
   private
     FBitmap, FOverlay, FPatchBitmap: TBitmap;
@@ -38,13 +38,14 @@ type
     FViewportEnabled: Boolean;
     FRemoteCursor: TLdCursor;
     function SourceView: TLdView;
-    function EffectiveArea(out Area: TLdRect): Boolean;
     procedure InvalidateViews;
     procedure InvalidateViewsArea(const Area: TLdRect);
     function ImageBounds: TRect;
     function MapArea(const Area: TLdRect): TRect;
     procedure InvalidateArea(const Area: TLdRect);
   protected
+    /// Resolve the current viewport, in source pixels; descendants may select it dynamically.
+    function EffectiveArea(out Area: TLdRect): Boolean; virtual;
     /// Render the current image and cursor into the LCL control.
     procedure Paint; override;
     /// Observe component notifications, including changes to linked views.
@@ -65,7 +66,7 @@ type
     procedure Clear;
     /// Secondary views share the source's immutable frame and persistent
     // bitmap/DIB. They never decode, allocate a full bitmap, or own a sink.
-    procedure SetSource(Source: TLdView);
+    procedure SetSource(Source: TLdView); virtual;
     /// Select a pixel viewport of the current source image.
     procedure SetViewport(const Area: TLdRect; AEnabled: Boolean);
     /// Fuse selected captured-pixel rectangles; unselected pixels remain black.
@@ -89,7 +90,7 @@ type
     property OnExit;
   end;
 
-/// Create a frame sink borrowing the supplied TLdView; release it before destroying the view.
+/// Create a sink that automatically detaches when its LCL view is destroyed.
 function CreateLclRenderer(View: TLdView): ILdFrameSink;
 
 implementation
@@ -104,11 +105,19 @@ uses
   lazdesk.processing;
 
 type
+  TLdViewLink = class(TComponent)
+  public
+    View: TLdView;
+  protected
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
+  end;
+
   TLdLclRenderer = class(TInterfacedObject, ILdFrameSink, ILdCursorSink, ILdFrameUpdateSink, ILdFrameClearSink)
   private
-    FView: TLdView;
+    fLink: TLdViewLink;
   public
     constructor Create(View: TLdView);
+    destructor Destroy; override;
     procedure ClearFrame;
     function Consume(const Frame: TLdFrame): TLdStatus;
     function ConsumeUpdate(const Frame: TLdFrame; BaseSequence: QWord;
@@ -125,7 +134,7 @@ begin
   FPatchBitmap := TBitmap.Create;
   {$IFDEF WINDOWS}
   FWinSurface := TLdWindowsSurface.Create;
-  FUseDib := GetEnvironmentVariable('LAZDESK_RAW_IMAGE') <> '0';
+  FUseDib := True;
   {$ENDIF}
   Color := clBlack;
   DoubleBuffered := True;
@@ -344,8 +353,6 @@ var
   Raw: TRawImage;
   T: TLdFrame;
 begin
-  if GetEnvironmentVariable('LAZDESK_RAW_IMAGE') = '0' then
-    Exit(LoadFrameBitmapSlow(Bitmap, F));
   Result := ConvertFrame(F, pfBGRX32, T);
   if Result <> lsOk then
     Exit;
@@ -634,28 +641,50 @@ begin
   inherited Create;
   if View = nil then
     raise ELazDesk.Create('Missing LCL view');
-  FView := View;
+  fLink := TLdViewLink.Create(nil);
+  fLink.View := View;
+  View.FreeNotification(fLink);
+end;
+
+procedure TLdViewLink.Notification(AComponent: TComponent; Operation: TOperation);
+begin
+  inherited Notification(AComponent, Operation);
+  if (Operation = opRemove) and (AComponent = View) then
+    View := nil;
+end;
+
+destructor TLdLclRenderer.Destroy;
+begin
+  fLink.Free;
+  inherited Destroy;
 end;
 
 procedure TLdLclRenderer.ClearFrame;
 begin
-  FView.Clear;
+  if fLink.View <> nil then
+    fLink.View.Clear;
 end;
 
 function TLdLclRenderer.Consume(const Frame: TLdFrame): TLdStatus;
 begin
-  Result := FView.Present(Frame);
+  if fLink.View = nil then
+    Exit(lsClosed);
+  Result := fLink.View.Present(Frame);
 end;
 
 function TLdLclRenderer.ConsumeUpdate(const Frame: TLdFrame; BaseSequence: QWord;
   const Areas: TLdRects): TLdStatus;
 begin
-  Result := FView.PresentUpdate(Frame, BaseSequence, Areas);
+  if fLink.View = nil then
+    Exit(lsClosed);
+  Result := fLink.View.PresentUpdate(Frame, BaseSequence, Areas);
 end;
 
 function TLdLclRenderer.ConsumeCursor(const Cursor: TLdCursor): TLdStatus;
 begin
-  Result := FView.PresentCursor(Cursor);
+  if fLink.View = nil then
+    Exit(lsClosed);
+  Result := fLink.View.PresentCursor(Cursor);
 end;
 
 function CreateLclRenderer(View: TLdView): ILdFrameSink;

@@ -5,7 +5,7 @@
     <Type Value="RunTimeOnly" />
     <AutoUpdate Value="AsNeeded" />
     <Description Value="LazDesk runtime package" />
-    <Version Major="0" Minor="7" Release="0" />
+    <Version Major="0" Minor="8" Release="4" />
     <CompilerOptions>
       <Version Value="11" />
       <SearchPaths>
@@ -27,6 +27,10 @@
         <UnitName Value="lazdesk.transport.direct" />
       </Item>
       <Item>
+        <Filename Value="../src/transport/lazdesk.transport.embedded.pas" />
+        <UnitName Value="lazdesk.transport.embedded" />
+      </Item>
+      <Item>
         <Filename Value="../src/transport/lazdesk.tunnel.websocket.pas" />
         <UnitName Value="lazdesk.tunnel.websocket" />
       </Item>
@@ -38,9 +42,6 @@
     <RequiredPkgs>
       <Item>
         <PackageName Value="LazDeskCore" />
-      </Item>
-      <Item>
-        <PackageName Value="LazDeskCompat" />
       </Item>
       <Item>
         <PackageName Value="mormot2" />

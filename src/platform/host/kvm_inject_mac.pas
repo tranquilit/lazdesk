@@ -16,7 +16,7 @@ procedure InjectText(CodePoint: Cardinal);
 /// Translate and post a virtual-key transition through Quartz.
 procedure InjectKey(Pressed: Boolean; VKey: Word);
 /// Post a macOS scroll-wheel operation.
-procedure InjectWheel(Notches: SmallInt);
+procedure InjectWheel(Notches: SmallInt; Horizontal: Boolean = False);
 
 implementation
 
@@ -438,14 +438,17 @@ begin
   PostEvent(E);
 end;
 
-procedure InjectWheel(Notches: SmallInt);
+procedure InjectWheel(Notches: SmallInt; Horizontal: Boolean);
 begin
   if not AXIsProcessTrusted then
     raise Exception.Create('Accessibility permission required');
   if Notches = 0 then
     Exit;
   // kCGScrollEventUnitLine=1, wheelCount=1.
-  PostEvent(CGEventCreateScrollWheelEvent(nil, 1, 1, Notches));
+  if Horizontal then
+    PostEvent(CGEventCreateScrollWheelEvent(nil, 1, 2, 0, LongInt(Notches)))
+  else
+    PostEvent(CGEventCreateScrollWheelEvent(nil, 1, 1, LongInt(Notches)));
 end;
 
 end.

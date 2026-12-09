@@ -87,7 +87,7 @@ type
     procedure RequestClose;
     procedure Wake;
   end;
-  TLdBufferedTransport = class(TInterfacedObject, ILdTransport, ILdTransportDiagnostics, ILdPendingConnection)
+  TLdBufferedTransport = class(TInterfacedObject, ILdTransport, ILdTransportDiagnostics, ILdPendingConnection, ILdTransportAbort)
   private
     FIncoming, FOutgoing: ILdMailbox;
     FWorker: TLdIOWorker;
@@ -106,6 +106,7 @@ type
     function Security: TLdChannelSecurity;
     function MaxMessage: Integer;
     function DisconnectReason: string;
+    procedure Abort;
     procedure Close;
   end;
 
@@ -456,6 +457,11 @@ begin
     Result := FIncoming.DisconnectReason;
   if (Result = '') and (FOutgoing <> nil) then
     Result := FOutgoing.DisconnectReason;
+end;
+
+procedure TLdBufferedTransport.Abort;
+begin
+  Close;
 end;
 
 procedure TLdBufferedTransport.Close;

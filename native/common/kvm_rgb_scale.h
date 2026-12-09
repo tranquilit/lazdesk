@@ -47,7 +47,6 @@ static inline const uint8_t *kvm_rgb_rotated_pixel(const uint8_t *src, uint32_t 
 
 /* Bilinear downscaling: smoother text / diagonal edges than nearest-neighbour
  * for GDI HALFTONE-like rendering. This is not bit-identical to GDI HALFTONE.
- * The optional LAZDESK_DXGI_FAST_SCALE=1 selects the old nearest path.
  */
 static inline int kvm_rgb_bilinear_bgra(const uint8_t *src, size_t src_size, uint32_t stride,
                                         uint32_t sw, uint32_t sh, unsigned rotation, uint8_t *dst,

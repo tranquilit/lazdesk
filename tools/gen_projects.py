@@ -7,62 +7,28 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 # Unit names are independent of their physical directory. Packages express
 # actual dependency layers instead of relying on a flattened source search path.
-UNIT_PATHS = {p.stem: p for p in (ROOT / 'src').rglob('*.pas')}
-CORE = ['core', 'metrics', 'security', 'desktop', 'capture', 'cursor',
-        'input', 'clipboard', 'processing', 'surface', 'surface.pool', 'codec',
-        'transport', 'transport.memory', 'transport.buffered', 'serialization', 'protocol']
-ENGINE = ['desktop.worker', 'capture.worker', 'capture.feed', 'capture.selection', 'capture.displays',
-          'input.shared', 'clipboard.sync', 'compositor', 'presentation', 'delta', 'tiles',
-          'flow', 'pipeline', 'worker', 'scheduler', 'video.worker', 'video.fragments',
-          'renderer.ppm', 'recording', 'recording.capture', 'recording.timeline',
-          'recording.session', 'session.types', 'session.server', 'session.client', 'session']
+UNIT_PATHS = {p.stem: p for base in ('src','extensions') for p in (ROOT / base).rglob('*.pas')}
+NETWORK = ['security.mormot','transport.websocket','transport.direct','transport.embedded',
+           'tunnel.websocket','tunnel.relay']
+LCL = ['renderer.lcl','renderer.windows','viewer.lcl']
+NATIVE = ['platform.native']
+EXT = ['recording','codec.h264']
+CORE = sorted(n[8:] for n in UNIT_PATHS if n.startswith('lazdesk.') and
+              n[8:] not in NETWORK+LCL+NATIVE+EXT+['full'])
+JPEG_NATIVE = ['@kvm_frame','@kvm_wire','@kvm_jpeg_guard','@kvm_turbojpeg','@kvm_turbojpeg_decode']
 PACKAGES = {
-    'LazDeskCore': (CORE, [], []),
-    'LazDeskEngine': (ENGINE, ['LazDeskCore'], []),
-    'LazDeskSDK': (['settings', 'sharing', 'viewer'], ['LazDeskEngine'], []),
-    'LazDeskCompat': (['@kvm_frame', '@kvm_surface', '@kvm_wire', '@kvm_extwire'],
-                       ['LazDeskCore'], ['shared']),
-    'LazDeskNative': (['platform.native'], ['LazDeskEngine', 'LazDeskCompat'], ['shared', 'host']),
-    'LazDeskCodecs': (['codec.jpeg', 'codec.h264'], ['LazDeskCore', 'LazDeskCompat'],
-                      ['shared', 'host', 'viewer']),
-    'LazDeskNetwork': (['security.mormot', 'transport.websocket', 'transport.direct',
-                        'tunnel.websocket', 'tunnel.relay'],
-                       ['LazDeskCore', 'LazDeskCompat', 'mormot2'], ['shared', 'host']),
-    'LazDeskLCL': (['renderer.lcl', 'renderer.windows'], ['LazDeskEngine', 'LCL'], []),
-    'LazDeskRuntime': (['runtime'], ['LazDeskSDK', 'LazDeskNative', 'LazDeskCodecs', 'LazDeskNetwork'], []),
-    'LazDeskFull': (['full'], ['LazDeskRuntime', 'LazDeskLCL'], []),
+    'LazDeskCore': (CORE+JPEG_NATIVE, [], ['shared','host','viewer']),
+    'LazDeskNative': (NATIVE+['@kvm_session_linux'], ['LazDeskCore'], ['shared','host']),
+    'LazDeskNetwork': (NETWORK, ['LazDeskCore','mormot2'], ['shared','host']),
+    'LazDeskLCL': (LCL, ['LazDeskCore','LCL'], []),
+    'LazDeskExtensions': (EXT, ['LazDeskCore'], ['shared','host','viewer']),
+    'LazDeskFull': (['full'], ['LazDeskNative','LazDeskNetwork','LazDeskLCL','LazDeskExtensions'], []),
 }
 PROJECTS = [
-    ('applications/relay', 'LazDeskRelay', ['LazDeskNetwork']),
-    ('applications/server', 'LazDeskServer', ['LazDeskRuntime']),
-    ('applications/client', 'LazDeskClient',
-     ['LazDeskCore', 'LazDeskCodecs', 'LazDeskNetwork', 'LazDeskLCL']),
-    ('examples', 'quick_start', ['LazDeskCore']),
-    ('examples', 'recorded_session', ['LazDeskCore']),
-    ('examples', 'tutorial_session', ['LazDeskCore', 'LazDeskCodecs']),
-    ('examples', 'capture_ppm', ['LazDeskCore', 'LazDeskNative']),
-    ('examples', 'display_set', ['LazDeskCore', 'LazDeskEngine', 'LazDeskNative']),
-    ('examples', 'routed_preview', ['LazDeskCore', 'LazDeskEngine', 'LazDeskNative', 'LazDeskSDK']),
-    ('examples', 'processing_demo', ['LazDeskCore']),
-    ('examples', 'codec_roundtrip', ['LazDeskCore', 'LazDeskCodecs']),
-    ('examples', 'delta_roundtrip', ['LazDeskCore']),
-    ('examples', 'record_play', ['LazDeskCore']),
-    ('examples', 'local_preview', ['LazDeskCore', 'LazDeskNative', 'LazDeskLCL', 'LCL']),
-    ('examples', 'preview_record', ['LazDeskCore', 'LazDeskCodecs', 'LazDeskLCL', 'LCL']),
-    ('examples', 'session_capture_cli', ['LazDeskCore', 'LazDeskNative', 'LazDeskCodecs']),
-    ('examples', 'session_capture', ['LazDeskCore', 'LazDeskNative', 'LazDeskCodecs', 'LazDeskLCL', 'LCL']),
-    ('examples', 'recording_viewer', ['LazDeskCore', 'LazDeskCodecs', 'LazDeskLCL', 'LCL']),
-    ('examples', 'multiview', ['LazDeskCore', 'LazDeskLCL', 'LCL']),
-    ('examples', 'memory_session', ['LazDeskCore']),
-    ('examples', 'shared_preview', ['LazDeskCore']),
-    ('examples', 'encrypted_recording', ['LazDeskCore', 'LazDeskNetwork']),
-    ('examples', 'tunnel_credentials', ['mormot2']),
-    ('examples', 'synthetic_share', ['LazDeskCore', 'LazDeskCodecs', 'LazDeskNetwork', 'mormot2']),
-    ('examples', 'remote_snapshot', ['LazDeskCore', 'LazDeskCodecs', 'LazDeskNetwork', 'mormot2']),
-    ('examples', 'sdk_admissions', ['LazDeskSDK']),
-    ('examples', 'sdk_lab', ['LazDeskSDK', 'LazDeskCodecs', 'LazDeskLCL']),
-    ('examples', 'sdk_recording_index', ['LazDeskEngine', 'LazDeskCodecs']),
-    ('examples', 'embedded_opendirect', ['LazDeskSDK', 'LazDeskNetwork', 'mormot2']),
+    ('applications/server','LazDeskServer',['LazDeskCore','LazDeskNative','LazDeskNetwork','LazDeskLCL','LCL']),
+    ('applications/client','LazDeskClient',['LazDeskCore','LazDeskNetwork','LazDeskLCL','LCL']),
+    ('examples','server',['LazDeskCore','LazDeskNative','LazDeskNetwork','LazDeskLCL','LCL']),
+    ('examples','client',['LazDeskCore','LazDeskNetwork','LazDeskLCL','LCL']),
 ]
 
 
@@ -84,7 +50,7 @@ for name, (units, deps, platform_paths) in PACKAGES.items():
     node(p, 'Type', 'RunTimeOnly')
     node(p, 'AutoUpdate', 'AsNeeded')
     node(p, 'Description', 'LazDesk runtime package')
-    node(p, 'Version', Major='0', Minor='7', Release='0')
+    node(p, 'Version', Major='0', Minor='8', Release='4')
 
     opts = node(p, 'CompilerOptions')
     node(opts, 'Version', 11)
@@ -139,6 +105,19 @@ for program in programs:
         node(node(opts,'SearchPaths'),'UnitOutputDirectory',f'lib/{name}/$(TargetCPU)-$(TargetOS)')
         pkgs=set(known.get((rel,name),[]))
     imports=program.read_text(encoding='utf-8-sig')
+    for inc in re.findall(r'(?i)\{\$I\s+([^}]+)\}',imports):
+        imports += '\n'+(program.parent/inc.strip()).read_text(encoding='utf-8-sig')
+    if re.search(r'\bld_cli\b', imports, re.I):
+        import os
+        paths = x.find('./CompilerOptions/SearchPaths')
+        existing = paths.find('OtherUnitFiles')
+        common = Path(os.path.relpath(ROOT/'applications/common', program.parent)).as_posix()
+        if existing is None:
+            node(paths, 'OtherUnitFiles', common)
+        else:
+            values = existing.get('Value', '').split(';')
+            if common not in values:
+                existing.set('Value', ';'.join([v for v in values if v] + [common]))
     imports=re.sub(r'\{[^}]*\}|\(\*.*?\*\)|//[^\n]*',' ',imports,flags=re.S)
     for block in re.findall(r'(?im)^\s*uses\s+([^;]+);',imports):
         for u in re.findall(r'\b(?:lazdesk\.[\w.]+|kvm_\w+|mormot\.[\w.]+)\b',block,re.I):

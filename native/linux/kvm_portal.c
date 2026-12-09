@@ -698,11 +698,11 @@ API int kvm_portal_key(void *handle, uint32_t keysym, int down)
     p, "NotifyKeyboardKeysym",
     g_variant_new("(o@a{sv}iu)", p->session, empty_options(), (gint)keysym, (guint)(down != 0)));
 }
-API int kvm_portal_wheel(void *handle, int steps)
+API int kvm_portal_wheel_axis(void *handle, int steps, int axis)
 {
   Portal *p = handle;
   gboolean have_frame;
-  if (!p || steps < -12 || steps > 12 || !steps)
+  if (!p || steps < -20 || steps > 20 || !steps || axis < 0 || axis > 1)
     return 0;
   g_mutex_lock(&p->pixels_lock);
   have_frame = p->have_frame;
@@ -710,7 +710,12 @@ API int kvm_portal_wheel(void *handle, int steps)
   if (!have_frame)
     return 0;
   return notify(p, "NotifyPointerAxisDiscrete",
-                g_variant_new("(o@a{sv}ui)", p->session, empty_options(), (guint)0, (gint)-steps));
+                g_variant_new("(o@a{sv}ui)", p->session, empty_options(), (guint)axis, (gint)-steps));
+}
+
+API int kvm_portal_wheel(void *handle, int steps)
+{
+  return kvm_portal_wheel_axis(handle, steps, 0);
 }
 
 API int kvm_portal_abi(void)

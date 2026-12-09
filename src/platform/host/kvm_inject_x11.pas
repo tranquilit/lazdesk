@@ -16,7 +16,7 @@ procedure InjectText(CodePoint: Cardinal);
 /// Inject a virtual-key transition through the X11 backend.
 procedure InjectKey(Pressed: Boolean; VKey: Word);
 /// Inject scroll-wheel notches through X11.
-procedure InjectWheel(Notches: SmallInt);
+procedure InjectWheel(Notches: SmallInt; Horizontal: Boolean = False);
 
 implementation
 
@@ -561,7 +561,7 @@ begin
   end;
 end;
 
-procedure InjectWheel(Notches: SmallInt);
+procedure InjectWheel(Notches: SmallInt; Horizontal: Boolean);
 var
   D: Pointer;
   I: Integer;
@@ -576,10 +576,10 @@ begin
     raise Exception.Create('X11 inaccessible');
   end;
   try
-    if Notches > 0 then
-      B := 4
+    if Horizontal then
+      if Notches > 0 then B := 7 else B := 6
     else
-      B := 5;
+      if Notches > 0 then B := 4 else B := 5;
     for I := 1 to Abs(Notches) do
     begin
       try

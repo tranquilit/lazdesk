@@ -1,44 +1,81 @@
-# LazDesk
+# LazDesk — 0.8.5-minimal-dev
 
-LazDesk is a modular remote desktop and assistance SDK for Free Pascal and Lazarus. This project replaces the original LazDesk; its original backend sources and MIT license are integrated into the project. This is the **0.7.0-dev** development snapshot, not a validated production release.
-
-## Features
-
-Capture, local preview, live monitor/region selection, several remote peers, JPEG/delta/tile cache, optional H.264, keyboard/mouse and text clipboard, recording/playback, memory/WebSocket and certified OpenDirect transports. Portable contracts and application-owned `Step`/`Poll` remain available. The optional sharing/viewer SDK coordinates demand-driven capture, managed previews, independent recording and connection lifetime.
-
-Optional automatic display routing is read-only and restricted to a fixed authorized catalogue. Multi-display composition propagates verified damage; host session notifications can revoke the sharing context. See the [SDK guide](developer-docs/guides/sdk.md) for limitations.
+A small Free Pascal / Lazarus library for **consented remote assistance**.
+This development rewrite replaces the 0.7 SDK and wire protocol; no compatibility
+layer is required. The original MIT licence is retained.
 
 ## Start here
 
-- [Installation](developer-docs/start/install.md) and [migration](developer-docs/start/migration.md)
-- [SDK integration](developer-docs/guides/sdk.md), [OpenDirect certificates](developer-docs/guides/tunnel-certificates.md)
-- [Examples](developer-docs/guides/examples.md), [advanced SDK integration](developer-docs/guides/sdk-advanced.md), [API reference](developer-docs/reference/index.md)
-- [Coding style](developer-docs/technical/coding-style.md)
-- [Performance model](developer-docs/technical/performance.md), [validation](developer-docs/technical/validation.md), [implementation status](docs/ROUTING-STATUS.md)
+* [Quick start](docs/QUICKSTART.md) — capture, preview, sharing, viewer and existing OpenDirect.
+* [Command lines](docs/CLI.md) — reference application configuration, TLS and isolated cleartext tests.
+* [Architecture](docs/ARCHITECTURE.md) — one capture, one JPEG/tile engine, independent peers.
+* [Local audit](docs/AUDIT.md) — the assisted person owns the session history.
+* [Platforms](docs/PLATFORMS.md) — target matrix and native security limitations.
+* [Examples](examples/README.md) — ten Lazarus projects.
+* [Validation and open issues](docs/VALIDATION.md) — what has and has not run.
 
-Start with `sdk_lab.lpi` for an entirely local graphical lab or `sdk_host.lpi` for OpenDirect invitations. The 28 example projects include custom admissions, a host-owned WebSocket tunnel, and incremental recording indexing.
+## Minimal integration
 
-The included offline developer site opens at `site/index.html`. Markdown is the source of truth. For the actual Material site install `requirements-docs.txt`, regenerate the API and run `python -m mkdocs build --strict`.
+```pascal
+Options := DefaultOptions;
+Sharing := TLdSharing.Create(Options);
+Sharing.Start;
+Sharing.SetPreview(CreateLclRenderer(LocalView)); // optional
+PeerID := Sharing.AddPeer(EstablishedConnection, UniqueToken, VerifiedHelperID);
+// Owner-thread timer: Sharing.Step;
+```
+
+```pascal
+RemoteView := TLdRemoteView.Create(Form);
+RemoteView.Parent := Form;
+RemoteView.Align := alClient;
+RemoteView.Viewer.Connect(EstablishedConnection, UniqueToken);
+// Owner-thread timer: RemoteView.Viewer.Step;
+// RequestControl asks the assisted host, not the remote helper, to consent.
+```
+
+For separate monitor windows on the same connection, use `RootView.ShowDisplay(ID)`
+and `TLdRemoteForm.CreateDisplay(Owner, RootView, ID)` after receiving the shared
+layout. Only the root viewer is stepped. See [Multiple interactive windows](docs/QUICKSTART.md#multiple-interactive-windows).
+
+`AddPeer` is an explicit local viewing grant; the host must verify the helper
+identity and generate a random single-use invitation. The reference applications
+are demonstrations, not a public multi-tenant relay or unattended access product.
+
+## Packages
+
+`LazDeskCore` is portable (including FCL JPEG fallback, audit and session logic).
+`LazDeskNative`, `LazDeskNetwork` and `LazDeskLCL` are optional adapters.
+`LazDeskExtensions` contains optional file video and H264 primitives.
+`LazDeskFull` is a convenience package. No `vendor/` tree.
 
 ## Build
 
-Use FPC 3.2.2+, Lazarus/LCL for GUI programs, Python 3 and a compatible external mORMot2 checkout (CI pins `883701d6ac32a7d4394298538bcc5638abc50e49`). Register packages in `packages/`; `LazDeskSDK` provides the facade, `LazDeskFull` includes optional adapters. Build paths and native bridges are under `src/` and `native/`.
+Use FPC with FCL, Lazarus and, for networking, the pinned mORMot2 revision
+`883701d6ac32a7d4394298538bcc5638abc50e49` or a separately validated compatible
+revision. Native bridges and optional TurboJPEG are documented under `native/`.
+The ordinary portable tests do not require mORMot2 or LCL.
+On Linux X11 the desktop guard is compiled into the executable. It resolves
+`libsystemd.so.0` at runtime and does not require `liblazdesk_session.so`, a C
+build step, or a new configuration option. UID fallback matches the unique
+session declaring the captured display; sessions with an empty Display do not
+compete. Unreadable metadata is still rejected, with field-specific error
+diagnostics. The Wayland bridges are unchanged.
+See [Platforms](docs/PLATFORMS.md#linux-x11).
 
 ```sh
-python tools/check_sources.py --mormot /path/to/mORMot2-master
+python tools/check_sources.py --mormot /path/to/mORMot2
+python -m unittest discover -s tests -p 'test_*.py'
 python tools/build.py test
-python tools/build.py benchmarks
-python tools/build.py tunnel --mormot /path/to/mORMot2-master
-python tools/build.py apps --mormot /path/to/mORMot2-master
-python tools/build.py examples-ide --mormot /path/to/mORMot2-master
+# Linux only, mocked logind ABI regression:
+python tools/build.py session-x11
+python tools/build.py network-smoke --mormot /path/to/mORMot2
+python tools/build.py examples-smoke
+python tools/build.py apps --mormot /path/to/mORMot2
+python tools/build.py examples-ide --mormot /path/to/mORMot2
 ```
 
-## SDK integration (0.7.0-dev)
-
-Use `TLdSharing` for native services, managed preview, local/session recording, admission and peer management; use `TLdViewer` for connection opening, authentication state, presentation, control, clipboard and recording. The new [SDK guide](developer-docs/guides/sdk.md) includes certified OpenDirect and ownership contracts. `examples/sdk_host.lpi` is a graphical view-only host; `synthetic_share` and `remote_snapshot` demonstrate a console pair. The reference applications use the facades for session management. `test_sdk_facade` is part of `build.py test` and `build.py sdk` (requires FPC).
-
-## Project layout
-
-`src/` contains core, desktop, media, runtime, session, transport, recording, rendering, platform and sdk units; `native/` contains integrated platform bridges; `applications/` contains LazDeskServer, LazDeskClient and LazDeskRelay. `examples/`, `tests/`, `benchmarks/`, `developer-docs/`, `tools/` and `.github/workflows/` support integration and verification.
-
-The previous `vendor/` tree is gone. See [provenance](docs/PROVENANCE.md) and [MIT license](LICENSE). External dependencies remain subject to their own licenses. Capture and control require authorization from the local user and the applicable platform guard; do not disable those protections to make an integration work.
+**Development status:** Pascal and native platform validation is still required;
+see `docs/VALIDATION.md`. This is not a production-ready release or a claim that
+Windows XP/7, Linux Wayland/X11 and macOS have been tested. Do not weaken channel
+security or desktop authorization to make a target pass.

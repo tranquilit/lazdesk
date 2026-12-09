@@ -1,1 +1,0 @@
-Open index.html in your browser. This is the offline HTML export of the LazDesk v0.7.0-dev developer documentation, not the genuine MkDocs Material build. No internet connection is needed. Example projects require the full source archive.

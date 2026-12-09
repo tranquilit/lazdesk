@@ -6,6 +6,7 @@ uses
   lazdesk.security.mormot,
   lazdesk.transport.websocket,
   lazdesk.transport.direct,
+  lazdesk.transport.embedded,
   lazdesk.tunnel.websocket,
   lazdesk.tunnel.relay;
 implementation

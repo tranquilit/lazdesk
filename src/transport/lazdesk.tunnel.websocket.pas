@@ -119,8 +119,6 @@ function RelayWebSocketKey(const Secret: RawUtf8): RawUtf8;
 procedure LoadTunnelCertificates(const Algorithm: RawUtf8;
   const SignFile, VerifyFile: TFileName; const Password: SpiUtf8;
   out SignCert, VerifyCert: ICryptCert);
-/// Explicit reference-app configuration (see developer guide).
-procedure LoadTunnelCertificatesFromEnvironment(out SignCert, VerifyCert: ICryptCert);
 
 implementation
 
@@ -434,20 +432,6 @@ begin
   VerifyCert := Peer;
 end;
 
-procedure LoadTunnelCertificatesFromEnvironment(out SignCert, VerifyCert: ICryptCert);
-var
-  Password: SpiUtf8;
-begin
-  Password := SpiUtf8(GetEnvironmentVariable('LAZDESK_TUNNEL_KEY_PASSWORD'));
-  try
-    LoadTunnelCertificates(RawUtf8(GetEnvironmentVariable('LAZDESK_TUNNEL_CERT_ALGO')),
-      GetEnvironmentVariable('LAZDESK_TUNNEL_SIGN_CERT'),
-      GetEnvironmentVariable('LAZDESK_TUNNEL_VERIFY_CERT'), Password, SignCert, VerifyCert);
-  finally
-    FillZero(RawByteString(Password));
-  end;
-end;
-
 constructor TLdWebSocketTunnel.Create(const Host, Port, RelaySecret: RawUtf8;
   Agent: Boolean; const QueueBudget: ILdQueueBudget);
 var
@@ -457,7 +441,7 @@ var
   PortNumber: Integer;
 begin
   inherited Create;
-  RequireHexSecret(RelaySecret, 'LAZDESK_RELAY_SECRET');
+  RequireHexSecret(RelaySecret, 'Relay secret');
   if (Host = '') or not TryStrToInt(string(Port), PortNumber) or
      (PortNumber < 1) or (PortNumber > 65535) then
     raise ELazDesk.Create('Invalid relay host or port');

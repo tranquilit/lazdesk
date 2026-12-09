@@ -22,7 +22,7 @@ const
   /// Maximum byte length of a text payload.
   LDMaxText = 65536;
   /// Current LazDesk wire protocol version; peers must agree on this value.
-  LDVersion = 9;
+  LDVersion = 11;
   /// Maximum number of display entries in a layout.
   LDMaxDisplays = 64;
   /// Hard upper bound on the number of server peers.
@@ -126,9 +126,10 @@ type
   /// Collection of display descriptors.
   TLdDisplays = array of TLdDisplay;
 
-  /// Bounds and item Bounds are desktop logical coordinates (signed origin).
-  // Width/Height describe the transmitted pixel surface, not the native DPI.
-  // No items means the source exposes only an opaque captured surface.
+  /// Bounds and item Bounds describe one coordinate space. Capture layouts
+  // use OS logical coordinates (signed origin); transmitted layouts use
+  // projected pixel coordinates with origin (0,0). Width/Height describe
+  // the pixel surface, not the native DPI. No items means an opaque surface.
   TLdDisplayLayout = record
     Bounds: TLdRect;
     Width, Height: Integer;
@@ -139,6 +140,8 @@ type
 function SurfaceLayout(W, H: Integer): TLdDisplayLayout;
 /// Check layout dimensions, display count, names and contained geometry.
 function ValidDisplayLayout(const L: TLdDisplayLayout): Boolean;
+/// Compare geometry, display identities, order and labels.
+function SameDisplayLayout(const A, B: TLdDisplayLayout): Boolean;
 /// Project a display's logical bounds into the layout's pixel coordinates.
 function DisplayArea(const L: TLdDisplayLayout; Index: Integer;
   out Area: TLdRect): Boolean;
@@ -268,6 +271,30 @@ begin
       if L.Items[J].Id = L.Items[I].Id then
         Exit;
   end;
+  Result := True;
+end;
+
+function SameDisplayLayout(const A, B: TLdDisplayLayout): Boolean;
+var
+  I: Integer;
+  function SameRect(const R1, R2: TLdRect): Boolean;
+  begin
+    Result := (R1.X = R2.X) and (R1.Y = R2.Y) and
+      (R1.W = R2.W) and (R1.H = R2.H);
+  end;
+begin
+  Result := False;
+  if (A.Width <> B.Width) or (A.Height <> B.Height) or
+     not SameRect(A.Bounds, B.Bounds) or
+     (Length(A.Items) <> Length(B.Items)) then
+    Exit;
+  for I := 0 to High(A.Items) do
+    if (A.Items[I].Id <> B.Items[I].Id) or
+       (A.Items[I].Name <> B.Items[I].Name) or
+       (A.Items[I].PixelWidth <> B.Items[I].PixelWidth) or
+       (A.Items[I].PixelHeight <> B.Items[I].PixelHeight) or
+       not SameRect(A.Items[I].Bounds, B.Items[I].Bounds) then
+      Exit;
   Result := True;
 end;
 

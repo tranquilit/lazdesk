@@ -47,7 +47,7 @@ var
   OldAdmin, OldSupervisor, OldUser: RawUtf8;
 begin
   inherited Create;
-  RequireHexSecret(RelaySecret, 'LAZDESK_RELAY_SECRET');
+  RequireHexSecret(RelaySecret, 'Relay secret');
   if BindAddress = '' then
     raise ELazDesk.Create('Specify a relay bind address');
   FRelay := TTunnelRelay.Create(TSynLog, 150);
