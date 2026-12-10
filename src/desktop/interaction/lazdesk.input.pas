@@ -1,11 +1,12 @@
 unit lazdesk.input;
 
 {$mode objfpc}
-{$H+}
+{$H+}{$B-}
 
 interface
 
 uses
+  Classes,
   lazdesk.core;
 
 const
@@ -97,6 +98,35 @@ type
     procedure Reset;
   end;
 
+  /// Owner-thread keyboard routing for a viewer receiving logical key events
+  // and UTF-8 commits from its local UI. A printable key is never sent both
+  // as a physical key and as text for the same press.
+  TLdKeyboardState = class
+  private
+    fHeld: set of Byte;
+    fPendingKey: Word;
+    fAllowText: Boolean;
+    procedure AppendKey(var Events: TLdInputEvents; Key: Word; Down: Boolean);
+    function GetHasHeld: Boolean;
+  public
+    constructor Create;
+    /// Clear local routing state; the caller must reset remote held input.
+    procedure Reset;
+    /// Produce key transitions and return true if the UI should consume Key.
+    // RightAlt is a native right-Alt snapshot when the UI can distinguish it.
+    function KeyDown(Key: Word; Shift: TShiftState; RightAlt: Boolean;
+      out Events: TLdInputEvents): Boolean;
+    /// Resolve a deferred shortcut before releasing any of its modifiers.
+    function KeyUp(Key: Word; Shift: TShiftState;
+      out Events: TLdInputEvents): Boolean;
+    /// Prefer a validated Unicode commit over an ambiguous Ctrl+Alt key down.
+    function TextCommit(const Text: RawByteString): Boolean;
+    /// Flush an unresolved ambiguous shortcut before another input action.
+    procedure FlushPending(out Events: TLdInputEvents);
+    /// True if key downs have been emitted and have not yet been released.
+    property HasHeld: Boolean read GetHasHeld;
+  end;
+
   /// Source of portable input events.
   ILdInputSource = interface
     ['{6B4C41F2-7FC8-4A96-AFD8-197F42A61A18}']
@@ -159,6 +189,133 @@ begin
       if fCtrlHeld[I] then
         Action(CtrlKeys[I], True);
   end;
+end;
+
+constructor TLdKeyboardState.Create;
+begin
+  inherited Create;
+  Reset;
+end;
+
+procedure TLdKeyboardState.Reset;
+begin
+  fHeld := [];
+  fPendingKey := 0;
+  fAllowText := True;
+end;
+
+function TLdKeyboardState.GetHasHeld: Boolean;
+begin
+  Result := fHeld <> [];
+end;
+
+procedure TLdKeyboardState.AppendKey(var Events: TLdInputEvents; Key: Word;
+  Down: Boolean);
+var
+  N: Integer;
+begin
+  N := Length(Events);
+  SetLength(Events, N + 1);
+  Events[N] := Default(TLdInputEvent);
+  Events[N].Kind := ikKey;
+  Events[N].Code := Key;
+  Events[N].Down := Down;
+  if Down then
+    Include(fHeld, Byte(Key))
+  else
+    Exclude(fHeld, Byte(Key));
+end;
+
+procedure TLdKeyboardState.FlushPending(out Events: TLdInputEvents);
+begin
+  Events := nil;
+  if fPendingKey = 0 then
+    Exit;
+  AppendKey(Events, fPendingKey, True);
+  fPendingKey := 0;
+  fAllowText := False;
+end;
+
+function TLdKeyboardState.KeyDown(Key: Word; Shift: TShiftState;
+  RightAlt: Boolean; out Events: TLdInputEvents): Boolean;
+var
+  AltGr, Ctrl, Alt, Meta, TextKey, Ambiguous: Boolean;
+begin
+  // A subsequent key event ends the previous key's synchronous text window.
+  // If Ctrl+Alt did not produce text, preserve it as a physical shortcut.
+  FlushPending(Events);
+  Result := False;
+  Ctrl := (ssCtrl in Shift) or (fHeld * [$11, $a2, $a3] <> []);
+  Alt := (ssAlt in Shift) or (fHeld * [$12, $a4, $a5] <> []);
+  Meta := (Shift * [ssMeta, ssSuper, ssHyper] <> []) or
+    (fHeld * [$5b, $5c] <> []);
+  AltGr := (ssAltGr in Shift) or RightAlt or ($a5 in fHeld);
+  Ambiguous := Ctrl and Alt and not AltGr and not Meta;
+  fAllowText := not Meta and (AltGr or Ambiguous or (not Ctrl and not Alt));
+
+  // A widgetset may report an unknown/extended LCL key or an IME processing
+  // key. These have no V1 virtual-key identity: wait for a Unicode commit.
+  if (Key = 0) or (Key > 255) or (Key in [$e5, $e7]) then
+    Exit;
+
+  // Once a key down has gone out physically, keep repeat and release on
+  // that same path even if the modifiers change before the key is released.
+  if Byte(Key) in fHeld then
+  begin
+    fAllowText := False;
+    AppendKey(Events, Key, True);
+    Exit(True);
+  end;
+
+  TextKey := IsPrintableKey(Key);
+  if TextKey and fAllowText then
+  begin
+    if Ambiguous then
+      fPendingKey := Key;
+    // Do not consume the local KeyDown: LCL still needs to generate UTF-8.
+    // Explicit AltGr and ordinary text also allow dead keys with no commit.
+    Exit;
+  end;
+
+  // Modifier keys may precede a text commit (e.g. Shift, AltGr, IME). Keep
+  // their transitions for shortcuts and pointer gestures. The native text
+  // injector already suspends modifiers while injecting Unicode.
+  if not (Key in [$10, $11, $12, $a0..$a5]) then
+    fAllowText := False
+  else if Key in [$11, $a2, $a3] then
+    fAllowText := not Meta and (AltGr or Alt)
+  else if Key in [$12, $a4, $a5] then
+    fAllowText := not Meta and (AltGr or Ctrl or (Key = $a5));
+  AppendKey(Events, Key, True);
+  Result := True;
+end;
+
+function TLdKeyboardState.KeyUp(Key: Word; Shift: TShiftState;
+  out Events: TLdInputEvents): Boolean;
+begin
+  // In particular, Ctrl/Alt up must not precede a deferred shortcut down.
+  FlushPending(Events);
+  Result := False;
+  if (Key = 0) or (Key > 255) then
+    Exit;
+  if Byte(Key) in fHeld then
+  begin
+    AppendKey(Events, Key, False);
+    Result := True;
+  end;
+  // LCL commits normally arrive between down and up. Allow later standalone
+  // composition commits once the shortcut modifiers have been released.
+  fAllowText := (Shift * [ssCtrl, ssAlt, ssMeta, ssSuper, ssHyper] = []) and
+    (fHeld * [$11, $12, $5b, $5c, $a2..$a5] = []);
+end;
+
+function TLdKeyboardState.TextCommit(const Text: RawByteString): Boolean;
+var
+  Events: TLdInputEvents;
+begin
+  Result := fAllowText and DecodeInputText(Text, Events);
+  if Result then
+    fPendingKey := 0;
 end;
 
 function ValidInput(const E: TLdInputEvent): Boolean;

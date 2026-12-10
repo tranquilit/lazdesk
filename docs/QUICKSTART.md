@@ -93,6 +93,57 @@ The viewer offers `RequestClipboardRead`, `RequestClipboardWrite`,
 `TakeClipboardReply`, `SendText`, `SendShortcut`. These are explicit operations,
 not automatic synchronization. Clipboard backend availability varies.
 
+### Clipboard capability, permission and operation
+
+`EnableClipboard` opens native services at Start, not a remote grant. Every
+new peer initially has only `lpView`. The assisted host may grant or withdraw
+`lpClipboardRead` (read the assisted desktop's clipboard) and
+`lpClipboardWrite` (replace the assisted desktop's clipboard) independently
+using `SetPermissions`. This method replaces the full permission set, so keep
+`lpView` and preserve any other intended permissions. `GrantControl` grants
+keyboard and mouse only; releasing control does not revoke clipboard rights.
+The server denies clipboard requests while paused or unauthorized. These
+rights cover the desktop clipboard, not an individual shared monitor.
+
+The viewer calls `RequestClipboardRead` or `RequestClipboardWrite(Text)`.
+An `lsOk` return means the request was sent, not that the native operation
+succeeded. Continue calling both facades' `Step` methods and consume the
+reply with `TakeClipboardReply(Status, Text)` before starting another request.
+A successful read returns UTF-8 text; a successful write returns an empty
+reply body. Only one request/reply slot exists per viewer. A read does not
+write the viewer machine's clipboard automatically: host application code
+must perform that step if desired. Neither a clipboard transfer nor a
+keyboard text commit implicitly presses Ctrl+V. Text is limited to 64 KiB
+of valid UTF-8, excluding embedded NUL. No files, images or rich formats.
+The audit records operation sizes/results, not clipboard contents.
+
+The native X11 backend may need several Pump/ReadText calls; its busy/no-text
+results map to `lsAgain`. The current facade replies immediately and does not
+track the pending native read by peer. It also does not periodically pump the
+X11 selection owner between requests. These are known integration limitations:
+qualification of X11 reads/writes, per-peer transaction ownership/cancellation,
+and owner-thread pumping are needed before relying on native clipboard transfer.
+The reference server enables capability when native control is enabled, but
+has no clipboard permission UI. The portable SDK allows explicit local grants.
+
+### Keyboard input in the LCL viewer
+
+`TLdRemoteView` uses `TLdKeyboardState` from `lazdesk.input` to separate logical
+key transitions (`SendInput`) from UTF-8 keyboard commits (`SendText`). Normal
+printable characters, composed characters and AltGr characters are sent as
+text; navigation and Ctrl/Alt/Meta shortcuts are sent as keys. The UI leaves
+printable KeyDown events available for `OnUTF8KeyPress` and does not send a
+matching physical key-up for a text-only press. Native right-Alt state and
+`ssAltGr` identify AltGr when the widgetset exposes them. When only Ctrl+Alt is
+reported, the printable key is deferred: a valid UTF-8 commit wins; otherwise
+the pending physical key is sent before the next key transition or pointer
+button/wheel event. Focus loss discards the pending key and resets held input.
+This deliberately delays a genuinely ambiguous shortcut until that boundary.
+A widgetset that does not distinguish right Alt from left Alt and only reports
+Alt cannot reliably distinguish AltGr from an Alt accelerator. Real widgetset
+and native injection tests remain necessary. `SendText` directly accepts UTF-8
+without using the local or remote clipboard (maximum 64 Unicode scalars).
+
 ## Reference applications and TLS
 
 All reference application settings are command-line parameters. See

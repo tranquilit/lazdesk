@@ -77,6 +77,20 @@ revocation while paused. The existing consent integration test also checks
 Revoked after Step. Pascal compilation and execution remain blocked by missing
 `fpc` and `lazbuild`; these tests have not run here.
 
+## Viewer keyboard routing (unreleased)
+
+`tests/test_keyboard_state.lpr` is registered in `tools/build.py test`.
+It covers text and physical routing, AltGr and native right-Alt variants,
+ambiguous Ctrl+Alt fallback, modifier ordering, repeats, dead-key and IME
+commits, Unicode validation, focus/reset and shortcut handling. The structural
+checker and existing 12 Python tests pass. Pascal tests are not executed here:
+`fpc` and `lazbuild` are unavailable. Test actual French AZERTY keyboard events
+and different remote layouts on each supported LCL widgetset/backend, including
+right Alt reported as generic Alt, held/released modifiers, and shortcut
+accelerators. The Ctrl+Alt fallback assumes the normal LCL commit ordering;
+ambiguous physical chords can be delayed until the next input boundary.
+No native clipboard or native input implementation changes are included.
+
 ## Acceptance gate
 
 Run `tools/build.py session-x11` on Linux, `test`, `examples-smoke`, `network`, `network-smoke`, `apps`, `examples-ide`;

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Route LCL keyboard input through a portable `TLdKeyboardState`. Preserve UTF-8
+commits for AltGr (including native right-Alt and ambiguous Ctrl+Alt reports),
+normal typing and dead-key composition. Defer ambiguous printable Ctrl+Alt
+keys until a text commit or the next input boundary, rather than sending both
+forms. Preserve normal shortcuts, navigation, modifier/button releases and
+input reset. Reject control bytes and invalid UTF-8 before transmitting text.
+Add portable keyboard routing regression tests; no wire protocol change.
+
 Replace sharing lifecycle booleans with the public, atomically readable
 `TLdSharingStatus`. Distinguish creation, startup, running, pause, shutdown,
 normal stop, authorization revocation and failure. Preserve owner-thread
