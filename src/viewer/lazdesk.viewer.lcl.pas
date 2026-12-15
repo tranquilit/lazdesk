@@ -19,14 +19,14 @@ type
     fMirror, fShowingDisplay: Boolean;
     fDisplayID: QWord;
     fButtons: set of 1..3;
-    fKeyboard: TLdKeyboardState;
+    fKeys: set of Byte;
     fLastMove: QWord;
+    fSkipText: Boolean;
+    fShift: TShiftState;
     function GetViewer: TLdViewer;
     function InputReady: Boolean;
     procedure InitEvents;
     procedure ReleaseHeld(Force: Boolean = False);
-    function SendKeyEvents(const Events: TLdInputEvents): Boolean;
-    function FlushKeyboard: Boolean;
     procedure PointerEvent(ButtonCode: Cardinal; Down, Clamp: Boolean; X,Y: Integer);
     procedure MoveEvent(Sender: TObject; Shift: TShiftState; X,Y: Integer);
     procedure DownEvent(Sender: TObject; Button: TMouseButton; Shift: TShiftState; X,Y: Integer);
@@ -86,7 +86,7 @@ type
 implementation
 
 uses
-  SysUtils, Math, LCLIntf;
+  SysUtils, Math;
 
 constructor TLdRemoteView.Create(AOwner: TComponent);
 begin
@@ -107,7 +107,6 @@ end;
 
 procedure TLdRemoteView.InitEvents;
 begin
-  fKeyboard := TLdKeyboardState.Create;
   OnMouseMove := @MoveEvent;
   OnMouseDown := @DownEvent;
   OnMouseUp := @UpEvent;
@@ -123,7 +122,6 @@ begin
   ReleaseHeld;
   FreeAndNil(fViewer);
   SetSource(nil);
-  FreeAndNil(fKeyboard);
   inherited Destroy;
 end;
 
@@ -157,8 +155,7 @@ begin
   begin
     fRoot := nil;
     fButtons := [];
-    if fKeyboard <> nil then
-      fKeyboard.Reset;
+    fKeys := [];
   end;
   inherited Notification(AComponent, Operation);
 end;
@@ -214,35 +211,14 @@ var
   V: TLdViewer;
   Held: Boolean;
 begin
-  Held := (fButtons <> []) or ((fKeyboard <> nil) and fKeyboard.HasHeld);
+  Held := (fButtons <> []) or (fKeys <> []);
   fButtons := [];
-  if fKeyboard <> nil then
-    fKeyboard.Reset;
+  fKeys := [];
+  fShift := [];
+  fSkipText := False;
   V := Viewer;
   if (Force or Held) and (V <> nil) and V.ControlEnabled then
     V.ResetInput;
-end;
-
-function TLdRemoteView.SendKeyEvents(const Events: TLdInputEvents): Boolean;
-var
-  I: Integer;
-begin
-  Result := False;
-  for I := 0 to High(Events) do
-    if Viewer.SendInput(Events[I]) <> lsOk then
-    begin
-      ReleaseHeld(True);
-      Exit;
-    end;
-  Result := True;
-end;
-
-function TLdRemoteView.FlushKeyboard: Boolean;
-var
-  Events: TLdInputEvents;
-begin
-  fKeyboard.FlushPending(Events);
-  Result := SendKeyEvents(Events);
 end;
 
 procedure TLdRemoteView.PointerEvent(ButtonCode: Cardinal; Down, Clamp: Boolean; X,Y: Integer);
@@ -256,8 +232,6 @@ begin
       ReleaseHeld(True);
     Exit;
   end;
-  if (ButtonCode <> 0) and not FlushKeyboard then
-    Exit;
   E.Kind := ikMove;
   if ButtonCode <> 0 then
     E.Kind := ikButton;
@@ -329,8 +303,6 @@ begin
   if not MapPoint(P.X, P.Y, False, E.X, E.Y) then
     Exit;
   Handled := True;
-  if not FlushKeyboard then
-    Exit;
   E.Kind := ikMove;
   if Viewer.SendInput(E) <> lsOk then
     Exit;
@@ -347,52 +319,57 @@ end;
 
 procedure TLdRemoteView.KeyPressEvent(Sender: TObject; var Key: Word; Shift: TShiftState);
 var
-  Events: TLdInputEvents;
-  Consume, RightAlt: Boolean;
+  E: TLdInputEvent;
 begin
-  if not InputReady then
-  begin
-    ReleaseHeld;
+  if not InputReady or (Key = 0) or (Key > 255) then
     Exit;
-  end;
-  // LCL can report right Alt as generic VK_MENU, notably on Windows.
-  // Do not infer AltGr from Ctrl+Alt alone: it may be a genuine shortcut.
-  RightAlt := (Key = VK_RMENU) or (LCLIntf.GetKeyState(VK_RMENU) < 0);
-  Consume := fKeyboard.KeyDown(Key, Shift, RightAlt, Events);
-  if not SendKeyEvents(Events) or Consume then
-    Key := 0;
+  fShift := Shift;
+  fSkipText := False;
+  if IsPrintableKey(Key) and not (ssCtrl in Shift) and not (ssAlt in Shift) then
+    Exit;
+  fSkipText := True;
+  E := Default(TLdInputEvent);
+  E.Kind := ikKey;
+  E.Code := Key;
+  E.Down := True;
+  if Viewer.SendInput(E) = lsOk then
+    Include(fKeys,Byte(Key))
+  else
+    ReleaseHeld(True);
+  Key := 0;
 end;
 
 procedure TLdRemoteView.KeyReleaseEvent(Sender: TObject; var Key: Word; Shift: TShiftState);
 var
-  Events: TLdInputEvents;
-  Consume: Boolean;
+  E: TLdInputEvent;
 begin
+  if (Key > 255) or not (Byte(Key) in fKeys) then
+    Exit;
   if not InputReady then
   begin
     ReleaseHeld;
     Exit;
   end;
-  Consume := fKeyboard.KeyUp(Key, Shift, Events);
-  if not SendKeyEvents(Events) or Consume then
-    Key := 0;
+  Exclude(fKeys,Byte(Key));
+  E := Default(TLdInputEvent);
+  E.Kind := ikKey;
+  E.Code := Key;
+  if Viewer.SendInput(E) <> lsOk then
+    ReleaseHeld(True);
+  Key := 0;
 end;
 
 procedure TLdRemoteView.TextEvent(Sender: TObject; var UTF8Key: TUTF8Char);
 var
   TextData: RawByteString;
 begin
-  if not InputReady then
+  if not InputReady then Exit;
+  if not fSkipText and not (ssCtrl in fShift) and not (ssAlt in fShift) and (UTF8Key <> '') then
   begin
-    ReleaseHeld;
-    Exit;
+    SetLength(TextData,Length(UTF8Key));
+    Move(UTF8Key[1],TextData[1],Length(TextData));
+    if Viewer.SendText(TextData) <> lsOk then ReleaseHeld(True);
   end;
-  // Copy the actual UTF-8 bytes, without a locale/codepage conversion.
-  SetLength(TextData, Length(UTF8Key));
-  if TextData <> '' then
-    Move(UTF8Key[1], TextData[1], Length(TextData));
-  if fKeyboard.TextCommit(TextData) and (Viewer.SendText(TextData) <> lsOk) then
-    ReleaseHeld(True);
   UTF8Key := '';
 end;
 
