@@ -10,5 +10,6 @@ nav:
   - Command lines: CLI.md
   - Architecture: ARCHITECTURE.md
   - Local audit: AUDIT.md
+  - Static TurboJPEG: TURBOJPEG.md
   - Platforms: PLATFORMS.md
   - Validation: VALIDATION.md

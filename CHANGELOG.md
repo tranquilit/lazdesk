@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Adapt the original LazDesk static builder to a dedicated TurboJPEG profile.
+Select it with `LAZDESK_TURBOJPEG_STATIC`, independent of `KVM_STANDALONE`.
+Retain MinGW CRT archive merging without executable startup, reject imports
+and mismatched architectures, require SIMD, and audit C/Pascal smoke binaries.
+Add Lazarus Core package linkage and isolated reference app builds. The
+ordinary dynamic and Pascal fallback profiles remain available; no codec
+strategy, protocol, capture or metrics changes.
+
+
 Route LCL keyboard input through a portable `TLdKeyboardState`. Preserve UTF-8
 commits for AltGr (including native right-Alt and ambiguous Ctrl+Alt reports),
 normal typing and dead-key composition. Defer ambiguous printable Ctrl+Alt
@@ -81,3 +90,7 @@ consent-driven control, local JSONL audit and independent reader, native LCL vie
 embedded OpenDirect owner, reference apps and nine examples. Protocol v10.
 Optional H264/file-video primitives remain separate. Six packages; no compatibility
 layer. Original MIT licence retained. See `docs/VALIDATION.md` for limits.
+
+## Performance instrumentation
+
+- Expose owner-thread sharing, viewer and per-peer metrics snapshots and reset operations; expose capture/JPEG backend diagnostics. No protocol change.

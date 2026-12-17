@@ -10,6 +10,7 @@ layer is required. The original MIT licence is retained.
 * [Command lines](docs/CLI.md) — reference application configuration, TLS and isolated cleartext tests.
 * [Architecture](docs/ARCHITECTURE.md) — one capture, one JPEG/tile engine, independent peers.
 * [Local audit](docs/AUDIT.md) — the assisted person owns the session history.
+* [Static TurboJPEG](docs/TURBOJPEG.md) — link JPEG into the host/viewer executable independently of other native bridges.
 * [Platforms](docs/PLATFORMS.md) — target matrix and native security limitations.
 * [Examples](examples/README.md) — ten Lazarus projects.
 * [Validation and open issues](docs/VALIDATION.md) — what has and has not run.

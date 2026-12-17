@@ -50,7 +50,7 @@ type
 implementation
 
 uses
-  {$IFDEF KVM_STANDALONE}
+  {$IFDEF KVM_TURBOJPEG_LINKED}
   kvm_turbojpeg_static,
   {$ENDIF}
   lazdesk.core;
@@ -74,7 +74,7 @@ begin
 end;
 
 constructor TKvmTurboJpegDecoder.Create;
-{$IFNDEF KVM_STANDALONE}
+{$IFNDEF KVM_TURBOJPEG_LINKED}
 const
   {$IFDEF WINDOWS}
   Candidates: array[0..1] of string = ('turbojpeg.dll', 'libturbojpeg.dll');
@@ -95,7 +95,7 @@ begin
   inherited Create;
   FLibrary := NilHandle;
   FHandle := nil;
-  {$IFDEF KVM_STANDALONE}
+  {$IFDEF KVM_TURBOJPEG_LINKED}
   FInit := @KvmTjInitDecompress;
   FDestroy := @KvmTjDestroy;
   FHeader := @KvmTjHeader;

@@ -23,9 +23,18 @@ var
   Regions: TLdRects;
   SP, PP: TLdEncodedPatches;
   I, Iteration: Integer;
+  {$IFDEF LAZDESK_TURBOJPEG_STATIC}
+  Info: ILdJpegEncoderInfo;
+  {$ENDIF}
 begin
   C := CreateSyntheticCapture(641, 479);
   E := CreateEncoder(lcJpeg, 90);
+  {$IFDEF LAZDESK_TURBOJPEG_STATIC}
+  if not Supports(E, ILdJpegEncoderInfo, Info) or
+     (Info.ImplementationName <> 'turbojpeg') then
+    raise ELazDesk.Create('Static JPEG unexpectedly fell back to Pascal');
+  Info := nil;
+  {$ENDIF}
   D := CreateDecoder(lcJpeg);
   Require(C.Next(A), 'capture');
   Require(E.Encode(A, Data), 'jpeg encode');

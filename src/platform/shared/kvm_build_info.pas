@@ -35,6 +35,9 @@ begin
   Result := Result + '; dynamic system libraries';
   {$ELSE}
   Result := 'standard: composants natifs charges dynamiquement';
+  {$IFDEF KVM_TURBOJPEG_LINKED}
+  Result := Result + '; TurboJPEG integre';
+  {$ENDIF}
   {$ENDIF}
 end;
 

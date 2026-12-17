@@ -1,10 +1,39 @@
 # Development validation and release blockers
 
 The refactor is a **source delivery**, not a stable release. It is intentionally
-breaking. This environment has no Free Pascal compiler or lazbuild. The supplied programs,
-packages, new Pascal tests and CI workflow are not compiled or executed here.
+breaking. The original refactor was delivered without compiler validation.
+The static TurboJPEG follow-up has now been partially compiled and executed
+(see below); this is not a full native-platform or Lazarus qualification.
 
-## Checks executed
+## Static TurboJPEG follow-up (Linux x86_64)
+
+Executed with GCC, binutils and FPC 3.2.2 RTL/FCL, locally extracted from
+Debian trixie packages. Used libturbojpeg0-dev 2.1.5-4 from Debian; the
+downloaded package digest matched Debian's published SHA-256. No installed
+TurboJPEG shared library was required.
+
+- Native archive checks: real ar format, classic API definitions, x86_64
+  object format, SIMD symbols. C round-trip passed (4:4:4 and BGR).
+- FPC static smoke (including compilation of the generated LazDeskCore unit), JPEG odd-width/parallel parity and explicit software
+  fallback: all three passed; direct dependency audits contain no TurboJPEG
+  or MinGW runtime DLL dependencies.
+- Portable sharing lifecycle, keyboard, layout and both JPEG tests passed
+  individually in the default build. CLI smoke passed.
+- The full portable test command stops at `test_minimal` with
+  `ELazDesk: sharing step: failed`. Reproduced on the unchanged input archive
+  with the same compiler, and also in the static build. Not repaired by this
+  linkage-only patch.
+- Linux C session test (23 assertions) and Pascal session-x11 with mock
+  logind (457 assertions per invocation, plus missing symbol) passed.
+- 17 Python tests and source/package structural checks passed (116 Pascal
+  files, 479 references, 6 packages).
+- NOT RUN: compiling libjpeg-turbo from source (CMake/NASM absent);
+  MinGW Windows x86/x64 runtime/link verification; macOS/ARM SIMD;
+  Lazarus reference applications and mORMot2 integration (lazbuild absent).
+  No performance improvement measurement or compatibility claim.
+
+
+## Earlier source-only checks (historical)
 
 - Source/package/project structural checker with the provided mORMot2 revision:
   43 LazDesk units, 113 Pascal source/program files, 464 checked references,
@@ -28,14 +57,14 @@ packages, new Pascal tests and CI workflow are not compiled or executed here.
   timeout/access-denied/unnamed errno/malformed replies, duplicate displays,
   locked targets, and loss of a pinned or PID-bound session. The mock also
   checks the C sd_bus_error layout and the release of allocated error strings.
-  Pascal test execution is blocked by the missing compiler.
+  At that stage Pascal execution was blocked; the Linux mocked suite now passes.
 - Licence comparison and ZIP CRC verification.
 
 ## Not executed / unresolved
 
-1. Compile and execute `tools/build.py session-x11`, then test real X11 desktop
-   capture and revocation without a LazDesk session bridge. Compile the complete portable engine and GUI applications, run the new
-   consent/input/clipboard/revocation/privacy regression, CLI parser, display-layout projection, input-reset and JPEG tests.
+1. Test real X11 desktop
+   capture and revocation without a LazDesk session bridge. Fix the portable
+   integration test failure and compile the GUI applications.
    Run the `multimonitor.lpi` GUI example, verify window creation/destruction,
    focus changes, missing IDs and root destruction.
    Run the new real loopback cleartext test (`network-smoke`), including default
@@ -74,8 +103,8 @@ It covers initial and terminal states, invalid transitions, paused local
 preview, observation from another thread during Start and Stop, reentrant
 Stop rejection, startup/close/capture failures, stop before Start, and
 revocation while paused. The existing consent integration test also checks
-Revoked after Step. Pascal compilation and execution remain blocked by missing
-`fpc` and `lazbuild`; these tests have not run here.
+Revoked after Step. The portable lifecycle test now passes with FPC 3.2.2; live GUI/native
+qualification remains outstanding.
 
 ## Viewer keyboard routing (unreleased)
 
@@ -83,8 +112,7 @@ Revoked after Step. Pascal compilation and execution remain blocked by missing
 It covers text and physical routing, AltGr and native right-Alt variants,
 ambiguous Ctrl+Alt fallback, modifier ordering, repeats, dead-key and IME
 commits, Unicode validation, focus/reset and shortcut handling. The structural
-checker and existing 12 Python tests pass. Pascal tests are not executed here:
-`fpc` and `lazbuild` are unavailable. Test actual French AZERTY keyboard events
+checker and portable Pascal keyboard test pass. The LCL build remains untested. Test actual French AZERTY keyboard events
 and different remote layouts on each supported LCL widgetset/backend, including
 right Alt reported as generic Alt, held/released modifiers, and shortcut
 accelerators. The Ctrl+Alt fallback assumes the normal LCL commit ordering;
@@ -99,3 +127,47 @@ clipboard, audit-failure and recovery tests on each qualified platform. Review
 native dependencies and global TLS initialization before integrating into a host
 process. Complete platform support and production release remain gated on these
 results.
+
+## Sharing and viewer performance metrics
+
+`TLdSharing.Metrics` and `TLdViewer.Metrics` return cumulative value snapshots
+on the owner thread, outside callbacks. `ResetMetrics` clears counters and
+histograms without changing the session. Peer snapshots (`Sharing.Peers`)
+include per-peer metrics and `WaitingAck`. Removed peers remain represented in
+sharing totals but not in the current peer list. Metrics persist across viewer
+reconnections until reset. Reset during a transfer may count its completion in
+the new window even though its start was in the old window.
+
+All durations are elapsed monotonic milliseconds (`GetTickCount64`), not CPU
+time. Use `MeanMs` and `PercentileUpperMs` from `lazdesk.metrics`; percentiles
+are histogram upper bounds. Very short calls may measure zero. Timings are
+nested and must not be added together. `StepInterval` measures start-to-start
+intervals of active calls; `CaptureTime` measures acquisition calls including
+`lsAgain`, not asynchronous native capture duration. `TileTime` includes tile
+comparison and encoding. `EncodeTime` measures full JPEG encoding only.
+`SelectionTime` covers shared selection; `PreviewTime` covers sink consumption.
+`AckTime` measures scheduled transfer to validated ACK or NACK, not network RTT.
+`AssemblyTime` measures first-to-last fragment including polling and transport.
+`DeltaTime` combines delta decoding and composition; `DecodeTime` and
+`CompositionTime` cover full frames only. `PresentTime` measures sink acceptance,
+not physical paint. `FullFrames` and `DeltaFrames` on sharing count scheduled
+peer transfers, on viewer count accepted presentations. Bytes count successful
+logical protocol sends/receives, not TCP bytes or confirmed delivery.
+
+Example (call from the respective owner threads):
+
+```pascal
+SM := Sharing.Metrics;
+VM := Viewer.Metrics;
+WriteLn('Capture backend: ', Sharing.CaptureBackend);
+WriteLn('JPEG backend: ', Sharing.JpegBackend);
+WriteLn('Region decode: ', Viewer.AcceleratedRegionDecode);
+WriteLn('Sharing Step P95: ', PercentileUpperMs(SM.StepTime, 95));
+WriteLn('Viewer Step P95: ', PercentileUpperMs(VM.StepTime, 95));
+WriteLn('ACK/NACK mean: ', MeanMs(SM.AckTime):0:2);
+```
+
+Declare `SM: TLdSharingMetrics`, `VM: TLdViewerMetrics` and import
+`lazdesk.metrics`. For rates, divide counter differences between snapshots by
+actual elapsed seconds. For interval histograms, reset at the start of a test.
+The memory-session integration test (`test_minimal`) checks metrics and reset.

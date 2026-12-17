@@ -11,6 +11,8 @@
       <SearchPaths>
         <OtherUnitFiles Value="../src/audit;../src/capture;../src/core;../src/desktop/access;../src/desktop/capture;../src/desktop/interaction;../src/media/codecs;../src/media/processing;../src/media/video;../src/platform/host;../src/platform/shared;../src/platform/viewer;../src/rendering;../src/session;../src/transport;../src/viewer" />
         <UnitOutputDirectory Value="lib/LazDeskCore/$(TargetCPU)-$(TargetOS)" />
+        <IncludeFiles Value="../native/static/$(TargetCPU)-$(TargetOS)" />
+        <Libraries Value="../native/static/$(TargetCPU)-$(TargetOS)" />
       </SearchPaths>
     </CompilerOptions>
     <Files>
@@ -153,6 +155,10 @@
       <Item>
         <Filename Value="../src/platform/viewer/kvm_turbojpeg_decode.pas" />
         <UnitName Value="kvm_turbojpeg_decode" />
+      </Item>
+      <Item>
+        <Filename Value="../src/platform/shared/kvm_turbojpeg_static.pas" />
+        <UnitName Value="kvm_turbojpeg_static" />
       </Item>
     </Files>
     <RequiredPkgs />

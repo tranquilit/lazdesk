@@ -7,6 +7,7 @@ interface
 uses
   SysUtils,
   lazdesk.core,
+  lazdesk.metrics,
   lazdesk.render,
   lazdesk.transport,
   lazdesk.protocol,
@@ -16,6 +17,13 @@ uses
   lazdesk.input;
 
 type
+  TLdViewerMetrics = record
+    StepTime, StepInterval, SendTime, VideoTime, DecodeTime, CompositionTime,
+      DeltaTime, PresentTime, AssemblyTime: TLdTiming;
+    ReceivedBytes, SentBytes, FragmentsReceived, FullFrames, DeltaFrames,
+      PresentedFrames, AckedFrames, NackedFrames: QWord;
+  end;
+
   /// Viewer state, distinct from permission to inject input.
   TLdViewerState = (vsDisconnected, vsAuthenticating, vsConnected);
 
@@ -23,6 +31,9 @@ type
   // accepts the decoded image; input refers to that displayed sequence.
   TLdViewer = class
   private
+    fMetrics: TLdViewerMetrics;
+    fLastStepAt: QWord;
+    fHasStep: Boolean;
     fSink: ILdFrameSink;
     fConnection: ILdConnection;
     fTransport: ILdTransport;
@@ -48,6 +59,10 @@ type
     function Handle(const Msg: TLdMessage): Boolean;
     function ApplyVideo(const Msg: TLdMessage): Boolean;
   public
+    /// Owner-thread snapshot; cumulative until ResetMetrics.
+    function Metrics: TLdViewerMetrics;
+    procedure ResetMetrics;
+    function AcceleratedRegionDecode: Boolean;
     /// The sink must accept complete frames and support immediate clearing.
     constructor Create(const Sink: ILdFrameSink);
     /// Disconnect before releasing the rendering resources.
@@ -147,14 +162,21 @@ end;
 
 function TLdViewer.Send(Kind: TLdMessageKind; const Data: RawByteString): TLdStatus;
 var
+  MetricStarted: QWord;
   Wire: RawByteString;
 begin
-  if (fTransport = nil) or not fTransport.Connected then
-    Exit(lsClosed);
-  Wire := fProtocol.Pack(Kind, Data);
-  if (Wire = '') or (Length(Wire) > fTransport.MaxMessage) then
-    Exit(lsInvalid);
-  Result := fTransport.Send(Wire);
+  MetricStarted := GetTickCount64;
+  try
+    if (fTransport = nil) or not fTransport.Connected then
+      Exit(lsClosed);
+    Wire := fProtocol.Pack(Kind, Data);
+    if (Wire = '') or (Length(Wire) > fTransport.MaxMessage) then
+      Exit(lsInvalid);
+    Result := fTransport.Send(Wire);
+    if Result = lsOk then Inc(fMetrics.SentBytes, Length(Wire));
+  finally
+    ObserveTiming(fMetrics.SendTime, GetTickCount64 - MetricStarted);
+  end;
 end;
 
 procedure TLdViewer.Connect(const Transport: ILdTransport; const Token: RawByteString);
@@ -249,6 +271,7 @@ end;
 
 function TLdViewer.ApplyVideo(const Msg: TLdMessage): Boolean;
 var
+  MetricStarted, StageAt: QWord;
   E: TLdEncoded;
   U: TLdEncodedUpdate;
   F: TLdFrame;
@@ -257,48 +280,80 @@ var
   Seq, Base: QWord;
   S: TLdStatus;
 begin
-  Result := False;
-  Base := 0;
-  if Msg.Kind = mkFrame then
-  begin
-    if not UnpackEncoded(Msg.Data, E) or (E.Codec <> lcJpeg) or not E.KeyFrame then Exit;
-    Seq := E.Info.Sequence;
-    if Seq <= fLastWireSeq then Exit;
-    if (fLayout.Width <> E.Info.Width) or (fLayout.Height <> E.Info.Height) then Exit;
-    S := fDecoder.Decode(E,F);
-    if S = lsOk then S := fCompositor.Reset(F);
-  end
-  else if Msg.Kind = mkDelta then
-  begin
-    if not UnpackDelta(Msg.Data,U) or (U.Sequence <= fLastWireSeq) then Exit;
-    Seq := U.Sequence;
-    Base := U.BaseSequence;
-    SetLength(Areas, Length(U.Patches));
-    for I := 0 to High(U.Patches) do
+  MetricStarted := GetTickCount64;
+  try
+    Result := False;
+    Base := 0;
+    if Msg.Kind = mkFrame then
     begin
-      if (U.Patches[I].Encoded.Codec <> lcJpeg) or not U.Patches[I].Encoded.KeyFrame then Exit;
-      Areas[I] := U.Patches[I].Area;
-    end;
-    S := ApplyEncodedDelta(U,fDecoder,fCompositor);
-  end
-  else Exit;
-  fLastWireSeq := Seq;
-  if (S = lsOk) and fCompositor.Snapshot(F) then
-  begin
-    if (F.Info.Sequence <> Seq) or (F.Info.Width <> fLayout.Width) or (F.Info.Height <> fLayout.Height) then Exit;
-    S := DeliverFrame(fSink,F,Base,Areas);
-    if S = lsOk then
+      if not UnpackEncoded(Msg.Data, E) or (E.Codec <> lcJpeg) or not E.KeyFrame then Exit;
+      Seq := E.Info.Sequence;
+      if Seq <= fLastWireSeq then Exit;
+      if (fLayout.Width <> E.Info.Width) or (fLayout.Height <> E.Info.Height) then Exit;
+      StageAt := GetTickCount64;
+      try
+        S := fDecoder.Decode(E,F);
+      finally
+        ObserveTiming(fMetrics.DecodeTime, GetTickCount64 - StageAt);
+      end;
+      if S = lsOk then
+      begin
+        StageAt := GetTickCount64;
+        try
+          S := fCompositor.Reset(F);
+        finally
+          ObserveTiming(fMetrics.CompositionTime, GetTickCount64 - StageAt);
+        end;
+      end;
+    end
+    else if Msg.Kind = mkDelta then
     begin
-      // ACK after presentation acceptance, never after decode alone.
-      if Send(mkFrameAck,PackAck(Seq)) <> lsOk then Exit;
-      fLastSeq := Seq;
-      Exit(True);
+      if not UnpackDelta(Msg.Data,U) or (U.Sequence <= fLastWireSeq) then Exit;
+      Seq := U.Sequence;
+      Base := U.BaseSequence;
+      SetLength(Areas, Length(U.Patches));
+      for I := 0 to High(U.Patches) do
+      begin
+        if (U.Patches[I].Encoded.Codec <> lcJpeg) or not U.Patches[I].Encoded.KeyFrame then Exit;
+        Areas[I] := U.Patches[I].Area;
+      end;
+      StageAt := GetTickCount64;
+      try
+        S := ApplyEncodedDelta(U,fDecoder,fCompositor);
+      finally
+        ObserveTiming(fMetrics.DeltaTime, GetTickCount64 - StageAt);
+      end;
+    end
+    else Exit;
+    fLastWireSeq := Seq;
+    if (S = lsOk) and fCompositor.Snapshot(F) then
+    begin
+      if (F.Info.Sequence <> Seq) or (F.Info.Width <> fLayout.Width) or (F.Info.Height <> fLayout.Height) then Exit;
+      StageAt := GetTickCount64;
+      try
+        S := DeliverFrame(fSink,F,Base,Areas);
+      finally
+        ObserveTiming(fMetrics.PresentTime, GetTickCount64 - StageAt);
+      end;
+      if S = lsOk then
+      begin
+        Inc(fMetrics.PresentedFrames);
+        if Msg.Kind = mkFrame then Inc(fMetrics.FullFrames) else Inc(fMetrics.DeltaFrames);
+        // ACK after presentation acceptance, never after decode alone.
+        if Send(mkFrameAck,PackAck(Seq)) <> lsOk then Exit;
+        Inc(fMetrics.AckedFrames);
+        fLastSeq := Seq;
+        Exit(True);
+      end;
     end;
+    fLastSeq := 0;
+    fCompositor := CreateCompositor;
+    ClearFrameSink(fSink);
+    Result := Send(mkFrameNack,PackAck(Seq)) = lsOk;
+    if Result then Inc(fMetrics.NackedFrames);
+  finally
+    ObserveTiming(fMetrics.VideoTime, GetTickCount64 - MetricStarted);
   end;
-  fLastSeq := 0;
-  fCompositor := CreateCompositor;
-  ClearFrameSink(fSink);
-  Result := Send(mkFrameNack,PackAck(Seq)) = lsOk;
 end;
 
 function TLdViewer.Handle(const Msg: TLdMessage): Boolean;
@@ -348,9 +403,11 @@ begin
           not VideoFragmentSequence(Msg.Data,Seq) or (Seq <= fLastWireSeq) then Exit;
         if fAssembly.Data = '' then fAssemblyAt := GetTickCount64;
         S := ReceiveVideoFragment(fAssembly,Msg.Data,Complete,Progress);
+        if S in [lsAgain, lsOk] then Inc(fMetrics.FragmentsReceived);
         if not (S in [lsAgain,lsOk]) or (Send(mkVideoProgress,Progress) <> lsOk) then Exit;
         if S = lsOk then
         begin
+          ObserveTiming(fMetrics.AssemblyTime, GetTickCount64 - fAssemblyAt);
           fAssemblyAt := 0;
           Exit(ApplyVideo(Complete));
         end;
@@ -372,6 +429,7 @@ end;
 
 function TLdViewer.Step: TLdStatus;
 var
+  MetricStarted: QWord;
   I: Integer;
   Wire: RawByteString;
   Msg: TLdMessage;
@@ -379,39 +437,48 @@ var
 begin
   CheckOwnerOperation;
   if fState = vsDisconnected then Exit(lsClosed);
-  fBusy := True;
+  MetricStarted := GetTickCount64;
+  if fHasStep then ObserveTiming(fMetrics.StepInterval, MetricStarted - fLastStepAt);
+  fLastStepAt := MetricStarted;
+  fHasStep := True;
   try
+    fBusy := True;
     try
-      NowMs := GetTickCount64;
-      if not fConnection.Connected or not ChannelAllowed(fTransport, fAllowUnprotected) or
-        ((fState = vsAuthenticating) and (NowMs-fLastSeen > AuthTimeout)) or
-        (NowMs-fLastSeen > PeerTimeout) or ((fAssemblyAt <> 0) and (NowMs-fAssemblyAt > AssemblyTimeout)) then
-        raise ELazDesk.Create('Connection or assembly timeout');
-      for I := 1 to MaxMessagesPerStep do
-      begin
-        Result := fTransport.Receive(Wire);
-        if Result = lsAgain then Break;
-        if (Result <> lsOk) or (Length(Wire) > LDVideoChunk + LDVideoFragmentHeader + 8) or
-          not fProtocol.Unpack(Wire,Msg) or not Handle(Msg) then
-          raise ELazDesk.Create('Invalid or closed session');
-        fLastSeen := NowMs;
+      try
+        NowMs := GetTickCount64;
+        if not fConnection.Connected or not ChannelAllowed(fTransport, fAllowUnprotected) or
+          ((fState = vsAuthenticating) and (NowMs-fLastSeen > AuthTimeout)) or
+          (NowMs-fLastSeen > PeerTimeout) or ((fAssemblyAt <> 0) and (NowMs-fAssemblyAt > AssemblyTimeout)) then
+          raise ELazDesk.Create('Connection or assembly timeout');
+        for I := 1 to MaxMessagesPerStep do
+        begin
+          Result := fTransport.Receive(Wire);
+          if Result = lsOk then Inc(fMetrics.ReceivedBytes, Length(Wire));
+          if Result = lsAgain then Break;
+          if (Result <> lsOk) or (Length(Wire) > LDVideoChunk + LDVideoFragmentHeader + 8) or
+            not fProtocol.Unpack(Wire,Msg) or not Handle(Msg) then
+            raise ELazDesk.Create('Invalid or closed session');
+          fLastSeen := NowMs;
+        end;
+        if (fState = vsConnected) and (NowMs-fLastPing >= PingInterval) then
+        begin
+          Require(Send(mkHeartbeat,''),'Heartbeat');
+          fLastPing := NowMs;
+        end;
+        Result := lsOk;
+      except
+        on E: Exception do
+        begin
+          fLastError := 'Viewer operation failed: ' + E.ClassName;
+          DisconnectInternal;
+          Result := lsClosed;
+        end;
       end;
-      if (fState = vsConnected) and (NowMs-fLastPing >= PingInterval) then
-      begin
-        Require(Send(mkHeartbeat,''),'Heartbeat');
-        fLastPing := NowMs;
-      end;
-      Result := lsOk;
-    except
-      on E: Exception do
-      begin
-        fLastError := 'Viewer operation failed: ' + E.ClassName;
-        DisconnectInternal;
-        Result := lsClosed;
-      end;
+    finally
+      fBusy := False;
     end;
   finally
-    fBusy := False;
+    ObserveTiming(fMetrics.StepTime, GetTickCount64 - MetricStarted);
   end;
 end;
 
@@ -490,6 +557,27 @@ begin
   Text := fClipboardText;
   fClipboardReady := False;
   fClipboardText := '';
+end;
+
+function TLdViewer.Metrics: TLdViewerMetrics;
+begin
+  CheckOwnerOperation;
+  Result := fMetrics;
+end;
+
+procedure TLdViewer.ResetMetrics;
+begin
+  CheckOwnerOperation;
+  fMetrics := Default(TLdViewerMetrics);
+  fHasStep := False;
+end;
+
+function TLdViewer.AcceleratedRegionDecode: Boolean;
+var
+  Decoder: ILdRegionDecoder;
+begin
+  CheckOwnerOperation;
+  Result := Supports(fDecoder, ILdRegionDecoder, Decoder) and Decoder.CanDecodeRegions;
 end;
 
 end.

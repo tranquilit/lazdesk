@@ -2,8 +2,11 @@ unit kvm_turbojpeg_static;
 
 {$mode objfpc}
 {$H+}
+{$I kvm_build.inc}
 
 interface
+
+{$IFDEF KVM_TURBOJPEG_LINKED}
 
 uses
   ctypes;
@@ -39,6 +42,8 @@ function KvmTjHeader(Handle: Pointer; Buffer: PByte; Size: culong; out W, H, Sub
 /// Linked TurboJPEG binding decoding JPEG pixels.
 function KvmTjDecompress(Handle: Pointer; Buffer: PByte; Size: culong; Pixels: PByte; W, Pitch, H,
   PixelFormat, Flags: cint): cint; cdecl; external name 'tjDecompress2';
+
+{$ENDIF}
 
 implementation
 

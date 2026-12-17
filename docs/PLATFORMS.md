@@ -13,6 +13,9 @@ compatibility claims** for this rewrite.
 | Linux Wayland | Portal + PipeWire bridge, portal input | Consent/capabilities vary by compositor; portal chooses authorized surface, reauthorization may be required to change monitors |
 | macOS | Existing ScreenCaptureKit bridge / CoreGraphics input | Screen recording + Accessibility permission; native guard cannot prove unlock, so default facade fails closed; explicit verified host attestation is needed until a suitable guard is implemented |
 
+TurboJPEG can be linked statically without changing any capture or native bridge
+profile. See [Static TurboJPEG](TURBOJPEG.md).
+
 For Wayland, build the existing bridges in `native/linux` and `native/session`.
 The latter is **not required for X11**. Other optional native bridges use the
 build scripts in `native/windows`, `native/macos`, `native/codec`. Place the

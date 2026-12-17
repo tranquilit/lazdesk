@@ -4,3 +4,8 @@
 {$IFDEF KVM_STANDALONE}
 {$I kvm_standalone_features.inc}
 {$ENDIF}
+
+{ JPEG linkage is independent of other native modules. Keep legacy standalone. }
+{$IF DEFINED(LAZDESK_TURBOJPEG_STATIC) OR DEFINED(KVM_STANDALONE)}
+{$DEFINE KVM_TURBOJPEG_LINKED}
+{$ENDIF}

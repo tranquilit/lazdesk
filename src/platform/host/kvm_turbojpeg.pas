@@ -4,8 +4,8 @@ unit kvm_turbojpeg;
 {$H+}
 {$I ../shared/kvm_build.inc}
 
-// TurboJPEG classic API. Standalone uses a real static archive; the Default
-// profile keeps dynamic loading. No extraction and no slow encoder fallback.
+// TurboJPEG classic API: opt-in static archive or dynamic loading.
+// The JPEG backend selection and software fallback are owned by the codec.
 
 interface
 
@@ -51,7 +51,7 @@ type
 implementation
 
 uses
-  {$IFDEF KVM_STANDALONE}
+  {$IFDEF KVM_TURBOJPEG_LINKED}
   kvm_turbojpeg_static,
   {$ENDIF}
   lazdesk.core;
@@ -64,7 +64,7 @@ const
   TJFLAG_NOREALLOC = 1024;
 
 constructor TTurboJpegEncoder.Create;
-{$IFNDEF KVM_STANDALONE}
+{$IFNDEF KVM_TURBOJPEG_LINKED}
 const
   {$IFDEF WINDOWS}
   Candidates: array[0..1] of string = ('turbojpeg.dll', 'libturbojpeg.dll');
@@ -85,7 +85,7 @@ begin
   inherited Create;
   FLibrary := NilHandle;
   FHandle := nil;
-  {$IFDEF KVM_STANDALONE}
+  {$IFDEF KVM_TURBOJPEG_LINKED}
   FInit := @KvmTjInitCompress;
   FDestroy := @KvmTjDestroy;
   FBufferSize := @KvmTjBufSize;

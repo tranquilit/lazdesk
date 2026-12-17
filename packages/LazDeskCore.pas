@@ -37,6 +37,7 @@ uses
   kvm_wire,
   kvm_jpeg_guard,
   kvm_turbojpeg,
-  kvm_turbojpeg_decode;
+  kvm_turbojpeg_decode,
+  kvm_turbojpeg_static;
 implementation
 end.

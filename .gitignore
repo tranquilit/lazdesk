@@ -14,3 +14,5 @@
 *.pem
 *.crt
 __pycache__/
+/native/static/*/
+/dist/

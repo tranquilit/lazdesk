@@ -1,11 +1,12 @@
 # Native build archives
 
-`build/build_standalone.py` creates a subdirectory here for each CPU/OS target.
-It contains `.a` archives, intermediate `.o` objects, `.inc` linkage files,
-and the build manifest. These files do **not** belong on the target machine.
-Never reuse an archive built for a different OS, CPU, or compiler.
+Run `python3 tools/build_turbojpeg.py --help` from the repository root.
+This adapts the original LazDesk standalone builder to prepare **only
+TurboJPEG**, independently of the other native bridges. The target directory
+contains native archives, generated FPC linkage include, smoke tests and
+manifest. See [static TurboJPEG](../../docs/TURBOJPEG.md).
 
-No precompiled third-party libraries are included with these sources.
-Archives are built or copied on the build machine from the project's native
-sources and the selected TurboJPEG library.
-A `.dll.a` import archive is **not** a self-contained static library.
+Nothing generated here belongs on the target machine. Never reuse archives
+from a different OS, CPU or incompatible compiler/CRT. No precompiled
+third-party libraries are included in the source delivery. A DLL import
+archive is not a static implementation.

@@ -50,6 +50,8 @@ var
   P: TLdPeers;
   S: TLdStatus;
   Text: RawByteString;
+  SM: TLdSharingMetrics;
+  VM: TLdViewerMetrics;
 
 procedure Pump;
 begin
@@ -88,6 +90,22 @@ begin
       if Latest.Snapshot(F) then Break;
     until GetTickCount64>=Deadline;
     Check(Latest.Snapshot(F),'Initial image missing');
+    Pump;
+    SM := Sharing.Metrics;
+    VM := Viewer.Metrics;
+    P := Sharing.Peers;
+    Check((SM.StepTime.Count > 0) and (SM.CapturedFrames > 0) and
+      (SM.AckedFrames > 0) and (SM.SentBytes > 0), 'Sharing metrics');
+    Check((VM.PresentedFrames > 0) and (VM.DecodeTime.Count > 0) and
+      (VM.ReceivedBytes > 0), 'Viewer metrics');
+    Check((Length(P) = 1) and (P[0].Metrics.AckedFrames > 0), 'Peer metrics');
+    Sharing.ResetMetrics;
+    Viewer.ResetMetrics;
+    SM := Sharing.Metrics;
+    VM := Viewer.Metrics;
+    P := Sharing.Peers;
+    Check((SM.StepTime.Count = 0) and (VM.PresentedFrames = 0) and
+      (P[0].Metrics.AckedFrames = 0), 'Metrics reset');
     E := Default(TLdInputEvent);
     E.Kind := ikButton;
     E.Code := 1;

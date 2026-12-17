@@ -15,7 +15,7 @@ NATIVE = ['platform.native']
 EXT = ['recording','codec.h264']
 CORE = sorted(n[8:] for n in UNIT_PATHS if n.startswith('lazdesk.') and
               n[8:] not in NETWORK+LCL+NATIVE+EXT+['full'])
-JPEG_NATIVE = ['@kvm_frame','@kvm_wire','@kvm_jpeg_guard','@kvm_turbojpeg','@kvm_turbojpeg_decode']
+JPEG_NATIVE = ['@kvm_frame','@kvm_wire','@kvm_jpeg_guard','@kvm_turbojpeg','@kvm_turbojpeg_decode','@kvm_turbojpeg_static']
 PACKAGES = {
     'LazDeskCore': (CORE+JPEG_NATIVE, [], ['shared','host','viewer']),
     'LazDeskNative': (NATIVE+['@kvm_session_linux'], ['LazDeskCore'], ['shared','host']),
@@ -60,6 +60,11 @@ for name, (units, deps, platform_paths) in PACKAGES.items():
     directories.update(ROOT/'src/platform'/v for v in platform_paths)
     node(paths, 'OtherUnitFiles', ';'.join('../'+d.relative_to(ROOT).as_posix() for d in sorted(directories)))
     node(paths, 'UnitOutputDirectory', f'lib/{name}/$(TargetCPU)-$(TargetOS)')
+
+    if name == 'LazDeskCore':
+        native = '../native/static/$(TargetCPU)-$(TargetOS)'
+        node(paths, 'IncludeFiles', native)
+        node(paths, 'Libraries', native)
 
     files = node(p, 'Files')
     for u in units:

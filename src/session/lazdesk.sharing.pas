@@ -7,6 +7,7 @@ interface
 uses
   SysUtils,
   lazdesk.core,
+  lazdesk.metrics,
   lazdesk.options,
   lazdesk.capture,
   lazdesk.desktop,
@@ -23,6 +24,20 @@ uses
   lazdesk.audit;
 
 type
+  TLdPeerMetrics = record
+    AckTime: TLdTiming;
+    FullFrames, DeltaFrames, AckedFrames, NackedFrames, FragmentsSent,
+      SentBytes, SendRetries: QWord;
+  end;
+
+  TLdSharingMetrics = record
+    StepTime, StepInterval, GuardTime, AuditTime, SendTime, ReadTime,
+      FlushTime, ScheduleTime, AcquireTime, CaptureTime, TileTime,
+      EncodeTime, SelectionTime, PreviewTime, InputTime, AckTime: TLdTiming;
+    CapturedFrames, VideoFrames, FullFrames, DeltaFrames, AckedFrames,
+      NackedFrames, FragmentsSent, SentBytes, SendRetries, CaptureAgain: QWord;
+  end;
+
   /// Sharing lifecycle, independent of the operation result TLdStatus.
   // Created is the zero-initialized state; Stopped, Revoked and Failed are terminal.
   TLdSharingStatus = (lssCreated, lssStarting, lssRunning, lssPaused,
@@ -35,6 +50,8 @@ type
   /// Read-only peer summary; IDs are never reused by a sharing instance.
   TLdPeerInfo = record
     ID: QWord;
+    Metrics: TLdPeerMetrics;
+    WaitingAck: Boolean;
     Identity, AuditFile: string;
     Authenticated, ControlRequested, ControlEnabled: Boolean;
     Permissions: TLdPermissions;
@@ -45,6 +62,8 @@ type
   { Internal session state. No public factory or independent lifecycle. }
   TLdSharePeer = class
     ID, Base, Cancelled, Epoch, LayoutEpoch, LastSeen, LastPing, Started, LastFull, TransferAt: QWord;
+    Metrics: TLdPeerMetrics;
+    MetricTransferAt: QWord;
     Connection: ILdConnection;
     Transport: ILdTransport;
     Auth: ILdAuthenticator;
@@ -63,6 +82,9 @@ type
   // authenticated identity. Callbacks must not mutate or destroy the sharing.
   TLdSharing = class
   private
+    fMetrics: TLdSharingMetrics;
+    fLastStepAt: QWord;
+    fHasStep: Boolean;
     fOptions: TLdOptions;
     fServices: TLdDesktopServices;
     fSource: ILdCapture;
@@ -115,6 +137,11 @@ type
     function GetClientCount: Integer;
     procedure SetAuditDirectory(const Value: string);
   public
+    /// Owner-thread snapshot; cumulative until ResetMetrics.
+    function Metrics: TLdSharingMetrics;
+    procedure ResetMetrics;
+    function CaptureBackend: string;
+    function JpegBackend: string;
     /// Native backend is opened by Start; link lazdesk.platform.native.
     constructor Create(const Options: TLdOptions); overload;
     /// Explicit host-supplied source and services, e.g. synthetic tests.
@@ -348,20 +375,26 @@ end;
 
 function TLdSharing.AccessAllowed: Boolean;
 var
+  MetricStarted: QWord;
   S: TLdStatus;
   Reason: string;
 begin
-  Result := False;
-  if not (Status in [lssStarting, lssRunning, lssPaused]) or
-    (fRevocation = nil) or fRevocation.Revoked(Reason) then
-    Exit;
-  if fGuard = nil then
-    Exit(fTrustedSource);
-  S := fGuard.CheckAccess;
-  if S = lsOk then
-    Exit(True);
-  if (S = lsUnsupported) and Assigned(fVerifyDesktop) then
-    Result := fVerifyDesktop();
+  MetricStarted := GetTickCount64;
+  try
+    Result := False;
+    if not (Status in [lssStarting, lssRunning, lssPaused]) or
+      (fRevocation = nil) or fRevocation.Revoked(Reason) then
+      Exit;
+    if fGuard = nil then
+      Exit(fTrustedSource);
+    S := fGuard.CheckAccess;
+    if S = lsOk then
+      Exit(True);
+    if (S = lsUnsupported) and Assigned(fVerifyDesktop) then
+      Result := fVerifyDesktop();
+  finally
+    ObserveTiming(fMetrics.GuardTime, GetTickCount64 - MetricStarted);
+  end;
 end;
 
 function TLdSharing.IndexOf(ID: QWord): Integer;
@@ -373,27 +406,55 @@ begin
 end;
 
 function TLdSharing.Log(P: TLdSharePeer; const EventName, Actor, Detail, Outcome: string): Boolean;
+var
+  MetricStarted: QWord;
 begin
-  Result := (P.Audit <> nil) and P.Audit.Append(EventName, Actor, Detail, Outcome);
-  if not Result then
-  begin
-    fLastError := 'Local audit write failed';
-    P.Dead := True;
-    if P.Transport <> nil then
-      AbortTransport(P.Transport);
+  MetricStarted := GetTickCount64;
+  try
+    Result := (P.Audit <> nil) and P.Audit.Append(EventName, Actor, Detail, Outcome);
+    if not Result then
+    begin
+      fLastError := 'Local audit write failed';
+      P.Dead := True;
+      if P.Transport <> nil then
+        AbortTransport(P.Transport);
+    end;
+  finally
+    ObserveTiming(fMetrics.AuditTime, GetTickCount64 - MetricStarted);
   end;
 end;
 
 function TLdSharing.Send(P: TLdSharePeer; Kind: TLdMessageKind; const Data: RawByteString): TLdStatus;
 var
+  MetricStarted: QWord;
   Wire: RawByteString;
 begin
-  if P.Dead then
-    Exit(lsClosed);
-  Wire := fProtocol.Pack(Kind, Data);
-  if (Wire = '') or (Length(Wire) > P.Transport.MaxMessage) then
-    Exit(lsInvalid);
-  Result := P.Transport.Send(Wire);
+  MetricStarted := GetTickCount64;
+  try
+    if P.Dead then
+      Exit(lsClosed);
+    Wire := fProtocol.Pack(Kind, Data);
+    if (Wire = '') or (Length(Wire) > P.Transport.MaxMessage) then
+      Exit(lsInvalid);
+    Result := P.Transport.Send(Wire);
+    if Result = lsOk then
+    begin
+      Inc(fMetrics.SentBytes, Length(Wire));
+      Inc(P.Metrics.SentBytes, Length(Wire));
+      if Kind = mkVideoFragment then
+      begin
+        Inc(fMetrics.FragmentsSent);
+        Inc(P.Metrics.FragmentsSent);
+      end;
+    end
+    else if Result in [lsAgain, lsFull] then
+    begin
+      Inc(fMetrics.SendRetries);
+      Inc(P.Metrics.SendRetries);
+    end;
+  finally
+    ObserveTiming(fMetrics.SendTime, GetTickCount64 - MetricStarted);
+  end;
 end;
 
 function TLdSharing.ReleaseControl(const Reason: string): Boolean;
@@ -852,6 +913,8 @@ begin
   for I := 0 to High(fPeers) do
   begin
     Result[I].ID := fPeers[I].ID;
+    Result[I].Metrics := fPeers[I].Metrics;
+    Result[I].WaitingAck := fPeers[I].WaitingAck;
     Result[I].Identity := fPeers[I].Identity;
     Result[I].AuditFile := fPeers[I].Audit.FileName;
     Result[I].Authenticated := fPeers[I].Accepted;
@@ -929,6 +992,7 @@ var
   end;
   function InjectOne(const Value: TLdInputEvent): Boolean;
   var V: TLdInputEvent;
+    StageAt: QWord;
   begin
     Result := False;
     V := Value;
@@ -952,7 +1016,14 @@ var
     if not CanInput then
       S := lsDenied
     else
-      S := fServices.Input.Inject(V);
+    begin
+      StageAt := GetTickCount64;
+      try
+        S := fServices.Input.Inject(V);
+      finally
+        ObserveTiming(fMetrics.InputTime, GetTickCount64 - StageAt);
+      end;
+    end;
     if S = lsOk then
       Result := Log(P, Kind, 'remote', Detail, 'injected')
     else
@@ -1016,6 +1087,18 @@ begin
             P.Dead := True
           else
           begin
+            ObserveTiming(fMetrics.AckTime, GetTickCount64 - P.MetricTransferAt);
+            ObserveTiming(P.Metrics.AckTime, fMetrics.AckTime.LastMs);
+            if Msg.Kind = mkFrameAck then
+            begin
+              Inc(fMetrics.AckedFrames);
+              Inc(P.Metrics.AckedFrames);
+            end
+            else
+            begin
+              Inc(fMetrics.NackedFrames);
+              Inc(P.Metrics.NackedFrames);
+            end;
             if Msg.Kind = mkFrameAck then P.Base := Seq else P.Base := 0;
             P.Transfer := Default(TLdVideoTransfer);
             P.WaitingAck := False;
@@ -1086,119 +1169,154 @@ end;
 
 procedure TLdSharing.ReadPeer(P: TLdSharePeer);
 var
+  MetricStarted: QWord;
   I: Integer;
   Wire: RawByteString;
   Msg: TLdMessage;
   S: TLdStatus;
   NowMs: QWord;
 begin
-  NowMs := GetTickCount64;
-  if P.Dead or not P.Connection.Connected or not ChannelAllowed(P.Transport, fOptions.AllowUnprotected) or
-    (not P.Accepted and (NowMs-P.Started > AuthTimeout)) or
-    (NowMs-P.LastSeen > PeerTimeout) or (P.WaitingAck and (NowMs-P.TransferAt > FrameTimeout)) then
-  begin
-    P.Dead := True;
-    Exit;
-  end;
-  for I := 1 to MaxMessagesPerStep do
-  begin
-    S := P.Transport.Receive(Wire);
-    if S = lsAgain then Break;
-    if (S <> lsOk) or (Length(Wire) > 65536 + 32) or not fProtocol.Unpack(Wire, Msg) then
+  MetricStarted := GetTickCount64;
+  try
+    NowMs := GetTickCount64;
+    if P.Dead or not P.Connection.Connected or not ChannelAllowed(P.Transport, fOptions.AllowUnprotected) or
+      (not P.Accepted and (NowMs-P.Started > AuthTimeout)) or
+      (NowMs-P.LastSeen > PeerTimeout) or (P.WaitingAck and (NowMs-P.TransferAt > FrameTimeout)) then
     begin
       P.Dead := True;
-      Break;
+      Exit;
     end;
-    P.LastSeen := NowMs;
-    Handle(P, Msg);
-    if P.Dead then Break;
-  end;
-  if not P.Dead and P.Accepted and (NowMs-P.LastPing >= PingInterval) then
-  begin
-    P.LastPing := NowMs;
-    if Send(P, mkHeartbeat, '') <> lsOk then P.Dead := True;
+    for I := 1 to MaxMessagesPerStep do
+    begin
+      S := P.Transport.Receive(Wire);
+      if S = lsAgain then Break;
+      if (S <> lsOk) or (Length(Wire) > 65536 + 32) or not fProtocol.Unpack(Wire, Msg) then
+      begin
+        P.Dead := True;
+        Break;
+      end;
+      P.LastSeen := NowMs;
+      Handle(P, Msg);
+      if P.Dead then Break;
+    end;
+    if not P.Dead and P.Accepted and (NowMs-P.LastPing >= PingInterval) then
+    begin
+      P.LastPing := NowMs;
+      if Send(P, mkHeartbeat, '') <> lsOk then P.Dead := True;
+    end;
+  finally
+    ObserveTiming(fMetrics.ReadTime, GetTickCount64 - MetricStarted);
   end;
 end;
 
 procedure TLdSharing.FlushPeer(P: TLdSharePeer);
 var
+  MetricStarted: QWord;
   Body: RawByteString;
   Offset, I: Integer;
   S: TLdStatus;
 begin
-  if P.Dead or not P.Accepted or not AccessAllowed then Exit;
-  if P.Epoch <> fEpoch then
-  begin
-    S := Send(P, mkDesktopEpoch, PackAck(fEpoch));
-    if S in [lsAgain, lsFull] then Exit;
-    if S <> lsOk then begin P.Dead := True; Exit; end;
-    P.Epoch := fEpoch;
-  end;
-  if (Status <> lssRunning) then Exit;
-  if ValidFrame(fFrame) and (P.LayoutEpoch <> fEpoch) then
-  begin
-    S := Send(P, mkDisplayLayout, lazdesk.serialization.PackDisplayLayout(fLayout));
-    if S in [lsAgain, lsFull] then Exit;
-    if S <> lsOk then begin P.Dead := True; Exit; end;
-    P.LayoutEpoch := fEpoch;
-  end;
-  if not P.WaitingAck or (P.LayoutEpoch <> fEpoch) then Exit;
-  for I := 1 to LDVideoWindow do
-  begin
-    if not AccessAllowed then Exit;
-    S := NextVideoFragment(P.Transfer, Body, Offset);
-    if S = lsAgain then Exit;
-    if S <> lsOk then begin P.Dead := True; Exit; end;
-    S := Send(P, mkVideoFragment, Body);
-    if S in [lsAgain,lsFull] then Exit;
-    if S <> lsOk then begin P.Dead := True; Exit; end;
-    P.Transfer.Sent := Offset;
+  MetricStarted := GetTickCount64;
+  try
+    if P.Dead or not P.Accepted or not AccessAllowed then Exit;
+    if P.Epoch <> fEpoch then
+    begin
+      S := Send(P, mkDesktopEpoch, PackAck(fEpoch));
+      if S in [lsAgain, lsFull] then Exit;
+      if S <> lsOk then begin P.Dead := True; Exit; end;
+      P.Epoch := fEpoch;
+    end;
+    if (Status <> lssRunning) then Exit;
+    if ValidFrame(fFrame) and (P.LayoutEpoch <> fEpoch) then
+    begin
+      S := Send(P, mkDisplayLayout, lazdesk.serialization.PackDisplayLayout(fLayout));
+      if S in [lsAgain, lsFull] then Exit;
+      if S <> lsOk then begin P.Dead := True; Exit; end;
+      P.LayoutEpoch := fEpoch;
+    end;
+    if not P.WaitingAck or (P.LayoutEpoch <> fEpoch) then Exit;
+    for I := 1 to LDVideoWindow do
+    begin
+      if not AccessAllowed then Exit;
+      S := NextVideoFragment(P.Transfer, Body, Offset);
+      if S = lsAgain then Exit;
+      if S <> lsOk then begin P.Dead := True; Exit; end;
+      S := Send(P, mkVideoFragment, Body);
+      if S in [lsAgain,lsFull] then Exit;
+      if S <> lsOk then begin P.Dead := True; Exit; end;
+      P.Transfer.Sent := Offset;
+    end;
+  finally
+    ObserveTiming(fMetrics.FlushTime, GetTickCount64 - MetricStarted);
   end;
 end;
 
 procedure TLdSharing.SchedulePeer(P: TLdSharePeer; NowMs: QWord);
 var
+  MetricStarted, StageAt: QWord;
   D: TLdEncodedUpdate;
   E: TLdEncoded;
   Data: RawByteString;
   S: TLdStatus;
   Kind: TLdMessageKind;
 begin
-  if P.Dead or not P.Accepted or (Status <> lssRunning) or (P.Epoch <> fEpoch) or (P.LayoutEpoch <> fEpoch) or P.WaitingAck or
-    (NowMs-fCaptureAt > 1000) or not ValidFrame(fFrame) or (P.Base = fFrame.Info.Sequence) then Exit;
-  S := lsFull;
-  if fOptions.EnableDelta and (P.Base <> 0) and (NowMs-P.LastFull < fOptions.KeyFrameInterval) then
-    S := TileDelta(fTiles, P.Base, LDMaxPayload-8, D);
-  if S = lsAgain then Exit;
-  if S = lsOk then
-  begin
-    Data := PackDelta(D);
-    Kind := mkDelta;
-  end
-  else
-  begin
-    Kind := mkFrame;
-    if fFull = '' then
+  MetricStarted := GetTickCount64;
+  try
+    if P.Dead or not P.Accepted or (Status <> lssRunning) or (P.Epoch <> fEpoch) or (P.LayoutEpoch <> fEpoch) or P.WaitingAck or
+      (NowMs-fCaptureAt > 1000) or not ValidFrame(fFrame) or (P.Base = fFrame.Info.Sequence) then Exit;
+    S := lsFull;
+    if fOptions.EnableDelta and (P.Base <> 0) and (NowMs-P.LastFull < fOptions.KeyFrameInterval) then
+      S := TileDelta(fTiles, P.Base, LDMaxPayload-8, D);
+    if S = lsAgain then Exit;
+    if S = lsOk then
     begin
-      Require(fEncoder.Encode(fFrame,E), 'JPEG encoding');
-      fFull := PackEncoded(E);
+      Data := PackDelta(D);
+      Kind := mkDelta;
+    end
+    else
+    begin
+      Kind := mkFrame;
+      if fFull = '' then
+      begin
+        StageAt := GetTickCount64;
+        try
+          Require(fEncoder.Encode(fFrame,E), 'JPEG encoding');
+        finally
+          ObserveTiming(fMetrics.EncodeTime, GetTickCount64 - StageAt);
+        end;
+        fFull := PackEncoded(E);
+      end;
+      Data := fFull;
     end;
-    Data := fFull;
+    if (Data = '') or (Length(Data) > LDMaxVideoBody) then
+      raise ELazDesk.Create('Encoded video exceeds bounded transfer size');
+    if BeginVideoTransfer(Kind, fFrame.Info.Sequence, Data, P.Transport.MaxMessage, P.Transfer) <> lsOk then
+    begin
+      P.Dead := True;
+      Exit;
+    end;
+    if Kind = mkFrame then P.LastFull := NowMs;
+    if Kind = mkFrame then
+    begin
+      Inc(fMetrics.FullFrames);
+      Inc(P.Metrics.FullFrames);
+    end
+    else
+    begin
+      Inc(fMetrics.DeltaFrames);
+      Inc(P.Metrics.DeltaFrames);
+    end;
+    P.MetricTransferAt := GetTickCount64;
+    P.WaitingAck := True;
+    P.TransferAt := NowMs;
+  finally
+    ObserveTiming(fMetrics.ScheduleTime, GetTickCount64 - MetricStarted);
   end;
-  if (Data = '') or (Length(Data) > LDMaxVideoBody) then
-    raise ELazDesk.Create('Encoded video exceeds bounded transfer size');
-  if BeginVideoTransfer(Kind, fFrame.Info.Sequence, Data, P.Transport.MaxMessage, P.Transfer) <> lsOk then
-  begin
-    P.Dead := True;
-    Exit;
-  end;
-  if Kind = mkFrame then P.LastFull := NowMs;
-  P.WaitingAck := True;
-  P.TransferAt := NowMs;
 end;
 
 function TLdSharing.Acquire(NowMs: QWord; NeedVideo: Boolean): TLdStatus;
 var
+  MetricStarted, StageAt: QWord;
   Sample: TLdCaptureSample;
   F, Patch, PreviewFrame: TLdFrame;
   A, PreviewArea, CursorRect: TLdRect;
@@ -1208,75 +1326,108 @@ var
   Period, PreviewMonitor, W, H, PreviewRate: Integer;
   PreviewDue, VideoDue: Boolean;
 begin
-  PreviewRate := fOptions.FPS;
-  if fPreviewIndependent then PreviewRate := fPreviewFPS;
-  PreviewDue := (fPreview <> nil) and (NowMs >= fNextPreview);
-  VideoDue := NeedVideo and (NowMs >= fNextCapture);
-  if not (PreviewDue or VideoDue) then Exit(lsAgain);
-  Result := AcquireSample(fSource, Sample, Assigned(fVerifyDesktop));
-  if Result <> lsOk then Exit;
-  if not AccessAllowed then Exit(lsDenied);
-  if (Length(Sample.Layout.Items) = 0) and (fOptions.Monitor = 0) and
-    ((fSource.Backend = 'gdi') or (fSource.Backend = 'dxgi') or (fSource.Backend = 'x11')) then Exit(lsUnsupported);
-  if (fRevision <> nil) and (Sample.DesktopRevision <> fNativeRevision) then
-  begin
-    fNativeRevision := Sample.DesktopRevision;
-    Invalidate('native desktop revision changed');
+  MetricStarted := GetTickCount64;
+  try
+    PreviewRate := fOptions.FPS;
+    if fPreviewIndependent then PreviewRate := fPreviewFPS;
+    PreviewDue := (fPreview <> nil) and (NowMs >= fNextPreview);
+    VideoDue := NeedVideo and (NowMs >= fNextCapture);
+    if not (PreviewDue or VideoDue) then Exit(lsAgain);
+    StageAt := GetTickCount64;
+    try
+      Result := AcquireSample(fSource, Sample, Assigned(fVerifyDesktop));
+    finally
+      ObserveTiming(fMetrics.CaptureTime, GetTickCount64 - StageAt);
+    end;
+    if Result = lsAgain then Inc(fMetrics.CaptureAgain);
+    if Result <> lsOk then Exit;
+    Inc(fMetrics.CapturedFrames);
+    if not AccessAllowed then Exit(lsDenied);
+    if (Length(Sample.Layout.Items) = 0) and (fOptions.Monitor = 0) and
+      ((fSource.Backend = 'gdi') or (fSource.Backend = 'dxgi') or (fSource.Backend = 'x11')) then Exit(lsUnsupported);
+    if (fRevision <> nil) and (Sample.DesktopRevision <> fNativeRevision) then
+    begin
+      fNativeRevision := Sample.DesktopRevision;
+      Invalidate('native desktop revision changed');
+    end;
+    if not fOptions.IncludeCursor and (capCursorEmbedded in fSource.Capabilities) then
+      Exit(lsUnsupported);
+    if fOptions.IncludeCursor and not (capCursorEmbedded in fSource.Capabilities) and
+      (fServices.Cursor <> nil) and (fServices.Cursor.ReadCursor(C) = lsOk) then
+    begin
+      S := CursorPatch(Sample.Frame,C,CursorRect,Patch);
+      if S = lsOk then Require(ApplyPatch(Sample.Frame,CursorRect,Patch),'cursor overlay');
+    end;
+    if ValidDisplayLayout(fSourceLayout) and
+       not SameDisplayLayout(fSourceLayout, Sample.Layout) then
+      Invalidate('source display layout changed');
+    fSourceLayout := Sample.Layout;
+    if PreviewDue then
+    begin
+      PreviewMonitor := fOptions.Monitor; W := fOptions.MaxWidth; H := fOptions.MaxHeight;
+      if fPreviewIndependent then begin PreviewMonitor := fPreviewMonitor; W := fPreviewW; H := fPreviewH; end;
+      S := SelectFrame(Sample,PreviewMonitor,W,H,PreviewFrame,PreviewArea);
+      if (S = lsOk) and AccessAllowed then
+      begin
+        StageAt := GetTickCount64;
+        try
+          S := fPreview.Consume(PreviewFrame);
+        finally
+          ObserveTiming(fMetrics.PreviewTime, GetTickCount64 - StageAt);
+        end;
+      end;
+      if S <> lsOk then ClearFrameSink(fPreview);
+      fNextPreview := NowMs + QWord(Max(1,1000 div PreviewRate));
+    end;
+    if not VideoDue then Exit(lsOk);
+    StageAt := GetTickCount64;
+    try
+      S := SelectFrame(Sample, fOptions.Monitor, fOptions.MaxWidth,
+      fOptions.MaxHeight, F, A, Layout);
+    finally
+      ObserveTiming(fMetrics.SelectionTime, GetTickCount64 - StageAt);
+    end;
+    if S <> lsOk then
+    begin
+      Invalidate('selection unavailable');
+      fNextCapture := NowMs + 250;
+      Exit(lsAgain);
+    end;
+    if ValidFrame(fFrame) and ((fFrame.Info.Width <> F.Info.Width) or (fFrame.Info.Height <> F.Info.Height) or
+      (fArea.X <> A.X) or (fArea.Y <> A.Y) or (fArea.W <> A.W) or (fArea.H <> A.H) or
+      (fSourceW <> Sample.Frame.Info.Width) or (fSourceH <> Sample.Frame.Info.Height) or
+      not SameDisplayLayout(fLayout, Layout)) then
+      Invalidate('capture geometry changed');
+    Inc(fSeq);
+    F.Info.Sequence := fSeq;
+    fFrame := F;
+    fCaptureAt := NowMs;
+    fFull := '';
+    fArea := A;
+    fSourceW := Sample.Frame.Info.Width;
+    fSourceH := Sample.Frame.Info.Height;
+    fLayout := Layout;
+    if fOptions.EnableDelta then
+    begin
+      StageAt := GetTickCount64;
+      try
+        Require(fCache.Update(F,fEncoder,fTiles),'tile cache');
+      finally
+        ObserveTiming(fMetrics.TileTime, GetTickCount64 - StageAt);
+      end;
+    end;
+    Inc(fMetrics.VideoFrames);
+    Period := Max(1,1000 div fOptions.FPS);
+    fNextCapture := NowMs + QWord(Period);
+    Result := lsOk;
+  finally
+    ObserveTiming(fMetrics.AcquireTime, GetTickCount64 - MetricStarted);
   end;
-  if not fOptions.IncludeCursor and (capCursorEmbedded in fSource.Capabilities) then
-    Exit(lsUnsupported);
-  if fOptions.IncludeCursor and not (capCursorEmbedded in fSource.Capabilities) and
-    (fServices.Cursor <> nil) and (fServices.Cursor.ReadCursor(C) = lsOk) then
-  begin
-    S := CursorPatch(Sample.Frame,C,CursorRect,Patch);
-    if S = lsOk then Require(ApplyPatch(Sample.Frame,CursorRect,Patch),'cursor overlay');
-  end;
-  if ValidDisplayLayout(fSourceLayout) and
-     not SameDisplayLayout(fSourceLayout, Sample.Layout) then
-    Invalidate('source display layout changed');
-  fSourceLayout := Sample.Layout;
-  if PreviewDue then
-  begin
-    PreviewMonitor := fOptions.Monitor; W := fOptions.MaxWidth; H := fOptions.MaxHeight;
-    if fPreviewIndependent then begin PreviewMonitor := fPreviewMonitor; W := fPreviewW; H := fPreviewH; end;
-    S := SelectFrame(Sample,PreviewMonitor,W,H,PreviewFrame,PreviewArea);
-    if (S = lsOk) and AccessAllowed then
-      S := fPreview.Consume(PreviewFrame);
-    if S <> lsOk then ClearFrameSink(fPreview);
-    fNextPreview := NowMs + QWord(Max(1,1000 div PreviewRate));
-  end;
-  if not VideoDue then Exit(lsOk);
-  S := SelectFrame(Sample, fOptions.Monitor, fOptions.MaxWidth,
-    fOptions.MaxHeight, F, A, Layout);
-  if S <> lsOk then
-  begin
-    Invalidate('selection unavailable');
-    fNextCapture := NowMs + 250;
-    Exit(lsAgain);
-  end;
-  if ValidFrame(fFrame) and ((fFrame.Info.Width <> F.Info.Width) or (fFrame.Info.Height <> F.Info.Height) or
-    (fArea.X <> A.X) or (fArea.Y <> A.Y) or (fArea.W <> A.W) or (fArea.H <> A.H) or
-    (fSourceW <> Sample.Frame.Info.Width) or (fSourceH <> Sample.Frame.Info.Height) or
-    not SameDisplayLayout(fLayout, Layout)) then
-    Invalidate('capture geometry changed');
-  Inc(fSeq);
-  F.Info.Sequence := fSeq;
-  fFrame := F;
-  fCaptureAt := NowMs;
-  fFull := '';
-  fArea := A;
-  fSourceW := Sample.Frame.Info.Width;
-  fSourceH := Sample.Frame.Info.Height;
-  fLayout := Layout;
-  if fOptions.EnableDelta then
-    Require(fCache.Update(F,fEncoder,fTiles),'tile cache');
-  Period := Max(1,1000 div fOptions.FPS);
-  fNextCapture := NowMs + QWord(Period);
-  Result := lsOk;
 end;
 
 function TLdSharing.Step: TLdStatus;
 var
+  MetricStarted: QWord;
   I: Integer;
   P: TLdSharePeer;
   NeedVideo: Boolean;
@@ -1284,71 +1435,112 @@ var
 begin
   CheckOwnerOperation;
   if not (Status in [lssRunning, lssPaused]) then Exit(lsClosed);
-  fBusy := True;
+  MetricStarted := GetTickCount64;
+  if fHasStep then ObserveTiming(fMetrics.StepInterval, MetricStarted - fLastStepAt);
+  fLastStepAt := MetricStarted;
+  fHasStep := True;
   try
+    fBusy := True;
     try
-      if not AccessAllowed then
-      begin
-        fLastError := 'Desktop access revoked';
-        StopInternal('desktop access revoked', lssRevoked);
-        Exit(lsDenied);
+      try
+        if not AccessAllowed then
+        begin
+          fLastError := 'Desktop access revoked';
+          StopInternal('desktop access revoked', lssRevoked);
+          Exit(lsDenied);
+        end;
+        if (fRevision <> nil) and (fRevision.Revision <> fNativeRevision) then
+        begin
+          fNativeRevision := fRevision.Revision;
+          Invalidate('native revision changed');
+        end;
+        for P in fPeers do ReadPeer(P);
+        for I := High(fPeers) downto 0 do
+          if fPeers[I].Dead then RemoveAt(I,'connection or policy failure');
+        NeedVideo := False;
+        for P in fPeers do
+          if P.Accepted and not P.WaitingAck then NeedVideo := True;
+        NeedVideo := NeedVideo and (Status = lssRunning);
+        NowMs := GetTickCount64;
+        Result := Acquire(NowMs,NeedVideo);
+        if not (Result in [lsOk,lsAgain]) then
+        begin
+          fLastError := 'Capture unavailable: ' + StatusText(Result);
+          if Result = lsDenied then
+            StopInternal('desktop access revoked', lssRevoked)
+          else
+            StopInternal('capture unavailable', lssFailed);
+          Exit;
+        end;
+        for P in fPeers do
+        begin
+          FlushPeer(P);
+          if AccessAllowed then SchedulePeer(P,NowMs);
+          FlushPeer(P);
+        end;
+        if not AccessAllowed then
+        begin
+          fLastError := 'Desktop access revoked';
+          StopInternal('desktop access revoked', lssRevoked);
+          Exit(lsDenied);
+        end;
+        for I := High(fPeers) downto 0 do
+          if fPeers[I].Dead then RemoveAt(I,'connection or policy failure');
+        if Length(fPeers) = 0 then
+        begin
+          fFrame := Default(TLdFrame);
+          fTiles := Default(TLdTileSnapshot);
+          fFull := '';
+          fCache.Reset;
+        end;
+        Result := lsOk;
+      except
+        on E: Exception do
+        begin
+          fLastError := 'Sharing operation failed: ' + E.ClassName;
+          StopInternal('internal error', lssFailed);
+          Result := lsFailed;
+        end;
       end;
-      if (fRevision <> nil) and (fRevision.Revision <> fNativeRevision) then
-      begin
-        fNativeRevision := fRevision.Revision;
-        Invalidate('native revision changed');
-      end;
-      for P in fPeers do ReadPeer(P);
-      for I := High(fPeers) downto 0 do
-        if fPeers[I].Dead then RemoveAt(I,'connection or policy failure');
-      NeedVideo := False;
-      for P in fPeers do
-        if P.Accepted and not P.WaitingAck then NeedVideo := True;
-      NeedVideo := NeedVideo and (Status = lssRunning);
-      NowMs := GetTickCount64;
-      Result := Acquire(NowMs,NeedVideo);
-      if not (Result in [lsOk,lsAgain]) then
-      begin
-        fLastError := 'Capture unavailable: ' + StatusText(Result);
-        if Result = lsDenied then
-          StopInternal('desktop access revoked', lssRevoked)
-        else
-          StopInternal('capture unavailable', lssFailed);
-        Exit;
-      end;
-      for P in fPeers do
-      begin
-        FlushPeer(P);
-        if AccessAllowed then SchedulePeer(P,NowMs);
-        FlushPeer(P);
-      end;
-      if not AccessAllowed then
-      begin
-        fLastError := 'Desktop access revoked';
-        StopInternal('desktop access revoked', lssRevoked);
-        Exit(lsDenied);
-      end;
-      for I := High(fPeers) downto 0 do
-        if fPeers[I].Dead then RemoveAt(I,'connection or policy failure');
-      if Length(fPeers) = 0 then
-      begin
-        fFrame := Default(TLdFrame);
-        fTiles := Default(TLdTileSnapshot);
-        fFull := '';
-        fCache.Reset;
-      end;
-      Result := lsOk;
-    except
-      on E: Exception do
-      begin
-        fLastError := 'Sharing operation failed: ' + E.ClassName;
-        StopInternal('internal error', lssFailed);
-        Result := lsFailed;
-      end;
+    finally
+      fBusy := False;
     end;
   finally
-    fBusy := False;
+    ObserveTiming(fMetrics.StepTime, GetTickCount64 - MetricStarted);
   end;
+end;
+
+function TLdSharing.Metrics: TLdSharingMetrics;
+begin
+  CheckOwnerOperation;
+  Result := fMetrics;
+end;
+
+procedure TLdSharing.ResetMetrics;
+var
+  P: TLdSharePeer;
+begin
+  CheckOwnerOperation;
+  fMetrics := Default(TLdSharingMetrics);
+  for P in fPeers do P.Metrics := Default(TLdPeerMetrics);
+  fHasStep := False;
+end;
+
+function TLdSharing.CaptureBackend: string;
+begin
+  CheckOwnerOperation;
+  Result := '';
+  if fSource <> nil then Result := fSource.Backend;
+end;
+
+function TLdSharing.JpegBackend: string;
+var
+  Info: ILdJpegEncoderInfo;
+begin
+  CheckOwnerOperation;
+  Result := '';
+  if Supports(fEncoder, ILdJpegEncoderInfo, Info) then
+    Result := Info.ImplementationName;
 end;
 
 end.
