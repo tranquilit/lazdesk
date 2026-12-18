@@ -47,7 +47,7 @@ procedure ForwardWindowsSessionChange(const Signal: ILdDesktopRevocation;
 {$ENDIF}
 /// Create a cursor provider associated with the supplied native desktop.
 function CreateNativeCursor(const Desktop: ILdDesktopContext): ILdCursorProvider;
-/// Opt-in: Windows GDI/DXGI and X11. The proxy also exposes guard, cursor,
+/// Native worker for GDI, DXGI, X11 or the Wayland portal. The proxy also exposes guard, cursor,
 // input and clipboard interfaces; native handles never leave the worker.
 function CreateNativeDesktopWorker(const Options: TLdCaptureOptions;
   NeedClipboard, AllowUnverified: Boolean): ILdCapture;
@@ -111,7 +111,7 @@ type
     FDamageChainValid: Boolean;
     FLeased, FClosed, FInput, FStarted, FCanCapture: Boolean;
     FGuardLost, FDisableSessionGuard: Boolean;
-    FGuardDiagnostic: string;
+    FGuardDiagnostic, FFallback: string;
     FGuardChecked, FGuardNativeChecked, FTopologyChecked: QWord;
     FGuardNativeError: Cardinal;
     FGuardStatus: TLdStatus;
@@ -279,7 +279,7 @@ begin
     Signal.Revoke(Reason);
 end;
 
-function WindowsDesktopAccess(out Diagnostic: string; out ErrorCode: DWORD): Boolean; overload;
+function WindowsDesktopAccess(out Diagnostic: string; out ErrorCode: DWORD; out Temporary: Boolean): Boolean; overload;
 var
   H: THandle;
   Buf: Pointer;
@@ -287,6 +287,7 @@ var
   IsConsole: Boolean;
 begin
   Result := False;
+  Temporary := False;
   Diagnostic := '';
   ErrorCode := 0;
   Buf := nil;
@@ -330,13 +331,17 @@ begin
   if H = 0 then
   begin
     ErrorCode := Windows.GetLastError;
+    Temporary := ErrorCode = 5; // access denied on a protected desktop
     Diagnostic := 'OpenInputDesktop failed: ' + IntToStr(ErrorCode);
     Exit;
   end;
   try
     Result := DesktopName(H, 'Default');
     if not Result then
+    begin
+      Temporary := DesktopName(H, 'Winlogon');
       Diagnostic := 'Input desktop is not Default';
+    end;
   finally
     LdCloseDesktop(H);
   end;
@@ -353,11 +358,21 @@ function WindowsDesktopAccess: Boolean; overload;
 var
   Diagnostic: string;
   Code: DWORD;
+  Temporary: Boolean;
 begin
-  Result := WindowsDesktopAccess(Diagnostic, Code);
+  Result := WindowsDesktopAccess(Diagnostic, Code, Temporary);
 end;
 {$ENDIF}
 {$IFDEF LINUX}
+
+{$IFDEF KVM_STATIC_PORTAL}
+function SessionAbi: cuint32; cdecl; external name 'lazdesk_session_abi';
+function SessionOpen(ABackend, ADisplay, AError: PAnsiChar; Capacity: csize_t): Pointer;
+  cdecl; external name 'lazdesk_session_open_for_backend';
+function SessionPoll(Handle: Pointer; Identity: PAnsiChar; Capacity: csize_t;
+  Detail: PAnsiChar; DetailCapacity: csize_t): CInt; cdecl; external name 'lazdesk_session_poll_ex';
+procedure SessionClose(Handle: Pointer); cdecl; external name 'lazdesk_session_close';
+{$ENDIF}
 
 procedure TLdNativeCapture.InitLoginGuard;
 var
@@ -412,6 +427,13 @@ begin
   // The Wayland portal still uses the existing native session bridge.
   if FName <> 'wayland' then
     Exit;
+  {$IFDEF KVM_STATIC_PORTAL}
+  LibPath := 'built-in logind adapter';
+  Abi := @SessionAbi;
+  OpenGuard := @SessionOpen;
+  FSessionPoll := @SessionPoll;
+  FSessionClose := @SessionClose;
+  {$ELSE}
   LibPath := ExtractFilePath(ExpandFileName(ParamStr(0))) + 'liblazdesk_session.so';
   FSessionLib := LoadLibrary(LibPath);
   if FSessionLib = NilHandle then
@@ -424,6 +446,7 @@ begin
   Pointer(OpenGuard) := GetProcedureAddress(FSessionLib, 'lazdesk_session_open_for_backend');
   Pointer(FSessionPoll) := GetProcedureAddress(FSessionLib, 'lazdesk_session_poll_ex');
   Pointer(FSessionClose) := GetProcedureAddress(FSessionLib, 'lazdesk_session_close');
+  {$ENDIF}
   FGuardDiagnostic := 'Missing or incompatible session bridge: ' + LibPath +
     '; rebuild native/session/build.sh';
   if not Assigned(Abi) or not Assigned(OpenGuard) or not Assigned(FSessionPoll) or
@@ -498,8 +521,12 @@ begin
         Result := lsOk
       else
         Result := lsUnsupported;
-    2, 3, 4:
-      Result := lsDenied;
+    2, 3:
+      if FGuardVerified and (FName = 'x11') and (FSessionIdentity <> '') then
+        Result := lsSuspended // pinned ID and creation timestamp checked by Poll
+      else
+        Result := lsDenied;
+    4: Result := lsDenied;
   else
     Result := lsUnsupported;
   end;
@@ -607,6 +634,7 @@ begin
   Result := Default(TLdDesktopAccessInfo);
   Result.Status := FGuardStatus;
   Result.Diagnostic := FGuardDiagnostic;
+  Result.BackendFallback := FFallback;
   Result.NativeCheckedAt := FGuardNativeChecked;
   Result.NativeCheckKnown := FGuardNativeChecked <> 0;
   Result.NativeError := FGuardNativeError;
@@ -616,6 +644,7 @@ end;
 function TLdNativeCapture.CheckAccess: TLdStatus;
 var
   NowMs: QWord;
+  {$IFDEF WINDOWS}Temporary: Boolean;{$ENDIF}
   {$IFDEF DARWIN}
   Id: string;
   State: Integer;
@@ -634,8 +663,10 @@ begin
   Result := lsUnsupported;
   try
     {$IFDEF WINDOWS}
-    if WindowsDesktopAccess(FGuardDiagnostic, FGuardNativeError) then
+    if WindowsDesktopAccess(FGuardDiagnostic, FGuardNativeError, Temporary) then
       Result := lsOk
+    else if Temporary and FGuardVerified then
+      Result := lsSuspended
     else
       Result := lsDenied;
     {$ENDIF}
@@ -654,6 +685,15 @@ begin
     if (Id <> '') and (FSessionIdentity = '') then
       FSessionIdentity := Id;
     {$ENDIF}
+    if (Result = lsOk) and (FGuardStatus = lsSuspended) then
+    begin
+      FTopologyChecked := 0;
+      FDamageChainValid := False;
+      Inc(FRevision);
+      {$IFDEF WINDOWS}
+      if FDxgi <> nil then FDxgi.CloseDxgi;
+      {$ENDIF}
+    end;
     if (Result = lsOk) and not FDisableSessionGuard then
       FGuardVerified := True;
     if (Result = lsUnsupported) and FGuardVerified then
@@ -684,7 +724,7 @@ begin
     end;
   end;
   FGuardStatus := Result;
-  if not (Result in [lsOk, lsUnsupported]) then
+  if not (Result in [lsOk, lsUnsupported, lsSuspended]) then
     FGuardLost := True;
 end;
 
@@ -732,7 +772,10 @@ begin
       if FDxgi.CheckDxgi(Reason) then
         FName := 'dxgi'
       else
+      begin
+        FFallback := Reason;
         FreeAndNil(FDxgi);
+      end;
     end;
     if FName = 'auto' then
       FName := 'gdi';
@@ -942,8 +985,11 @@ begin
     Exit(lsClosed);
   if not FCanCapture then
     Exit(lsUnsupported);
-  if not (CheckAccess in [lsOk, lsUnsupported]) then
-    Exit(lsDenied);
+  case CheckAccess of
+    lsOk, lsUnsupported: ;
+    lsSuspended: Exit(lsSuspended);
+  else Exit(lsDenied);
+  end;
   CaptureRevision := FRevision;
   PreviousValid := FDamageChainValid and (FDamageRevision = FRevision);
   FDamageChainValid := False;  // failure or a discarded acquisition breaks the chain
@@ -958,13 +1004,18 @@ begin
       begin
         // The automatic backend may fall back within the SAME authorized
         // desktop. An explicitly requested DXGI backend is never replaced.
+        // Access loss during a protected desktop transition is temporary.
+        FGuardChecked := 0;
+        case CheckAccess of
+          lsOk, lsUnsupported: ;
+          lsSuspended: Exit(lsSuspended);
+        else Exit(lsDenied);
+        end;
+        FFallback := 'DXGI capture failed: ' + FDxgi.LastError;
         FreeAndNil(FDxgi);
         FGdi := TKvmGdiCapture.Create;
         FName := 'gdi';
         Inc(FRevision);
-        FGuardChecked := 0;
-        if not (CheckAccess in [lsOk, lsUnsupported]) then
-          Exit(lsDenied);
         Exit(lsAgain);  // discard failed capture; next request uses GDI
       end;
     end
@@ -997,8 +1048,11 @@ begin
       FTopologyChecked := 0;
     end;
     {$ENDIF}
-    if not (CheckAccess in [lsOk, lsUnsupported]) then
-      Exit(lsDenied);
+    case CheckAccess of
+      lsOk, lsUnsupported: ;
+      lsSuspended: Exit(lsSuspended);
+    else Exit(lsDenied);
+    end;
     if CaptureRevision <> FRevision then
       Exit(lsAgain);  // geometry/backend changed while the frame was acquired
     if not Ok then
@@ -1578,10 +1632,8 @@ begin
     raise ELazDesk.Create('Native desktop worker requires GDI or DXGI');
   {$ELSE}
     {$IFDEF LINUX}
-    if (Name = 'auto') and (LowerCase(GetEnvironmentVariable('XDG_SESSION_TYPE')) = 'wayland') then
-      raise ELazDesk.Create('Wayland portal capture must use the synchronous native context');
-    if (Name <> 'auto') and (Name <> 'x11') then
-      raise ELazDesk.Create('Native desktop worker requires X11');
+    if (Name <> 'auto') and (Name <> 'x11') and (Name <> 'wayland') then
+      raise ELazDesk.Create('Native desktop worker requires X11 or Wayland');
     {$ELSE}
     raise ELazDesk.Create('Native desktop worker is not available on this platform');
     {$ENDIF}
@@ -1632,8 +1684,9 @@ begin
   Worker := True;
   {$ENDIF}
   {$IFDEF LINUX}
-  Worker := (Options.Backend = 'x11') or ((Options.Backend = 'auto') and
-    (LowerCase(GetEnvironmentVariable('XDG_SESSION_TYPE')) <> 'wayland'));
+  // The portal creates its own GLib context. Keep all calls, including
+  // shutdown and logind checks, on the same thread.
+  Worker := True;
   {$ENDIF}
   Services := CreateNativeDesktopServices(Options, NeedClipboard, Worker, False);
 end;

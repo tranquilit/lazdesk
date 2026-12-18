@@ -44,6 +44,7 @@ type
     SavedX, SavedY, SavedW, SavedH: Integer;
     RetryAfter: QWord;
     FLastCaptureFailed: Boolean;
+    FLastError: string;
     OpenNative: TDxgiOpenProc;
     ReadNative: TDxgiReadProc;
     ReadCachedNative: TDxgiReadCachedProc;
@@ -66,6 +67,7 @@ type
     /// Distinguish an ordinary no-new-frame timeout from an actual failure.
     property LastDamage: TLdFrameDamage read FDamage;
     /// Whether the previous capture failed rather than simply returning no new pixels.
+    property LastError: string read FLastError;
     property LastCaptureFailed: Boolean read FLastCaptureFailed;
   end;
 
@@ -83,8 +85,12 @@ var
 begin
   Reason := '';
   Result := False;
-  {$IFDEF KVM_STANDALONE}
   {$IFDEF KVM_STATIC_DXGI}
+  if not KvmDxgiReady then
+  begin
+    Reason := 'Cannot resolve DXGI or D3D11 in System32';
+    Exit;
+  end;
   Abi := @KvmDxgiAbi;
   OpenNative := @KvmDxgiOpen;
   ReadNative := @KvmDxgiRead;
@@ -97,16 +103,16 @@ begin
     Reason := 'Incompatible built-in DXGI ABI';
   Exit;
   {$ELSE}
+  {$IFDEF KVM_STANDALONE}
   Reason :=
     'DXGI is not included in this standalone profile. Rebuild with --with-dxgi or use --backend gdi.';
   Exit;
-  {$ENDIF}
   {$ELSE}
   if Lib = NilHandle then
     Lib := LoadLibrary(ExtractFilePath(ExpandFileName(ParamStr(0))) + 'lazdesk_dxgi.dll');
   if Lib = NilHandle then
   begin
-    Reason := 'lazdesk_dxgi.dll is missing: run native/windows/build.cmd';
+    Reason := 'Cannot load lazdesk_dxgi.dll beside executable: ' + GetLoadErrorStr;
     Exit;
   end;
   Pointer(Abi) := GetProcedureAddress(Lib, 'kvm_dxgi_abi');
@@ -129,7 +135,8 @@ begin
   Result := Assigned(OpenNative) and Assigned(ReadNative) and Assigned(CloseNative) and
     Assigned(CursorEmbeddedNative);
   if not Result then
-    Reason := 'Exports DXGI manquants';
+    Reason := 'Missing DXGI bridge exports';
+  {$ENDIF}
   {$ENDIF}
 end;
 
@@ -145,6 +152,7 @@ begin
   if (Handle <> nil) and Assigned(CloseNative) then
     CloseNative(Handle);
   Handle := nil;
+  RetryAfter := 0;
   FCached := Default(TRgbFrame);
   FDamage := Default(TLdFrameDamage);
 end;
@@ -180,7 +188,7 @@ begin
     begin
       FLastCaptureFailed := True;
       RetryAfter := GetTickCount64 + 5000;
-      WriteLn('[dxgi] ', PAnsiChar(@Err[0]));
+      FLastError := string(PAnsiChar(@Err[0]));
       Exit;
     end;
     Selected := M.NativeID;
@@ -253,7 +261,7 @@ begin
   begin
     FLastCaptureFailed := True;
     if Err[0] <> #0 then
-      WriteLn('[dxgi] ', PAnsiChar(@Err[0]));
+      FLastError := string(PAnsiChar(@Err[0]));
     CloseDxgi;
     RetryAfter := GetTickCount64 + 1000;
   end;

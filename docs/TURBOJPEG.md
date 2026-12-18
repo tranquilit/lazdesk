@@ -5,8 +5,8 @@ and supports the existing Pascal JPEG encoder/decoder. To embed TurboJPEG
 in a host or viewer executable, select the compile-time symbol
 `LAZDESK_TURBOJPEG_STATIC`. Do **not** enable `KVM_STANDALONE` for this purpose.
 The legacy symbol continues to select static JPEG when used by an existing
-complete standalone setup; this builder only prepares JPEG, not all standalone
-bridges. DXGI, Wayland, FFmpeg and other native modules remain independent.
+complete standalone setup. The builder can include the Windows capture bridge
+or both Linux portal adapters on request. Optional codecs remain independent.
 
 This affects linkage only. JPEG quality/subsampling, JPEG workers, tiles,
 capture, protocol, transport, metrics and fallback policy are unchanged.
@@ -54,6 +54,33 @@ To use an existing matching archive, replace the last option with
 For x86, use `--arch x86`, mingw32, the i386-win32 FPC compiler and x86
 archives. `--toolchain-bin` takes precedence over ambient tools; explicit
 `--cc`, `--ar`, `--nm`, `--objdump` override that directory.
+
+### Optional capture adapters
+
+Add `--with-dxgi` to the Windows command above for the host. A matching
+MinGW-w64 g++ with C++17 and WRL headers is required. The builder prepares
+`libkvm_dxgi.a`, the FPC atexit adapter and the matching static C++ support
+archives. It keeps the original startup/TLS exclusion and includes a Pascal
+ABI probe in an isolated folder. The Pascal adapter resolves `dxgi.dll` and
+`d3d11.dll` from the Windows system directory. The executable does not need
+`lazdesk_dxgi.dll` in this profile. The probe does not open a monitor.
+
+`--toolchain-bin` is added to the process search path for CMake, NASM and
+their subprocesses. Only use `--external-linker` to deliberately force
+MinGW ld. The default avoids forcing the external linker that produced an
+unloadable PE with some Windows FPC installations.
+
+On Linux add `--with-portal` to include the portal and logind bridge objects.
+Install pkg-config, GLib/GIO, PipeWire, SPA and X11 development packages.
+The desktop's system libraries stay dynamic. The ABI test requires no screen
+permission. Portal operation still requires explicit permission.
+
+For a manual package build, add `-dKVM_STATIC_DXGI` on Windows or
+`-dKVM_STATIC_PORTAL` on Linux to LazDeskNative and the host project.
+Use the same target directory for all packages and rebuild them together.
+`--apps` applies these settings in the isolated Lazarus build. Ordinary
+builds retain dynamic loading. A JPEG-only build regenerates the target
+profile, so pass the same bridge switch each time you rebuild that host.
 
 macOS (native Intel or Apple Silicon):
 
@@ -104,7 +131,7 @@ notices when redistributing linked executables.
    `-Fl<absolute path to native/static/<cpu>-<os>>`. If compiling sources
    directly rather than using the package, add `-Fi<same path>` too.
    For Windows also use the **exact** generated linker flags from the
-   manifest (normally `-Xe -FD<MinGW bin> -XP<prefix>`).
+   manifest. The default retains FPC linker selection.
    Quote individual options containing spaces. For macOS use the matching
    deployment target (builder uses `-WM12.3`).
 5. Rebuild and check `Sharing.JpegBackend` as before

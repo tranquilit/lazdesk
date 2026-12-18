@@ -22,6 +22,18 @@ using Microsoft::WRL::ComPtr;
 #else
 #define API extern "C" __declspec(dllexport)
 #endif
+#ifdef KVM_FPC_DXGI
+// Bound once from System32 by the Pascal adapter before opening a capture.
+static decltype(&CreateDXGIFactory1) create_factory;
+static decltype(&D3D11CreateDevice) create_device;
+API void kvm_dxgi_bind(decltype(create_factory) factory, decltype(create_device) device)
+{
+  create_factory = factory;
+  create_device = device;
+}
+#define CreateDXGIFactory1 create_factory
+#define D3D11CreateDevice create_device
+#endif
 struct Capture
 {
   ComPtr<ID3D11Device> device;
@@ -77,6 +89,13 @@ static int open_output(uintptr_t monitor, void **out, char *error, int cap)
   if (!out)
     return -1;
   *out = nullptr;
+#ifdef KVM_FPC_DXGI
+  if (!create_factory || !create_device)
+  {
+    message(error, cap, "DXGI or D3D11 unavailable");
+    return -1;
+  }
+#endif
   if (!kvm_dxgi_desktop_available())
   {
     message(error, cap, "Interactive desktop unavailable");

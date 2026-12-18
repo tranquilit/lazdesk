@@ -34,7 +34,13 @@ begin
   {$ENDIF}
   Result := Result + '; dynamic system libraries';
   {$ELSE}
-  Result := 'standard: composants natifs charges dynamiquement';
+  Result := 'standard';
+  {$IFDEF KVM_STATIC_DXGI}
+  Result := Result + '; DXGI integre';
+  {$ENDIF}
+  {$IFDEF KVM_STATIC_PORTAL}
+  Result := Result + '; portail et session integres';
+  {$ENDIF}
   {$IFDEF KVM_TURBOJPEG_LINKED}
   Result := Result + '; TurboJPEG integre';
   {$ENDIF}

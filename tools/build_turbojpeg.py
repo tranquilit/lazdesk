@@ -2,7 +2,7 @@
 """Build/validate TurboJPEG static independently of KVM_STANDALONE.
 
 Adapted from tranquilit/lazdesk build/build_standalone.py (MIT, commit e1e87da).
-No downloads, no other native bridges, no global -static.
+No downloads, optional built-in Windows DXGI bridge, no global -static.
 """
 from __future__ import annotations
 
@@ -360,6 +360,54 @@ def check_simd(path: Path, nm: str, cpu: str) -> None:
         raise BuildError(f'{path}: no {cpu} SIMD implementation symbols; rebuild with REQUIRE_SIMD=ON')
 
 
+def build_portal(cc, ar, stage):
+    pkg = tool('pkg-config')
+    packages = ['gio-2.0', 'gio-unix-2.0', 'libpipewire-0.3']
+    flags = shlex.split(run([pkg, '--cflags', *packages], capture=True))
+    libs = shlex.split(run([pkg, '--libs-only-l', *packages], capture=True))
+    objects = []
+    for source in ('linux/kvm_portal.c', 'session/kvm_session_linux.c'):
+        obj = stage/(Path(source).stem + '.o')
+        run([cc, '-O2', '-std=c11', '-fPIC', '-pthread', *flags, '-c',
+             ROOT/'native'/source, '-o', obj])
+        objects.append(obj)
+    archive = stage/'libkvm_portal.a'
+    archive.unlink(missing_ok=True)
+    run([ar, 'rcs', archive, *objects])
+    links = []
+    for lib in libs + ['-lpthread', '-ldl', '-lc']:
+        if not re.fullmatch(r'-l[a-zA-Z0-9._+-]+', lib):
+            raise BuildError('Invalid pkg-config library ' + lib)
+        links.append('{$LINKLIB ' + lib[2:] + '}')
+    return links
+
+
+def build_dxgi(cc, cxx, ar, objdump, cpu, stage, archives):
+    source = ROOT/'native/windows'
+    obj = stage/'kvm_dxgi.o'
+    adapter = stage/'kvm_fpc_atexit.o'
+    bridge = stage/'libkvm_dxgi.a'
+    run([cxx, '-std=c++17', '-O2', '-D_WIN32_WINNT=0x0602', '-DKVM_STATIC_BUILD',
+         '-DKVM_FPC_DXGI', '-c', source/'kvm_dxgi.cpp', '-o', obj])
+    run([cc, '-O2', '-c', source/'kvm_fpc_atexit.c', '-o', adapter])
+    bridge.unlink(missing_ok=True)
+    run([ar, 'rcs', bridge, obj])
+    check_windows_archive(bridge, objdump, cpu)
+    # atexit is referenced by the static C++ runtime. Keep it in the same
+    # indexed archive so the linker can pick it up after finding that reference.
+    shim = stage/'libkvm_atexit.a'
+    shim.unlink(missing_ok=True)
+    run([ar, 'rcs', shim, adapter])
+    archives.append(shim)
+    for lib in ('stdc++', 'gcc_eh', 'winpthread', 'user32', 'gdi32'):
+        path = stage/('libkvm_' + lib + '.a')
+        if path in archives:
+            continue
+        if stage_runtime(cxx, stage, lib, 'kvm_' + lib, optional=lib == 'winpthread'):
+            check_windows_archive(path, objdump, cpu)
+            archives.append(path)
+
+
 def pascal_options(stage, cpu, os_name, linker_flags):
     return [*fpc_target_flags(cpu, os_name), '-dLAZDESK_TURBOJPEG_STATIC',
             '-Fi'+str(stage), '-Fl'+str(stage), *linker_flags,
@@ -371,7 +419,12 @@ def pascal_tests(fpc, stage, cpu, os_name, linker_flags, objdump):
     paths = sorted({ROOT/'packages', *(p.parent for p in (ROOT/'src').rglob('*.pas'))})
     for src in paths:
         opts += ['-Fu'+str(src), '-Fi'+str(src)]
-    for name in ('test_static_turbojpeg', 'test_jpeg', 'test_jpeg_fallback'):
+    tests = ['test_static_turbojpeg', 'test_jpeg', 'test_jpeg_fallback']
+    if '-dKVM_STATIC_PORTAL' in opts:
+        tests.append('test_portal_link')
+    if '-dKVM_STATIC_DXGI' in opts:
+        tests.append('test_dxgi_link')
+    for name in tests:
         units = stage/'pascal-tests'/name
         units.mkdir(parents=True, exist_ok=True)
         exe = units/(name+('.exe' if is_windows(os_name) else ''))
@@ -423,7 +476,7 @@ def build_apps(args, fpc, stage, cpu, os_name, linker_flags, objdump):
         tree = ET.parse(path)
         # Core owns the wrappers. Setting only the .lpi flag leaves old dynamic
         # Core PPUs in use; set the flag at package level as well.
-        if name == 'Core':
+        if name == 'Core' or (name == 'Native' and (args.with_dxgi or args.with_portal)):
             opts = tree.getroot().find('Package/CompilerOptions')
             set_xml(opts, 'SearchPaths/IncludeFiles', stage)
             set_xml(opts, 'SearchPaths/Libraries', stage)
@@ -454,6 +507,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--arch', choices=['native','x86','x64'], default='native')
     parser.add_argument('--toolchain-bin', type=Path)
+    parser.add_argument('--with-portal', action='store_true', help='Embed Linux portal and session bridges')
+    parser.add_argument('--with-dxgi', action='store_true', help='Embed the Windows capture bridge')
+    parser.add_argument('--external-linker', action='store_true', help='Explicitly force MinGW ld on Windows')
     parser.add_argument('--check-toolchain', action='store_true')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--turbojpeg-source', type=Path)
@@ -473,6 +529,13 @@ def main(argv=None):
     if not args.turbojpeg_source and not args.turbojpeg_archive and os.environ.get('TURBOJPEG_STATIC'):
         args.turbojpeg_archive = Path(os.environ['TURBOJPEG_STATIC'])
     cpu, os_name = host_target(args.arch)
+    if args.with_portal and os_name != 'linux':
+        parser.error('--with-portal requires a Linux target')
+    if args.with_dxgi and not is_windows(os_name):
+        parser.error('--with-dxgi requires a Windows target')
+    if args.toolchain_bin:
+        args.toolchain_bin = args.toolchain_bin.resolve()
+        os.environ['PATH'] = str(args.toolchain_bin) + os.pathsep + os.environ.get('PATH', '')
     target = cpu+'-'+os_name
     print('Requested target: '+target, flush=True)
     def selected(value, variable):
@@ -483,13 +546,18 @@ def main(argv=None):
     ar = select_c_tool('ar',selected(args.ar,'AR'),args.toolchain_bin,cc,cpu=cpu)
     nm = select_c_tool('nm',selected(args.nm,'NM'),args.toolchain_bin,cc,cpu=cpu)
     objdump = None
-    linker_flags = []
+    linker_flags = ['-dKVM_STATIC_PORTAL'] if args.with_portal else []
     if os_name != 'darwin':
         objdump = select_c_tool('objdump',selected(args.objdump,'OBJDUMP'),args.toolchain_bin,cc,cpu=cpu)
     if is_windows(os_name):
         ld = select_c_tool('ld', None,args.toolchain_bin,cc,cpu=cpu)
         check_windows_linker(ld,cpu)
-        linker_flags = windows_linker_flags(cc,ld)
+        if args.external_linker:
+            linker_flags = windows_linker_flags(cc,ld)
+        if args.with_dxgi:
+            cxx = select_c_tool('g++', selected(None,'CXX'), args.toolchain_bin, cc, cpu=cpu)
+            check_c_target(cxx, cpu, os_name)
+            linker_flags.append('-dKVM_STATIC_DXGI')
     fpc = None
     if not args.prepare_only:
         fpc = tool(args.fpc)
@@ -499,6 +567,8 @@ def main(argv=None):
         return 0
     stage = ROOT/'native/static'/target
     stage.mkdir(parents=True,exist_ok=True)
+    (stage/'kvm_dxgi_link.inc').unlink(missing_ok=True)
+    (stage/'kvm_portal_link.inc').unlink(missing_ok=True)
     (stage/'kvm_turbojpeg_link.inc').unlink(missing_ok=True)
     (stage/'build-manifest.json').unlink(missing_ok=True)
     cflags = ['-std=c11','-O2','-Wall','-Wextra']
@@ -576,6 +646,8 @@ def main(argv=None):
             crt_archive = stage/('lib' + name + '.a')
             check_windows_archive(crt_archive, objdump, cpu)
             crt_archives.append(crt_archive)
+        if args.with_dxgi:
+            build_dxgi(cc, cxx, ar, objdump, cpu, stage, crt_archives)
         merge_crt_archives(ar, stage/'libkvm_wincrt.a', crt_archives)
         turbo_links = ['{$LINKLIB kvm_wincrt}']
         # Never add libmingw32.a, and never request -static globally.
@@ -593,8 +665,15 @@ def main(argv=None):
         shutil.copy2(probe,isolated)
         run([isolated], cwd=clean_dir,
             clean_windows_runtime=is_windows(os_name))
+    if args.with_portal:
+        portal_links = build_portal(cc, ar, stage)
+        write(stage/'kvm_portal_link.inc', feature_include(cpu, os_name, []) +
+              '\n'.join(portal_links)+'\n')
     write(stage/'kvm_turbojpeg_link.inc', feature_include(cpu, os_name, []) + '\n'.join(turbo_links)+'\n')
-    manifest = {'target':target,'cc':cc,'ar':ar,'nm':nm,'fpc':fpc,
+    if args.with_dxgi:
+        write(stage/'kvm_dxgi_link.inc', feature_include(cpu, os_name, ['KVM_FPC_DXGI']) +
+              '{$LINKLIB kvm_wincrt}\n')
+    manifest = {'target':target,'portal':args.with_portal,'dxgi':args.with_dxgi,'cc':cc,'ar':ar,'nm':nm,'fpc':fpc,
                 'source_turbojpeg_archive':str(jpeg),'native_test':'passed',
                 'pascal_tests':'not run','applications':'not built',
                 'fpc_options':pascal_options(stage,cpu,os_name,linker_flags),
@@ -608,6 +687,8 @@ def main(argv=None):
             build_apps(args,fpc,stage,cpu,os_name,linker_flags,objdump)
             manifest['applications']=args.only
     except (BuildError,OSError):
+        (stage/'kvm_portal_link.inc').unlink(missing_ok=True)
+        (stage/'kvm_dxgi_link.inc').unlink(missing_ok=True)
         (stage/'kvm_turbojpeg_link.inc').unlink(missing_ok=True)
         raise
     write(stage/'build-manifest.json',json.dumps(manifest,indent=2)+'\n')

@@ -60,6 +60,10 @@ def test():
             if 'private-test-text' in data or 'private-clipboard' in data or 'test-only-credential' in data:
                 raise RuntimeError('Sensitive data in audit')
             run([sys.executable,ROOT/'tools/inspect_audit.py',p])
+    with tempfile.TemporaryDirectory() as d:
+        run([compile_program(ROOT/'tests/test_stream.lpr'),Path(d)])
+    run([compile_program(ROOT/'tests/test_worker_guard.lpr')])
+    run([compile_program(ROOT/'tests/test_fragments.lpr')])
     run([compile_program(ROOT/'tests/test_sharing_status.lpr')])
     run([compile_program(ROOT/'tests/test_keyboard_state.lpr')])
     run([compile_program(ROOT/'tests/test_display_layout.lpr')])

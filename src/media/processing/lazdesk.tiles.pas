@@ -15,6 +15,7 @@ type
   /// Retained encoded/cache bytes, peak retention and budget-related drops.
   TLdTileCacheStats = record
     RetainedBytes, PeakBytes, BudgetDrops: QWord;
+    ScannedTiles, SkippedByDamage, EncodedTiles, DenseFallbacks: QWord;
   end;
 
   /// Encoded patch together with the sequence at which its pixels last changed.
@@ -59,7 +60,7 @@ type
     /// Update the tile cache for a source frame, using damage metadata only when its base matches.
     function Update(const Frame: TLdFrame; const Encoder: ILdEncoder;
       const Damage: TLdFrameDamage; out Snapshot: TLdTileSnapshot): TLdStatus; overload;
-    /// Effective tile size, which may grow to respect the patch-count bound.
+    /// Fixed tile edge. Too many modified patches require a fresh baseline.
     property TileSize: Integer read fTileSize;
     /// Return cache retention and budget statistics.
     property Stats: TLdTileCacheStats read fStats;
@@ -133,13 +134,8 @@ begin
   if not Retain(Length(Frame.Pixels)) then
     Exit;
   fTileSize := fRequestedSize;
-  repeat
-    NX := (Frame.Info.Width + fTileSize - 1) div fTileSize;
-    NY := (Frame.Info.Height + fTileSize - 1) div fTileSize;
-    if NX * NY <= LDMaxPatches then
-      Break;
-    fTileSize := fTileSize * 2;
-  until False;
+  NX := (Frame.Info.Width + fTileSize - 1) div fTileSize;
+  NY := (Frame.Info.Height + fTileSize - 1) div fTileSize;
   SetLength(fRects, NX * NY);
   SetLength(fSnapshot.Tiles, Length(fRects));
   I := 0;
@@ -202,13 +198,26 @@ begin
   Hint := ValidDamage(Damage, Frame.Info) and (Damage.BaseSequence = fPrevious.Info.Sequence);
   B := BytesPerPixel(Frame.Info.Format);
   N := 0;
-  SetLength(Changed, Length(fRects));
-  SetLength(Indices, Length(fRects));
+  if Hint and (Damage.Kind = dkUnchanged) then
+  begin
+    Inc(fStats.SkippedByDamage,Length(fRects));
+    fPrevious := Frame;
+    fSnapshot.Sequence := Frame.Info.Sequence;
+    fSnapshot.TimeMs := Frame.Info.TimeMs;
+    Snapshot := fSnapshot;
+    Exit(lsOk);
+  end;
+  SetLength(Changed, Min(Length(fRects), LDMaxPatches+1));
+  SetLength(Indices, Length(Changed));
   for I := 0 to High(fRects) do
   begin
     R := fRects[I];
     if Hint and not DamageTouches(Damage, R) then
+    begin
+      Inc(fStats.SkippedByDamage);
       Continue;
+    end;
+    Inc(fStats.ScannedTiles);
     for Y := 0 to R.H - 1 do
     begin
       Offset := 1 + (R.Y + Y) * Frame.Info.Stride + R.X * B;
@@ -220,13 +229,25 @@ begin
         Break;
       end;
     end;
+    if (N > LDMaxPatches) or (N * 2 >= Length(fRects)) then Break;
   end;
   if N <> 0 then
   begin
+    // Keep the wire bound separate from the grid. An expensive all-screen
+    // change or too many patches starts a new common baseline.
+    if (N > LDMaxPatches) or (N * 2 >= Length(fRects)) then
+    begin
+      Inc(fStats.DenseFallbacks);
+      NewBaseline(Frame);
+      fCodec := Encoder.Codec;
+      Snapshot := fSnapshot;
+      Exit(lsOk);
+    end;
     SetLength(Changed, N);
     Result := EncodeFrameRegions(Encoder, Frame, Changed, Encoded);
     if Result <> lsOk then
       Exit;
+    Inc(fStats.EncodedTiles,N);
     // Dynamic arrays are shared by assignment. Copy before writing so older
     // snapshots retained by a consumer cannot be silently modified.
     Work := Copy(fSnapshot.Tiles, 0, Length(fSnapshot.Tiles));
@@ -269,7 +290,7 @@ begin
     Exit(lsFull);
   Total := 28;
   N := 0;
-  SetLength(Work.Patches, Length(Snapshot.Tiles));
+  SetLength(Work.Patches, Min(LDMaxPatches,Length(Snapshot.Tiles)));
   for I := 0 to High(Snapshot.Tiles) do
     if Snapshot.Tiles[I].Version > BaseSequence then
     begin

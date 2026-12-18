@@ -23,8 +23,9 @@ quality avoid per-peer encoding configurations. Preview size and cadence can
 be independent. One current tile cache records the newest encoding/version of
 each changed region; a peer ACK determines its own baseline. Full images start
 or repair sessions, and a 10 s keyframe target bounds recovery. A cache miss or
-oversize delta falls back to a full image. The requested tile size can increase
-to remain under the patch count limit. Only one logical frame is in flight per
+oversize delta falls back to a full image. The tile size stays fixed. A dense change or
+too many patches starts a fresh baseline. The serialized delta must be smaller
+than the shared complete JPEG. Only one logical frame is in flight per
 peer; a three-fragment credit window prevents flooding. Each peer has a timeout.
 There is no GPU/multisurface planner; the CPU path captures the authorized source
 and crops it. It may still scan an entire frame to find changed tiles.
@@ -33,13 +34,13 @@ The authorized layout is projected into the transmitted pixel surface after
 selection and resize. Display IDs, labels and native dimensions describe only
 pixels actually shared. A layout/identity change advances the epoch. Multiple
 LCL windows resolve their viewport by ID against the current layout and share
-one decoded surface; they do not subscribe to separate streams. Protocol v11
-also separates input reset from consent withdrawal. The host logs reset requests
+one decoded surface; they do not subscribe to separate streams. Protocol v12
+keeps input reset separate from consent withdrawal. The host logs reset requests
 and their outcome, and revokes control on reset failure.
 
-The wire envelope is version **11**, WebSocket subprotocol `lazdesk-11`,
+The wire envelope is version **12**, WebSocket subprotocol `lazdesk-12`,
 route `/lazdesk`; both endpoints must use the new source. Authentication,
-permission state, desktop epoch/layout, independent JPEG or delta, progress/ACK,
+permission state, desktop epoch/layout, stream state/settings, cursor, independent JPEG or delta, progress/ACK,
 input/control, heartbeat and closure are the used messages. Clipboard, text and
 shortcut operations are optional extensions. The video body has a 16 MiB ceiling;
 messages, dimensions, tile counts, queues and timeouts are bounded. Older unused
@@ -58,6 +59,9 @@ and `lssPaused` accept `Step` and live configuration; the paused state permits
 local preview and protocol housekeeping, but no remote video or input/clipboard
 operations. Pause and Resume invalidate the video epoch and revoke control.
 Both are idempotent in their target state and rejected in other inactive states.
+An automatically detected interruption enters `lssSuspended`. Keep stepping
+until the desktop is verified again or a terminal failure is returned.
+[Streaming](STREAMING.md) covers the worker, recovery and wire changes.
 `ClientCount` is independent of the lifecycle.
 
 Every shutdown passes through `lssStopping`, then `lssStopped` for local Stop,

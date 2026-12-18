@@ -15,6 +15,7 @@ var
   F: TLdFrame;
   D: QWord;
   Name: string;
+  Status: TLdStatus;
 begin
   O := DefaultOptions;
   if ParamStr(1) <> '' then O.Backend := ParamStr(1);
@@ -30,7 +31,8 @@ begin
     S.SetPreview(Sink);
     D := GetTickCount64 + 5000;
     repeat
-      Require(S.Step,'Capture');
+      Status := S.Step;
+      if Status <> lsAgain then Require(Status,'Capture');
       if L.Snapshot(F) then Break;
       Sleep(10);
     until GetTickCount64 >= D;

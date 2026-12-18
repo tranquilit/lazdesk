@@ -34,11 +34,18 @@ type
   TLdDesktopAccessInfo = record
     Status: TLdStatus;
     Reason: TLdDesktopAccessReason;
-    Diagnostic: string;
+    Diagnostic, BackendFallback: string;
     CheckedAt: QWord;  // time of the public query
     NativeCheckedAt: QWord;  // time of last actual native verification
     NativeError: Cardinal;
     NativeCheckKnown, Revoked: Boolean;
+  end;
+
+  /// Poll once per owner Step. IsCurrent never requests work.
+  ILdDesktopPoll = interface
+    ['{0E65A40C-880A-4E5C-9C3D-3023419B86DB}']
+    function PollAccess: TLdStatus;
+    function IsCurrent: Boolean;
   end;
 
   /// Nonblocking metadata from the last check; never starts another check.
@@ -164,6 +171,7 @@ begin
         Info := A.AccessDetails;
         Result.NativeCheckedAt := Info.NativeCheckedAt;
         Result.NativeError := Info.NativeError;
+        Result.BackendFallback := Info.BackendFallback;
         Result.NativeCheckKnown := Info.NativeCheckKnown;
         Result.Revoked := Info.Revoked;
       end;
@@ -180,7 +188,7 @@ begin
     lsOk: Result.Reason := darNone;
     lsDenied: Result.Reason := darDenied;
     lsClosed: Result.Reason := darClosed;
-    lsUnsupported, lsAgain: Result.Reason := darUnavailable;
+    lsUnsupported, lsAgain, lsSuspended: Result.Reason := darUnavailable;
   else
     Result.Reason := darNativeError;
   end;

@@ -35,7 +35,7 @@ uses
   kvm_transport;
 
 const
-  SubProtocol = 'lazdesk-11';
+  SubProtocol = 'lazdesk-12';
   Route = 'lazdesk';
   Path = '/lazdesk';
 

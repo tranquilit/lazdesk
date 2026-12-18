@@ -61,7 +61,7 @@ for name, (units, deps, platform_paths) in PACKAGES.items():
     node(paths, 'OtherUnitFiles', ';'.join('../'+d.relative_to(ROOT).as_posix() for d in sorted(directories)))
     node(paths, 'UnitOutputDirectory', f'lib/{name}/$(TargetCPU)-$(TargetOS)')
 
-    if name == 'LazDeskCore':
+    if name in ('LazDeskCore', 'LazDeskNative'):
         native = '../native/static/$(TargetCPU)-$(TargetOS)'
         node(paths, 'IncludeFiles', native)
         node(paths, 'Libraries', native)

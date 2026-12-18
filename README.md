@@ -6,6 +6,11 @@ layer is required. The original MIT licence is retained.
 
 ## Start here
 
+**Rebuild the host and viewer together for protocol 12.** Keep calling
+`Step` during temporary suspension. On Unix load `cthreads` first in the program.
+
+* [Streaming and diagnostics](docs/STREAMING.md) — recovery, cursor, displays, encoding and measurements.
+
 * [Quick start](docs/QUICKSTART.md) — capture, preview, sharing, viewer and existing OpenDirect.
 * [Command lines](docs/CLI.md) — reference application configuration, TLS and isolated cleartext tests.
 * [Architecture](docs/ARCHITECTURE.md) — one capture, one JPEG/tile engine, independent peers.
@@ -61,7 +66,7 @@ On Linux X11 the desktop guard is compiled into the executable. It resolves
 build step, or a new configuration option. UID fallback matches the unique
 session declaring the captured display; sessions with an empty Display do not
 compete. Unreadable metadata is still rejected, with field-specific error
-diagnostics. The Wayland bridges are unchanged.
+diagnostics. Wayland can also link its adapters with `--with-portal`.
 See [Platforms](docs/PLATFORMS.md#linux-x11).
 
 ```sh

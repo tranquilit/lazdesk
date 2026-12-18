@@ -31,7 +31,8 @@ type
 
   /// Worker-side durations include native guard checks; they are not CPU time.
   TLdDesktopWorkerStats = record
-    CaptureTime, CommandTime: TLdTiming;
+    CaptureTime, CommandTime, GuardTime: TLdTiming;
+    GuardPolls, GuardRefreshes: QWord;
     CaptureFailures, CommandFailures, CommandTimeouts: QWord;
     CapturePending: Boolean;
   end;
@@ -52,9 +53,8 @@ procedure OpenDesktopServices(const Options: TLdCaptureOptions;
 /// The returned capture also exposes ILdCapturePending, ILdCaptureLayout,
 // ILdDesktopGuard/Revision/Diagnostics, ILdCursorProvider, ILdInputInjector/
 // Recovery and ILdClipboard/Cancel. Use only from one session owner thread.
-// Next is request-driven/nonblocking. Guard, input and clipboard commands
-// are synchronous and can wait behind a running native acquisition. No
-// cached authorization is used as a substitute for checking on the worker.
+// Next and ILdDesktopPoll are nonblocking. Explicit CheckAccess, input and
+// clipboard RPCs are synchronous. Native operations retain worker-side checks.
 // Close joins the worker; it is not a cancellation of a stuck native API.
 function CreateDesktopWorker(const Options: TLdCaptureOptions;
   Factory: TLdDesktopServicesFactory; NeedClipboard, AllowUnverified: Boolean;
@@ -108,6 +108,8 @@ type
     Frame: TLdFrame;
     Layout: TLdDisplayLayout;
     Damage: TLdFrameDamage;
+    CursorSampled: Boolean;
+    Cursor: TLdCursor;
   end;
   TLdDesktopCaptureState = (dcsIdle, dcsQueued, dcsRunning, dcsDone);
 
@@ -120,12 +122,15 @@ type
     fFactory: TLdDesktopServicesFactory;
     fNeedClipboard, fAllowUnverified, fRequireGuard: Boolean;
     fError: string;
-    fInitial: TLdDesktopReply;
+    fInitial, fPublished: TLdDesktopReply;
+    fRefresh, fSuspendPending, fLost: Boolean;
+    fCheckedAt, fRefreshAt: QWord;
     fRequest: TLdDesktopRequest;
     fReply: TLdDesktopReply;
     fCaptureState: TLdDesktopCaptureState;
     fCaptureResult: TLdDesktopCaptureResult;
     fStats: TLdDesktopWorkerStats;
+    function Snapshot(out R: TLdDesktopReply; Poll: Boolean): TLdStatus;
   protected
     procedure Execute; override;
   public
@@ -141,7 +146,7 @@ type
 
   TLdDesktopProxy = class(TInterfacedObject, ILdCapture, ILdCapturePending, ILdCaptureSample,
     ILdCaptureLayout, ILdDesktopGuard, ILdDesktopRevision, ILdDesktopGuardDiagnostics,
-    ILdDesktopAccessDetails,
+    ILdDesktopAccessDetails, ILdDesktopPoll,
     ILdCursorProvider, ILdInputInjector, ILdInputRecovery, ILdClipboard, ILdClipboardCancel,
     ILdDesktopWorkerMetrics)
   private
@@ -153,6 +158,8 @@ type
     fLastInfo: TLdFrameInfo;
     fLastLayout: TLdDisplayLayout;
     fLastDamage: TLdFrameDamage;
+    fCursorSampled: Boolean;
+    fLastCursor: TLdCursor;
     fLastRevision: QWord;
     function Request(Command: TLdDesktopCommand; out Reply: TLdDesktopReply): TLdStatus;
   public
@@ -167,6 +174,8 @@ type
     procedure Close;
     function DescribeLayout(const Info: TLdFrameInfo; out Layout: TLdDisplayLayout): TLdStatus;
     function CheckAccess: TLdStatus;
+    function PollAccess: TLdStatus;
+    function IsCurrent: Boolean;
     function Revision: QWord;
     function GuardDiagnostic: string;
     function AccessDetails: TLdDesktopAccessInfo;
@@ -238,7 +247,7 @@ var
   Req: TLdDesktopRequest;
   Reply: TLdDesktopReply;
   Captured: TLdDesktopCaptureResult;
-  HaveRpc, HaveCapture, Closing, Authorized: Boolean;
+  HaveRpc, HaveCapture, Refresh, Closing, Authorized: Boolean;
   StartRevision, EndRevision, Started: QWord;
   GuardStatus: TLdStatus;
 
@@ -249,11 +258,50 @@ var
       Result := RevisionProvider.Revision;
   end;
 
+  procedure Metadata(var R: TLdDesktopReply); forward;
+
   function CheckGuard: TLdStatus;
+  var
+    R: TLdDesktopReply;
+    Stamp: QWord;
   begin
-    Result := lsOk;
-    if Guard <> nil then
-      Result := Guard.CheckAccess;
+    R := Default(TLdDesktopReply);
+    Stamp := GetTickCount64;
+    try
+      R.Status := lsOk;
+      if Guard <> nil then R.Status := Guard.CheckAccess;
+      Metadata(R);
+      if R.Access.Revoked then R.Status := lsDenied;
+    except
+      on E: Exception do
+      begin
+        R.Status := lsFailed;
+        R.Diagnostic := E.Message;
+      end;
+    end;
+    R.Access.Status := R.Status;
+    R.Access.Diagnostic := R.Diagnostic;
+    R.Access.CheckedAt := Stamp;
+    EnterCriticalSection(fLock);
+    try
+      ObserveTiming(fStats.GuardTime, GetTickCount64 - Stamp);
+      if not fLost then
+      begin
+        fLost := not (R.Status in [lsOk, lsSuspended, lsUnsupported, lsAgain]);
+        fPublished := R;
+        fCheckedAt := Stamp;
+        if R.Access.NativeCheckKnown then fCheckedAt := R.Access.NativeCheckedAt;
+        if R.Status = lsSuspended then fSuspendPending := True;
+        if fLost or fSuspendPending then
+        begin
+          fCaptureResult := Default(TLdDesktopCaptureResult);
+          if fCaptureState <> dcsRunning then fCaptureState := dcsIdle;
+        end;
+      end;
+      Result := fPublished.Status;
+    finally
+      LeaveCriticalSection(fLock);
+    end;
   end;
 
   function Allowed(S: TLdStatus): Boolean;
@@ -359,12 +407,17 @@ var
   begin
     Captured := Default(TLdDesktopCaptureResult);
     Captured.Status := lsDenied;
-    if not Allowed(CheckGuard) then
+    GuardStatus := CheckGuard;
+    if not Allowed(GuardStatus) then
+    begin
+      Captured.Status := GuardStatus;
       Exit;
+    end;
     StartRevision := CurrentRevision;
     Captured.Status := Services.Capture.Next(Captured.Frame);
-    if not Allowed(CheckGuard) then
-      Captured.Status := lsDenied
+    GuardStatus := CheckGuard;
+    if not Allowed(GuardStatus) then
+      Captured.Status := GuardStatus
     else if StartRevision <> CurrentRevision then
       Captured.Status := lsAgain;
     if Captured.Status <> lsOk then
@@ -387,8 +440,16 @@ var
         Captured.Status := lsOk;
       end;
     end;
-    if not Allowed(CheckGuard) then
-      Captured.Status := lsDenied
+    if fOptions.SeparateCursor and (Services.Cursor <> nil) and
+       not (capCursorEmbedded in Services.Capture.Capabilities) then
+    begin
+      Captured.CursorSampled := True;
+      if Services.Cursor.ReadCursor(Captured.Cursor) <> lsOk then
+        Captured.Cursor := Default(TLdCursor);
+    end;
+    GuardStatus := CheckGuard;
+    if not Allowed(GuardStatus) then
+      Captured.Status := GuardStatus
     else
     begin
       EndRevision := CurrentRevision;
@@ -434,7 +495,8 @@ begin
       try
         Closing := fClosing;
         HaveRpc := not Closing and fRpcPending;
-        HaveCapture := not Closing and not HaveRpc and (fCaptureState = dcsQueued);
+        Refresh := not Closing and not HaveRpc and fRefresh;
+        HaveCapture := not Closing and not HaveRpc and not Refresh and (fCaptureState = dcsQueued);
         if HaveRpc then
         begin
           Req := fRequest;
@@ -448,7 +510,18 @@ begin
       end;
       if Closing then
         Break;
-      if HaveRpc then
+      if Refresh then
+      begin
+        CheckGuard;
+        EnterCriticalSection(fLock);
+        try
+          fRefresh := False;
+          Inc(fStats.GuardRefreshes);
+        finally
+          LeaveCriticalSection(fLock);
+        end;
+      end
+      else if HaveRpc then
       begin
         Started := GetTickCount64;
         try
@@ -494,7 +567,9 @@ begin
           ObserveTiming(fStats.CaptureTime, GetTickCount64 - Started);
           if not (Captured.Status in [lsOk, lsAgain]) then
             Inc(fStats.CaptureFailures);
-          if not fClosing then
+          if fLost or fSuspendPending then
+            fCaptureState := dcsIdle
+          else if not fClosing then
           begin
             fCaptureResult := Captured;
             fCaptureState := dcsDone;
@@ -541,6 +616,66 @@ begin
       end;
     end;
   end;
+end;
+
+function TLdDesktopThread.Snapshot(out R: TLdDesktopReply; Poll: Boolean): TLdStatus;
+var
+  NowMs: QWord;
+begin
+  R := Default(TLdDesktopReply);
+  EnterCriticalSection(fLock);
+  try
+    if fClosing or fEnded then Exit(lsClosed);
+    if Poll then Inc(fStats.GuardPolls);
+    R := fPublished;
+    if fLost then Exit(R.Status);
+    NowMs := GetTickCount64;
+    if fSuspendPending then
+    begin
+      if Poll then fSuspendPending := False;
+      Exit(lsSuspended);
+    end;
+    if (NowMs < fCheckedAt) or (NowMs - fCheckedAt >= 100) then
+    begin
+      if Poll and not fRefresh then
+      begin
+        fRefreshAt := NowMs;
+        fRefresh := True;
+        fWake.SetEvent;
+      end;
+      if fRefresh and (NowMs - fRefreshAt >= 5000) then Exit(lsFailed);
+      if R.Status = lsSuspended then Exit(lsSuspended);
+      Exit(lsAgain);
+    end;
+    Result := R.Status;
+  finally
+    LeaveCriticalSection(fLock);
+  end;
+end;
+
+function TLdDesktopProxy.PollAccess: TLdStatus;
+var
+  R: TLdDesktopReply;
+begin
+  if fWorker = nil then Exit(lsClosed);
+  Result := fWorker.Snapshot(R, True);
+  fRevision := R.Revision;
+  fBackend := R.Backend;
+  fCapabilities := R.Capabilities;
+  fDiagnostic := R.Diagnostic;
+  fAccess := R.Access;
+  fAccess.Status := Result;
+end;
+
+function TLdDesktopProxy.IsCurrent: Boolean;
+var
+  R: TLdDesktopReply;
+  S: TLdStatus;
+begin
+  if fWorker = nil then Exit(False);
+  S := fWorker.Snapshot(R, False);
+  Result := ((S = lsOk) or (fWorker.fAllowUnverified and (S = lsUnsupported))) and
+    (R.Revision = fRevision) and (R.Capabilities = fCapabilities);
 end;
 
 function TLdDesktopThread.Call(const Request: TLdDesktopRequest;
@@ -713,6 +848,8 @@ begin
   fLastInfo := Frame.Info;
   fLastLayout := Captured.Layout;
   fLastDamage := Captured.Damage;
+  fLastCursor := Captured.Cursor;
+  fCursorSampled := Captured.CursorSampled;
   fLastRevision := Captured.Revision;
 end;
 
@@ -722,6 +859,8 @@ begin
   Result := Next(Sample.Frame);
   if Result <> lsOk then
     Exit;
+  Sample.CursorSampled := fCursorSampled;
+  Sample.Cursor := fLastCursor;
   Sample.Layout := fLastLayout;
   Sample.Layout.Items := Copy(fLastLayout.Items);
   Sample.DesktopRevision := fLastRevision;
@@ -765,6 +904,7 @@ procedure TLdDesktopProxy.Close;
 begin
   FreeAndNil(fWorker);
   fCapabilities := [];
+  fLastCursor := Default(TLdCursor);
   fLastInfo := Default(TLdFrameInfo);
   fLastLayout := Default(TLdDisplayLayout);
 end;

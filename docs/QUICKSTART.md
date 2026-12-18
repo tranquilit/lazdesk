@@ -7,8 +7,8 @@
 Monitor -1 means the entire authorized surface, positive indexes refer to the
 latest display list. A selection that is unavailable must not fall back to another
 monitor. The Wayland portal may expose an opaque authorized surface. `EnableDelta`,
-`TileSize` (128, grows internally if necessary), `KeyFrameInterval` (10000 ms)
-are the only advanced video knobs. Backend, cursor mode, native control capability,
+`TileSize` (fixed at 128 by default), `KeyFrameInterval` (10000 ms),
+`Adaptive`, `JpegThreads` and `SeparateCursor` are covered in [Streaming](STREAMING.md). Backend, cursor mode, native control capability,
 tile size and the channel acceptance policy are fixed at Start. `Monitor`,
 `FPS`, `Quality` and `Options` allow live changes, with a new epoch on geometry/codec parameter changes. Raising FPS may
 not raise a native source's initial acquisition rate.
@@ -41,13 +41,15 @@ Read `Sharing.Status` at any time while the object is alive. `SharingStatusText`
 returns a display label. For example, on the owner thread of a GUI:
 
 ```pascal
-if Sharing.Status in [lssRunning, lssPaused] then
+if Sharing.Status in [lssRunning, lssPaused, lssSuspended] then
   Sharing.Step;
 StatusLabel.Caption := SharingStatusText(Sharing.Status);
 if Sharing.Status in [lssRevoked, lssFailed] then
   StatusLabel.Caption := StatusLabel.Caption + ': ' + Sharing.LastError;
 ```
 
+`lssSuspended` means temporary desktop loss. Keep calling `Step` and handle
+`lsAgain` as pending. The share automatically resumes after verification.
 A running context need not have clients. `Pause` suspends remote publication
 and control, but `Step` must continue for local preview and protocol work.
 `Resume` returns to Running; old control grants are not restored. Stop is
@@ -186,7 +188,7 @@ grant; `RequestControl(False)` explicitly withdraws it. The portable viewer can 
 `ILdFrameSink` supporting `ILdFrameClearSink`. ACK is sent after sink acceptance,
 not proof that a physical screen refresh occurred.
 
-`Step` does bounded message work, but native guard calls, synchronous transport
+`Step` does bounded message work, but custom inline guards, synchronous transport
 send, encoding, modal UI and shutdown may still block. The core is not a hard
 real-time runtime. Do not call mutation methods from callbacks or concurrently.
 
@@ -239,4 +241,4 @@ mapping on each target system still requires qualification.
 
 Test without network or native capture using `examples/multimonitor.lpi`.
 The reference client also offers the display selector and **Open screen** button.
-Protocol v11 is intentionally incompatible with v10; rebuild both endpoints.
+Rebuild both endpoints together for protocol v12. Earlier versions are incompatible.

@@ -65,7 +65,6 @@ begin
   Result := False;
   if Handle <> nil then
     Exit(True);
-  {$IFDEF KVM_STANDALONE}
   {$IFDEF KVM_STATIC_PORTAL}
   Abi := @KvmPortalAbi;
   if Abi() <> 1 then
@@ -83,10 +82,10 @@ begin
   NativeWheel := @KvmPortalWheel;
   NativeWheelAxis := @KvmPortalWheelAxis;
   {$ELSE}
+  {$IFDEF KVM_STANDALONE}
   Reason :=
     'Wayland is not included in this standalone profile. Rebuild with --with-portal; the default build targets X11.';
   Exit;
-  {$ENDIF}
   {$ELSE}
   if Lib = NilHandle then
     Lib := LoadLibrary(ExtractFilePath(ExpandFileName(ParamStr(0))) + 'liblazdesk_portal.so');
@@ -122,6 +121,7 @@ begin
     Reason := 'Incomplete portal bridge';
     Exit;
   end;
+  {$ENDIF}
   {$ENDIF}
   FillChar(Err, SizeOf(Err), 0);
   WriteLn('[portal] Allow screen sharing locally',

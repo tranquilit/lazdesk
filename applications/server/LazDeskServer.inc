@@ -103,6 +103,9 @@ begin
     O.AllowUnprotected := not fUseTLS;
     O.Monitor := CliInteger('monitor', O.Monitor, -1, LDMaxDisplays);
     O.IncludeCursor := not CliSwitch('no-cursor');
+    O.Adaptive := CliSwitch('adaptive');
+    O.SeparateCursor := CliSwitch('separate-cursor');
+    O.JpegThreads := CliInteger('jpeg-threads', O.JpegThreads, 1, 8);
     O.FPS := CliInteger('fps', O.FPS, 1, 60);
     O.Quality := CliInteger('quality', O.Quality, 1, 100);
     O.MaxWidth := CliInteger('max-width', O.MaxWidth, 0, LDMaxSide);
@@ -178,7 +181,7 @@ end;
 
 procedure TServerForm.SelectMonitor(Sender: TObject);
 begin
-  if (fSharing = nil) or (fMonitor.ItemIndex < 0) then Exit;
+  if (fSharing = nil) or (fSharing.Status = lssSuspended) or (fMonitor.ItemIndex < 0) then Exit;
   case fMonitor.ItemIndex of
     0: fSharing.Monitor := 0;
     1: fSharing.Monitor := -1;
@@ -206,6 +209,7 @@ begin
       Shutdown;
       Exit;
     end;
+    fMonitor.Enabled := fSharing.Status <> lssSuspended;
     D := fSharing.Displays;
     if fMonitor.Items.Count <> Length(D)+2 then
     begin
@@ -231,7 +235,7 @@ begin
     end;
     if (fListener <> nil) and (fListener.Accept(T) = lsOk) then
     begin
-      if fToken = '' then T.Close
+      if (fToken = '') or (fSharing.Status = lssSuspended) then T.Close
       else
       begin
         // A pending invitation is consumed by a single channel, even on failure.
@@ -295,14 +299,15 @@ var
   Main: TServerForm;
 begin
   CheckArguments(['backend','bind','port','tls-cert','tls-key','tls-password',
-    'audit-dir','monitor','fps','quality','max-width','max-height'],
-    ['help','no-tls','view-only','no-cursor']);
+    'audit-dir','monitor','fps','jpeg-threads','quality','max-width','max-height'],
+    ['help','no-tls','view-only','no-cursor','adaptive','separate-cursor']);
   if CliSwitch('help') then
   begin
     WriteLn(ExtractFileName(ParamStr(0)), ' [--backend=auto] [--bind=127.0.0.1] [--port=8443]');
     WriteLn('  TLS (default): --tls-cert=FILE --tls-key=FILE [--tls-password=VALUE]');
     WriteLn('  --no-tls       Explicit unencrypted test mode (not for production)');
     WriteLn('  --audit-dir=DIR --monitor=0 --fps=15 --quality=80 --max-width=1920 --max-height=1080');
+    WriteLn('  --adaptive --separate-cursor --jpeg-threads=3');
     WriteLn('  --no-cursor    Exclude cursor where supported by the native backend');
     WriteLn('  --view-only    Do not open native input/clipboard services');
     Exit;

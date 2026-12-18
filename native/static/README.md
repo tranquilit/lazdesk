@@ -1,8 +1,8 @@
 # Native build archives
 
 Run `python3 tools/build_turbojpeg.py --help` from the repository root.
-This adapts the original LazDesk standalone builder to prepare **only
-TurboJPEG**, independently of the other native bridges. The target directory
+This adapts the original LazDesk standalone builder to prepare static
+TurboJPEG and optional DXGI or Wayland adapters. The target directory
 contains native archives, generated FPC linkage include, smoke tests and
 manifest. See [static TurboJPEG](../../docs/TURBOJPEG.md).
 

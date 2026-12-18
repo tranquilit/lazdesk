@@ -17,7 +17,10 @@ type
     fViewer: TLdViewer;
     fRoot: TLdRemoteView;
     fMirror, fShowingDisplay: Boolean;
-    fDisplayID: QWord;
+    fDisplayID, fMaskGeneration: QWord;
+    fDisplayIDs: array of QWord;
+    fUseMask, fMaskReady, fF11, fF11Down: Boolean;
+    fPreviousState: TWindowState;
     fButtons: set of 1..3;
     fKeyboard: TLdKeyboardState;
     fLastMove: QWord;
@@ -54,6 +57,10 @@ type
     procedure SetSource(Source: TLdView); override;
     /// Show the specified shared display by ID. Missing IDs display black, never another screen.
     procedure ShowDisplay(ID: QWord);
+    /// Merge the listed displays locally. Unlisted regions are black and reject input.
+    procedure ShowDisplays(const IDs: array of QWord);
+    /// Reserve F11 for the parent form when enabled. Off by default.
+    property F11Fullscreen: Boolean read fF11 write fF11;
     /// Show the entire authorized transmitted surface.
     procedure ShowDesktop;
     /// Clear this view's held inputs, e.g. in the host form's OnDeactivate.
@@ -147,6 +154,7 @@ begin
       raise ELazDesk.Create('An interactive mirror requires a live root remote view');
   if Source <> fRoot then
     ReleaseHeld;
+  fMaskReady := False;
   inherited SetSource(Source);
   fRoot := TLdRemoteView(Source);
 end;
@@ -166,12 +174,25 @@ end;
 function TLdRemoteView.EffectiveArea(out Area: TLdRect): Boolean;
 var
   V: TLdViewer;
-  W, H: Integer;
+  W, H, I, N: Integer;
+  Areas: TLdRects;
 begin
   Area := Default(TLdRect);
   V := Viewer;
   if V = nil then
     Exit(False);
+  if fUseMask and (not fMaskReady or (fMaskGeneration <> V.LayoutGeneration)) then
+  begin
+    if not FrameDimensions(W,H) then Exit(False);
+    SetLength(Areas, Length(fDisplayIDs));
+    N := 0;
+    for I := 0 to High(fDisplayIDs) do
+      if V.DisplayBounds(fDisplayIDs[I], Areas[N]) then Inc(N);
+    SetLength(Areas,N);
+    fMaskGeneration := V.LayoutGeneration;
+    fMaskReady := True;
+    SetViewports(Areas);
+  end;
   if not fShowingDisplay then
     Exit(inherited EffectiveArea(Area));
   Result := FrameDimensions(W, H) and V.DisplayBounds(fDisplayID, Area) and
@@ -183,14 +204,30 @@ begin
   if fShowingDisplay and (fDisplayID = ID) then
     Exit;
   ReleaseHeld;
+  fUseMask := False;
   fShowingDisplay := True;
   fDisplayID := ID;
   SetViewport(Default(TLdRect), False);
 end;
 
+procedure TLdRemoteView.ShowDisplays(const IDs: array of QWord);
+var
+  I: Integer;
+begin
+  if Length(IDs) > LDMaxDisplays then raise ELazDesk.Create('Too many displays');
+  ReleaseHeld;
+  fUseMask := True;
+  fMaskReady := False;
+  fShowingDisplay := False;
+  SetLength(fDisplayIDs,Length(IDs));
+  for I := 0 to High(IDs) do fDisplayIDs[I] := IDs[I];
+  SetViewport(Default(TLdRect), True);
+end;
+
 procedure TLdRemoteView.ShowDesktop;
 begin
   ReleaseHeld;
+  fUseMask := False;
   fShowingDisplay := False;
   SetViewport(Default(TLdRect), False);
 end;
@@ -349,7 +386,23 @@ procedure TLdRemoteView.KeyPressEvent(Sender: TObject; var Key: Word; Shift: TSh
 var
   Events: TLdInputEvents;
   Consume, RightAlt: Boolean;
+  Host: TCustomForm;
 begin
+  if (Key = VK_F11) and fF11 then
+  begin
+    Key := 0;
+    if fF11Down then Exit;
+    fF11Down := True;
+    Host := GetParentForm(Self);
+    if Host = nil then Exit;
+    if Host.WindowState = wsFullScreen then Host.WindowState := fPreviousState
+    else
+    begin
+      fPreviousState := Host.WindowState;
+      Host.WindowState := wsFullScreen;
+    end;
+    Exit;
+  end;
   if not InputReady then
   begin
     ReleaseHeld;
@@ -368,6 +421,12 @@ var
   Events: TLdInputEvents;
   Consume: Boolean;
 begin
+  if (Key = VK_F11) and (fF11 or fF11Down) then
+  begin
+    fF11Down := False;
+    Key := 0;
+    Exit;
+  end;
   if not InputReady then
   begin
     ReleaseHeld;
@@ -398,6 +457,7 @@ end;
 
 procedure TLdRemoteView.ExitEvent(Sender: TObject);
 begin
+  fF11Down := False;
   ReleaseHeld;
 end;
 

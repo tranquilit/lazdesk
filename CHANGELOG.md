@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Protocol 12 requires both endpoints to be rebuilt. Add transient stream
+suspension, access polling, asynchronous decoding, configurable parallel
+region encoding, fixed tiles, strict delta selection, optional FPS control,
+cursor updates, local display sets, F11 and per-peer diagnostics. Add optional
+static DXGI and Linux portal profiles. See [Streaming](docs/STREAMING.md)
+and [Validation](docs/VALIDATION.md) for trade-offs and limits.
+
+### Earlier changes
+
 Adapt the original LazDesk static builder to a dedicated TurboJPEG profile.
 Select it with `LAZDESK_TURBOJPEG_STATIC`, independent of `KVM_STANDALONE`.
 Retain MinGW CRT archive merging without executable startup, reject imports

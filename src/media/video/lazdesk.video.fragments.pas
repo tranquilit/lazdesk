@@ -107,7 +107,8 @@ begin
   if (T.Sent >= Length(T.Data)) or
      (T.Sent - T.Acked >= LDVideoWindow * T.ChunkSize) then
     Exit(lsAgain);
-  N := Min(T.ChunkSize, Integer(Length(T.Data)) - T.Sent);
+  N := Integer(Length(T.Data)) - T.Sent;
+  if N > T.ChunkSize then N := T.ChunkSize;
   SetLength(Body, LDVideoFragmentHeader + N);
   Body[1] := AnsiChar(Ord(T.Kind));
   Put64(Body, 2, T.Sequence);

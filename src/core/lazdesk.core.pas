@@ -22,7 +22,7 @@ const
   /// Maximum byte length of a text payload.
   LDMaxText = 65536;
   /// Current LazDesk wire protocol version; peers must agree on this value.
-  LDVersion = 11;
+  LDVersion = 12;
   /// Maximum number of display entries in a layout.
   LDMaxDisplays = 64;
   /// Hard upper bound on the number of server peers.
@@ -35,7 +35,7 @@ const
 type
   /// Shared operation result: lsAgain is a retry, lsFull indicates capacity pressure.
   // - lsDenied represents a permission or security-policy refusal.
-  TLdStatus = (lsOk, lsAgain, lsClosed, lsUnsupported, lsDenied, lsInvalid, lsFull, lsFailed);
+  TLdStatus = (lsOk, lsAgain, lsClosed, lsUnsupported, lsDenied, lsInvalid, lsFull, lsFailed, lsSuspended);
 
   /// Exception raised for invalid configuration or unrecoverable LazDesk operations.
   ELazDesk = class(Exception);
@@ -413,7 +413,7 @@ end;
 function StatusText(S: TLdStatus): string;
 const
   Names: array[TLdStatus] of string = ('ok', 'again', 'closed', 'unsupported', 'denied', 'invalid',
-    'full', 'failed');
+    'full', 'failed', 'suspended');
 begin
   Result := Names[S];
 end;

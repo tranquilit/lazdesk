@@ -11,6 +11,8 @@
       <SearchPaths>
         <OtherUnitFiles Value="../src/platform;../src/platform/host;../src/platform/shared" />
         <UnitOutputDirectory Value="lib/LazDeskNative/$(TargetCPU)-$(TargetOS)" />
+        <IncludeFiles Value="../native/static/$(TargetCPU)-$(TargetOS)" />
+        <Libraries Value="../native/static/$(TargetCPU)-$(TargetOS)" />
       </SearchPaths>
     </CompilerOptions>
     <Files>

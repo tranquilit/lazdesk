@@ -53,6 +53,9 @@ admissions are marked `transport.unprotected` in the audit. Do not combine
 | `--tls-password=VALUE` | Optional private key password |
 | `--no-tls` | Disabled by default; explicit cleartext test |
 | `--monitor=INDEX` | `0` primary/portal, `-1` whole authorized desktop, positive 1-based display |
+| `--adaptive` | Adjust the shared FPS limit from peer ACK timing, off by default |
+| `--jpeg-threads=NUMBER` | Region encoding concurrency, 1..8, default 3 |
+| `--separate-cursor` | Send the cursor separately where supported, off by default |
 | `--fps=NUMBER` | `15`, range 1..60 |
 | `--quality=NUMBER` | `80`, range 1..100 |
 | `--max-width=NUMBER` | `1920`, 0 means no width limit beyond engine bounds |
@@ -64,6 +67,7 @@ admissions are marked `transport.unprotected` in the audit. Do not combine
 
 | Client option | Default / purpose |
 |---|---|
+| `--f11` | Use F11 locally for the main remote view, off by default |
 | `--host=NAME` | `127.0.0.1` |
 | `--port=PORT` | `8443` |
 | `--token=TOKEN` | Required; new single-use invitation, 32..256 bytes |

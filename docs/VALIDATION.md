@@ -5,7 +5,31 @@ breaking. The original refactor was delivered without compiler validation.
 The static TurboJPEG follow-up has now been partially compiled and executed
 (see below); this is not a full native-platform or Lazarus qualification.
 
-## Static TurboJPEG follow-up (Linux x86_64)
+## Streaming update on Linux x86_64
+
+The FPC 3.2.2 portable suite passes, including the previous `test_minimal`
+failure. `test_fragments` covers seven boundary cases after removing an
+optimizer-sensitive length expression. `test_stream` covers screen loss,
+pause, resumption, separate cursor, live settings, both size decisions,
+damage projection, ACK throttling and expired decoder output.
+`test_worker_guard` holds the capture path behind an event. Ten owner polls
+complete while capture is blocked. Stale results never reach the test sink.
+
+The static TurboJPEG C and Pascal probes pass, as do the static versions
+of `test_minimal`, `test_stream` and `test_worker_guard`. The C session
+tests, Pascal X11 mocks, Python tests and structural checks pass.
+The native Linux capture example compiled and ran with synthetic input.
+The encoding, memory session and two-peer examples passed. The separate
+`video_file` example hits `EFOpenError` on reopening the recording, also
+reproduced on the original revision. The recording module was left unchanged.
+
+The Wayland Pascal static branch compiled without linking. GIO/PipeWire
+development packages were absent. MinGW, Windows, macOS, LCL and mORMot2
+integration were unavailable. Real locks, topology changes, keyboard focus,
+static bridge linking and live GPU capture still need target validation.
+See [Streaming](STREAMING.md) for the limits of the synthetic measurements.
+
+## Earlier static TurboJPEG follow-up (Linux x86_64)
 
 Executed with GCC, binutils and FPC 3.2.2 RTL/FCL, locally extracted from
 Debian trixie packages. Used libturbojpeg0-dev 2.1.5-4 from Debian; the
@@ -63,8 +87,7 @@ TurboJPEG shared library was required.
 ## Not executed / unresolved
 
 1. Test real X11 desktop
-   capture and revocation without a LazDesk session bridge. Fix the portable
-   integration test failure and compile the GUI applications.
+   capture and revocation without a LazDesk session bridge. Compile the GUI applications.
    Run the `multimonitor.lpi` GUI example, verify window creation/destruction,
    focus changes, missing IDs and root destruction.
    Run the new real loopback cleartext test (`network-smoke`), including default
@@ -75,7 +98,7 @@ TurboJPEG shared library was required.
    native platform validation is claimed. macOS defaults fail closed because
    the reused guard cannot establish unlock; a real verified host policy or
    improved native guard is necessary. Wayland selection is portal-dependent.
-3. Native guard queries, synchronous encodes/sends, modal UI and shutdown may
+3. Custom inline guards, synchronous encodes/sends, modal UI and shutdown may
    block. Revocation latch is processed on the owner Step; no guarantee of
    immediate cross-thread abort or cancellation of a native operation. Real
    congestion, resource budget and latency benchmarks are outstanding.

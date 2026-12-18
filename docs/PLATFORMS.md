@@ -16,7 +16,7 @@ compatibility claims** for this rewrite.
 TurboJPEG can be linked statically without changing any capture or native bridge
 profile. See [Static TurboJPEG](TURBOJPEG.md).
 
-For Wayland, build the existing bridges in `native/linux` and `native/session`.
+For Wayland, use `--with-portal` or build the shared bridges in `native/linux` and `native/session`.
 The latter is **not required for X11**. Other optional native bridges use the
 build scripts in `native/windows`, `native/macos`, `native/codec`. Place the
 correct architecture's shared library beside the executable only when required
@@ -26,7 +26,8 @@ No silent fallback to a different display is allowed. Monitor enumeration and
 selection are backend-dependent; opaque portal sources expose only the authorized
 surface. The macOS reused capture implementation does not provide complete live
 switching between arbitrary physical displays. The native worker uses platform
-APIs on its owning thread; macOS/Wayland paths may remain synchronous.
+APIs on its owning thread on Windows, X11 and Wayland. Portal startup still
+waits for consent. macOS retains its synchronous adapter.
 
 No unattended service mode, login screen or secure UAC desktop access is supplied.
 A missing native guard is not treated as consent for an ordinary native facade.
@@ -83,7 +84,8 @@ timeout, so many stale entries can still increase poll latency.
 The guard pins the session ID and monotonic creation timestamp and checks
 `Active`, `LockedHint` and `State`. Missing required or ambiguous metadata is
 unsupported and the ordinary strict facade fails closed. Loss of an already verified guard
-is denied by `TLdNativeCapture`. The existing 100 ms native check cache and
+is denied by `TLdNativeCapture`. A verified X11 session reporting a temporary
+lock or inactive state suspends transmission while the same identity remains pinned. The existing 100 ms native check cache and
 150 ms per-D-Bus-method timeout remain; the latter is not a total poll deadline.
 `LockedHint` is advisory and depends on the desktop reporting lock transitions
 correctly. This is not a general proof that the screen is unlocked on every

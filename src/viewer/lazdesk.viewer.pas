@@ -9,6 +9,7 @@ uses
   lazdesk.core,
   lazdesk.metrics,
   lazdesk.render,
+  lazdesk.cursor,
   lazdesk.transport,
   lazdesk.protocol,
   lazdesk.codec,
@@ -17,9 +18,12 @@ uses
   lazdesk.input;
 
 type
+  TLdStreamState = (lvsLive, lvsPaused, lvsSuspended);
+
   TLdViewerMetrics = record
     StepTime, StepInterval, SendTime, VideoTime, DecodeTime, CompositionTime,
       DeltaTime, PresentTime, AssemblyTime: TLdTiming;
+    CursorMessages, DecodeJobs: QWord;
     ReceivedBytes, SentBytes, FragmentsReceived, FullFrames, DeltaFrames,
       PresentedFrames, AckedFrames, NackedFrames: QWord;
   end;
@@ -39,11 +43,16 @@ type
     fTransport: ILdTransport;
     fProtocol: ILdProtocol;
     fDecoder: ILdDecoder;
-    fCompositor: ILdCompositor;
+    fWorker: TObject;
+    fAccelerated, fDecodePending, fHideControlCursor: Boolean;
+    fStream: TLdStreamState;
+    fStreamInfo: TLdStreamInfo;
+    fCursor: TLdCursor;
+
     fAssembly: TLdVideoAssembly;
     fState: TLdViewerState;
     fPermissions: TLdPermissions;
-    fLastSeq, fLastWireSeq, fEpoch, fLastSeen, fLastPing, fAssemblyAt: QWord;
+    fLayoutGeneration, fLastSeq, fLastWireSeq, fEpoch, fLastSeen, fLastPing, fAssemblyAt: QWord;
     fControl, fControlPending, fBusy, fClipboardPending, fClipboardReady: Boolean;
     fAllowUnprotected: Boolean;
     fClipboardStatus: TLdStatus;
@@ -58,6 +67,9 @@ type
     procedure ResetVideo;
     function Handle(const Msg: TLdMessage): Boolean;
     function ApplyVideo(const Msg: TLdMessage): Boolean;
+    function FinishVideo: Boolean;
+    procedure PresentCursor;
+    procedure SetHideControlCursor(Value: Boolean);
   public
     /// Owner-thread snapshot; cumulative until ResetMetrics.
     function Metrics: TLdViewerMetrics;
@@ -98,6 +110,17 @@ type
     property AllowUnprotected: Boolean read fAllowUnprotected write SetAllowUnprotected;
     /// Current connection state.
     property State: TLdViewerState read fState;
+    /// Last host-reported public settings, refreshed after each epoch.
+    property StreamInfo: TLdStreamInfo read fStreamInfo;
+    property StreamState: TLdStreamState read fStream;
+    property DecodePending: Boolean read fDecodePending;
+    property DisplayedSequence: QWord read fLastSeq;
+    /// Local counter, including disconnects and reuse of a remote epoch.
+    property LayoutGeneration: QWord read fLayoutGeneration;
+    property Epoch: QWord read fEpoch;
+    property RemoteCursor: TLdCursor read fCursor;
+    /// Hide only the remote overlay while the local user controls this desktop.
+    property HideCursorDuringControl: Boolean read fHideControlCursor write SetHideControlCursor;
     /// True only after explicit local control consent.
     property ControlEnabled: Boolean read fControl;
     /// True while the assisted host has a pending consent request.
@@ -113,6 +136,7 @@ type
 implementation
 
 uses
+  Classes, SyncObjs,
   lazdesk.serialization,
   lazdesk.codec.jpeg,
   lazdesk.delta,
@@ -127,8 +151,229 @@ const
   AssemblyTimeout = 15000;
   MaxMessagesPerStep = 16;
 
+type
+  TLdDecodeJob = record
+    Generation, LastSeq: QWord;
+    Width, Height: Integer;
+    Msg: TLdMessage;
+  end;
+  TLdDecodeResult = record
+    Kind: TLdMessageKind;
+    Valid, Success: Boolean;
+    Frame: TLdFrame;
+    Areas: TLdRects;
+    Seq, Base, DecodeMs, ComposeMs, VideoMs: QWord;
+  end;
+  // One logical frame outstanding. Cancellation never touches codec state on
+  // the owner thread. A job already decoding can finish but cannot publish.
+  TLdDecodeThread = class(TThread)
+  private
+    Lock: TRTLCriticalSection;
+    Wake: TEvent;
+    Generation: QWord;
+    Ready, Queued, StartedWorker: Boolean;
+    Pending: TLdDecodeJob;
+    Completed: TLdDecodeResult;
+    Decoder: ILdDecoder;
+    Compositor: ILdCompositor;
+    function Decode(const Job: TLdDecodeJob; out Output: TLdDecodeResult): Boolean;
+  protected
+    procedure Execute; override;
+  public
+    constructor Create(const ADecoder: ILdDecoder);
+    destructor Destroy; override;
+    procedure Submit(const Job: TLdDecodeJob);
+    procedure Cancel;
+    function Collect(out Value: TLdDecodeResult): Boolean;
+  end;
+
+constructor TLdDecodeThread.Create(const ADecoder: ILdDecoder);
+begin
+  inherited Create(True);
+  InitCriticalSection(Lock);
+  Decoder := ADecoder;
+  Wake := TEvent.Create(nil,False,False,'');
+  Start;
+  StartedWorker := True;
+end;
+
+destructor TLdDecodeThread.Destroy;
+begin
+  if StartedWorker then
+  begin
+    Terminate;
+    Wake.SetEvent;
+    WaitFor;
+  end;
+  Wake.Free;
+  DoneCriticalSection(Lock);
+  inherited Destroy;
+end;
+
+procedure TLdDecodeThread.Cancel;
+begin
+  EnterCriticalSection(Lock);
+  try
+    Inc(Generation);
+    Queued := False;
+    Ready := False;
+    Pending := Default(TLdDecodeJob);
+    Completed := Default(TLdDecodeResult);
+    Wake.SetEvent;
+  finally
+    LeaveCriticalSection(Lock);
+  end;
+end;
+
+procedure TLdDecodeThread.Submit(const Job: TLdDecodeJob);
+begin
+  EnterCriticalSection(Lock);
+  try
+    Pending := Job;
+    Pending.Generation := Generation;
+    Queued := True;
+    Wake.SetEvent;
+  finally
+    LeaveCriticalSection(Lock);
+  end;
+end;
+
+function TLdDecodeThread.Collect(out Value: TLdDecodeResult): Boolean;
+begin
+  EnterCriticalSection(Lock);
+  try
+    Result := Ready;
+    if not Ready then Exit;
+    Value := Completed;
+    Completed := Default(TLdDecodeResult);
+    Ready := False;
+  finally
+    LeaveCriticalSection(Lock);
+  end;
+end;
+
+procedure TLdDecodeThread.Execute;
+var
+  J: TLdDecodeJob;
+  R: TLdDecodeResult;
+  Active, T, Cur: QWord;
+begin
+  Active := High(QWord);
+  while not Terminated do
+  begin
+    Wake.WaitFor(High(Cardinal));
+    if Terminated then Break;
+    J := Default(TLdDecodeJob);
+    EnterCriticalSection(Lock);
+    try
+      Cur := Generation;
+      if Queued then J := Pending;
+      Queued := False;
+      Pending := Default(TLdDecodeJob);
+    finally
+      LeaveCriticalSection(Lock);
+    end;
+    try
+      if Active <> Cur then
+      begin
+        Compositor := nil;
+        Decoder.Reset;
+        Active := Cur;
+      end;
+      if J.Msg.Data = '' then Continue;
+      T := GetTickCount64;
+      if Compositor = nil then Compositor := CreateCompositor;
+      R.Valid := Decode(J,R);
+      R.VideoMs := GetTickCount64 - T;
+    except
+      R := Default(TLdDecodeResult);
+    end;
+    EnterCriticalSection(Lock);
+    try
+      if Generation = J.Generation then
+      begin
+        Completed := R;
+        Ready := True;
+      end;
+    finally
+      LeaveCriticalSection(Lock);
+    end;
+    R := Default(TLdDecodeResult);
+    J := Default(TLdDecodeJob);
+  end;
+  Compositor := nil;
+  Decoder := nil;
+end;
+
+function TLdDecodeThread.Decode(const Job: TLdDecodeJob; out Output: TLdDecodeResult): Boolean;
+var
+  StageAt, Seq, Base: QWord;
+  Msg: TLdMessage;
+  E: TLdEncoded;
+  U: TLdEncodedUpdate;
+  F: TLdFrame;
+  Areas: TLdRects;
+  I: Integer;
+  S: TLdStatus;
+begin
+  Output := Default(TLdDecodeResult);
+  Result := False;
+  Msg := Job.Msg;
+  Base := 0;
+  if Msg.Kind = mkFrame then
+  begin
+    if not UnpackEncoded(Msg.Data, E) or (E.Codec <> lcJpeg) or not E.KeyFrame then Exit;
+    Seq := E.Info.Sequence;
+    if Seq <= Job.LastSeq then Exit;
+    if (Job.Width <> E.Info.Width) or (Job.Height <> E.Info.Height) then Exit;
+    StageAt := GetTickCount64;
+    try
+      S := Decoder.Decode(E,F);
+    finally
+      Output.DecodeMs := GetTickCount64 - StageAt;
+    end;
+    if S = lsOk then
+    begin
+      StageAt := GetTickCount64;
+      try
+        S := Compositor.Reset(F);
+      finally
+        Output.ComposeMs := GetTickCount64 - StageAt;
+      end;
+    end;
+  end
+  else if Msg.Kind = mkDelta then
+  begin
+    if not UnpackDelta(Msg.Data,U) or (U.Sequence <= Job.LastSeq) then Exit;
+    Seq := U.Sequence;
+    Base := U.BaseSequence;
+    SetLength(Areas, Length(U.Patches));
+    for I := 0 to High(U.Patches) do
+    begin
+      if (U.Patches[I].Encoded.Codec <> lcJpeg) or not U.Patches[I].Encoded.KeyFrame then Exit;
+      Areas[I] := U.Patches[I].Area;
+    end;
+    StageAt := GetTickCount64;
+    try
+      S := ApplyEncodedDelta(U,Decoder,Compositor);
+    finally
+      Output.DecodeMs := GetTickCount64 - StageAt;
+    end;
+  end
+  else Exit;
+  Output.Kind := Msg.Kind;
+  Output.Seq := Seq;
+  Output.Base := Base;
+  Output.Areas := Areas;
+  Output.Success := (S = lsOk) and Compositor.Snapshot(Output.Frame);
+  if Output.Success and ((Output.Frame.Info.Sequence <> Seq) or
+    (Output.Frame.Info.Width <> Job.Width) or (Output.Frame.Info.Height <> Job.Height)) then Exit;
+  Result := True;
+end;
+
 constructor TLdViewer.Create(const Sink: ILdFrameSink);
 var
+  Region: ILdRegionDecoder;
   Clearable: ILdFrameClearSink;
 begin
   inherited Create;
@@ -137,12 +382,14 @@ begin
   fSink := Sink;
   fProtocol := CreateProtocol;
   fDecoder := CreateJpegDecoder;
-  fCompositor := CreateCompositor;
+  fAccelerated := Supports(fDecoder, ILdRegionDecoder, Region) and Region.CanDecodeRegions;
+  fHideControlCursor := True;
 end;
 
 destructor TLdViewer.Destroy;
 begin
   DisconnectInternal;
+  fWorker.Free;
   inherited Destroy;
 end;
 
@@ -234,10 +481,13 @@ begin
   fAssembly := Default(TLdVideoAssembly);
   fAssemblyAt := 0;
   fLastSeq := 0;
+  Inc(fLayoutGeneration);
   fLayout := Default(TLdDisplayLayout);
-  fCompositor := CreateCompositor;
-  if fDecoder <> nil then
-    fDecoder.Reset;
+  if fWorker <> nil then TLdDecodeThread(fWorker).Cancel;
+  fDecodePending := False;
+  fCursor := Default(TLdCursor);
+  fStream := lvsLive;
+  fStreamInfo := Default(TLdStreamInfo);
   ClearFrameSink(fSink);
 end;
 
@@ -271,89 +521,80 @@ end;
 
 function TLdViewer.ApplyVideo(const Msg: TLdMessage): Boolean;
 var
-  MetricStarted, StageAt: QWord;
-  E: TLdEncoded;
-  U: TLdEncodedUpdate;
-  F: TLdFrame;
-  Areas: TLdRects;
-  I: Integer;
-  Seq, Base: QWord;
+  J: TLdDecodeJob;
+begin
+  Result := False;
+  if fDecodePending or (fStream <> lvsLive) then Exit;
+  if fWorker = nil then
+  begin
+    fWorker := TLdDecodeThread.Create(fDecoder);
+    fDecoder := nil;
+  end;
+  J := Default(TLdDecodeJob);
+  J.Msg := Msg;
+  J.Width := fLayout.Width;
+  J.Height := fLayout.Height;
+  J.LastSeq := fLastWireSeq;
+  TLdDecodeThread(fWorker).Submit(J);
+  fDecodePending := True;
+  Inc(fMetrics.DecodeJobs);
+  Result := True;
+end;
+
+function TLdViewer.FinishVideo: Boolean;
+var
+  R: TLdDecodeResult;
+  T: QWord;
   S: TLdStatus;
 begin
-  MetricStarted := GetTickCount64;
-  try
-    Result := False;
-    Base := 0;
-    if Msg.Kind = mkFrame then
+  if not fDecodePending or not TLdDecodeThread(fWorker).Collect(R) then Exit(True);
+  fDecodePending := False;
+  if not R.Valid then Exit(False);
+  ObserveTiming(fMetrics.VideoTime,R.VideoMs);
+  if R.Kind = mkFrame then
+  begin
+    ObserveTiming(fMetrics.DecodeTime,R.DecodeMs);
+    ObserveTiming(fMetrics.CompositionTime,R.ComposeMs);
+  end
+  else ObserveTiming(fMetrics.DeltaTime,R.DecodeMs);
+  fLastWireSeq := R.Seq;
+  if R.Success then
+  begin
+    T := GetTickCount64;
+    S := DeliverFrame(fSink,R.Frame,R.Base,R.Areas);
+    ObserveTiming(fMetrics.PresentTime, GetTickCount64 - T);
+    if S = lsOk then
     begin
-      if not UnpackEncoded(Msg.Data, E) or (E.Codec <> lcJpeg) or not E.KeyFrame then Exit;
-      Seq := E.Info.Sequence;
-      if Seq <= fLastWireSeq then Exit;
-      if (fLayout.Width <> E.Info.Width) or (fLayout.Height <> E.Info.Height) then Exit;
-      StageAt := GetTickCount64;
-      try
-        S := fDecoder.Decode(E,F);
-      finally
-        ObserveTiming(fMetrics.DecodeTime, GetTickCount64 - StageAt);
-      end;
-      if S = lsOk then
-      begin
-        StageAt := GetTickCount64;
-        try
-          S := fCompositor.Reset(F);
-        finally
-          ObserveTiming(fMetrics.CompositionTime, GetTickCount64 - StageAt);
-        end;
-      end;
-    end
-    else if Msg.Kind = mkDelta then
-    begin
-      if not UnpackDelta(Msg.Data,U) or (U.Sequence <= fLastWireSeq) then Exit;
-      Seq := U.Sequence;
-      Base := U.BaseSequence;
-      SetLength(Areas, Length(U.Patches));
-      for I := 0 to High(U.Patches) do
-      begin
-        if (U.Patches[I].Encoded.Codec <> lcJpeg) or not U.Patches[I].Encoded.KeyFrame then Exit;
-        Areas[I] := U.Patches[I].Area;
-      end;
-      StageAt := GetTickCount64;
-      try
-        S := ApplyEncodedDelta(U,fDecoder,fCompositor);
-      finally
-        ObserveTiming(fMetrics.DeltaTime, GetTickCount64 - StageAt);
-      end;
-    end
-    else Exit;
-    fLastWireSeq := Seq;
-    if (S = lsOk) and fCompositor.Snapshot(F) then
-    begin
-      if (F.Info.Sequence <> Seq) or (F.Info.Width <> fLayout.Width) or (F.Info.Height <> fLayout.Height) then Exit;
-      StageAt := GetTickCount64;
-      try
-        S := DeliverFrame(fSink,F,Base,Areas);
-      finally
-        ObserveTiming(fMetrics.PresentTime, GetTickCount64 - StageAt);
-      end;
-      if S = lsOk then
-      begin
-        Inc(fMetrics.PresentedFrames);
-        if Msg.Kind = mkFrame then Inc(fMetrics.FullFrames) else Inc(fMetrics.DeltaFrames);
-        // ACK after presentation acceptance, never after decode alone.
-        if Send(mkFrameAck,PackAck(Seq)) <> lsOk then Exit;
-        Inc(fMetrics.AckedFrames);
-        fLastSeq := Seq;
-        Exit(True);
-      end;
+      Inc(fMetrics.PresentedFrames);
+      if R.Kind = mkFrame then Inc(fMetrics.FullFrames) else Inc(fMetrics.DeltaFrames);
+      if Send(mkFrameAck,PackAck(R.Seq)) <> lsOk then Exit(False);
+      Inc(fMetrics.AckedFrames);
+      if (fLastSeq = 0) and fCursor.Visible then PresentCursor;
+      fLastSeq := R.Seq;
+      Exit(True);
     end;
-    fLastSeq := 0;
-    fCompositor := CreateCompositor;
-    ClearFrameSink(fSink);
-    Result := Send(mkFrameNack,PackAck(Seq)) = lsOk;
-    if Result then Inc(fMetrics.NackedFrames);
-  finally
-    ObserveTiming(fMetrics.VideoTime, GetTickCount64 - MetricStarted);
   end;
+  fLastSeq := 0;
+  TLdDecodeThread(fWorker).Cancel;
+  ClearFrameSink(fSink);
+  Result := Send(mkFrameNack,PackAck(R.Seq)) = lsOk;
+  if Result then Inc(fMetrics.NackedFrames);
+end;
+
+procedure TLdViewer.PresentCursor;
+var
+  Sink: ILdCursorSink;
+begin
+  if Supports(fSink, ILdCursorSink, Sink) then
+    if fHideControlCursor and fControl then Sink.ConsumeCursor(Default(TLdCursor))
+    else Sink.ConsumeCursor(fCursor);
+end;
+
+procedure TLdViewer.SetHideControlCursor(Value: Boolean);
+begin
+  CheckOwnerOperation;
+  fHideControlCursor := Value;
+  PresentCursor;
 end;
 
 function TLdViewer.Handle(const Msg: TLdMessage): Boolean;
@@ -382,10 +623,43 @@ begin
         fControlPending := False;
         ResetVideo;
       end;
+    mkStreamState:
+      begin
+        if (fEpoch = 0) or (Length(Msg.Data) <> 10) or
+          (Ord(Msg.Data[1]) > Ord(High(TLdStreamState))) or
+          (fStreamInfo.Available and (Ord(fStream) <> Ord(Msg.Data[1]))) or
+          not UnpackStreamInfo(Copy(Msg.Data,2,9), fStreamInfo) then Exit;
+        fStream := TLdStreamState(Ord(Msg.Data[1]));
+        if not fStreamInfo.SeparateCursor and fCursor.Visible then
+        begin
+          fCursor := Default(TLdCursor);
+          PresentCursor;
+        end;
+      end;
+    mkCursor:
+      begin
+        if (fStream <> lvsLive) or not fStreamInfo.SeparateCursor or
+           not ValidDisplayLayout(fLayout) or (Msg.Data = '') then Exit;
+        case Msg.Data[1] of
+          #0: if not UnpackCursor(Copy(Msg.Data,2,MaxInt),fCursor) then Exit;
+          #1:
+            begin
+              if not fCursor.Visible or not UnpackAck(Copy(Msg.Data,2,MaxInt),Seq) or
+                 (Seq > High(Cardinal)) then Exit;
+              fCursor.X := Word(Seq and 65535);
+              fCursor.Y := Word(Seq shr 16);
+            end;
+        else Exit;
+        end;
+        Inc(fMetrics.CursorMessages);
+        PresentCursor;
+      end;
     mkDisplayLayout:
       begin
+        if (fStream <> lvsLive) or not fStreamInfo.Available then Exit;
         if (fEpoch = 0) or (fAssembly.Data <> '') or ValidDisplayLayout(fLayout) or
            not UnpackDisplayLayout(Msg.Data, fLayout) then Exit;
+        Inc(fLayoutGeneration);
         if (fLayout.Bounds.X <> 0) or (fLayout.Bounds.Y <> 0) or
            (fLayout.Bounds.W <> fLayout.Width) or
            (fLayout.Bounds.H <> fLayout.Height) then Exit;
@@ -395,11 +669,12 @@ begin
         if (Length(Msg.Data) <> 1) or not (Msg.Data[1] in [#0,#1,#2]) then Exit;
         fControl := Msg.Data[1] = #1;
         fControlPending := Msg.Data[1] = #2;
+        PresentCursor;
       end;
     mkHeartbeat: if Msg.Data <> '' then Exit;
     mkVideoFragment:
       begin
-        if (fEpoch = 0) or not ValidDisplayLayout(fLayout) or
+        if fDecodePending or (fEpoch = 0) or not ValidDisplayLayout(fLayout) or
           not VideoFragmentSequence(Msg.Data,Seq) or (Seq <= fLastWireSeq) then Exit;
         if fAssembly.Data = '' then fAssemblyAt := GetTickCount64;
         S := ReceiveVideoFragment(fAssembly,Msg.Data,Complete,Progress);
@@ -460,6 +735,7 @@ begin
             raise ELazDesk.Create('Invalid or closed session');
           fLastSeen := NowMs;
         end;
+        if not FinishVideo then raise ELazDesk.Create('Video decoding or ACK failed');
         if (fState = vsConnected) and (NowMs-fLastPing >= PingInterval) then
         begin
           Require(Send(mkHeartbeat,''),'Heartbeat');
@@ -487,7 +763,7 @@ begin
   CheckOwnerOperation;
   if fState <> vsConnected then Exit(lsClosed);
   if Enable and (fLastSeq = 0) then Exit(lsAgain);
-  if not Enable then begin fControl := False; fControlPending := False; end;
+  if not Enable then begin fControl := False; fControlPending := False; PresentCursor; end;
   Result := Send(mkControlRequest,AnsiChar(Ord(Enable)));
   if (Result = lsOk) and Enable then fControlPending := True;
   if (Result <> lsOk) and not Enable then DisconnectInternal;
@@ -573,11 +849,9 @@ begin
 end;
 
 function TLdViewer.AcceleratedRegionDecode: Boolean;
-var
-  Decoder: ILdRegionDecoder;
 begin
   CheckOwnerOperation;
-  Result := Supports(fDecoder, ILdRegionDecoder, Decoder) and Decoder.CanDecodeRegions;
+  Result := fAccelerated;
 end;
 
 end.

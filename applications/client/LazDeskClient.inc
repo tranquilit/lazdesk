@@ -64,6 +64,7 @@ begin
   fStatus.Parent := Self;
   fStatus.Align := alBottom;
   fView := TLdRemoteView.Create(Self);
+  fView.F11Fullscreen := CliSwitch('f11');
   fView.Parent := Self;
   fView.Align := alClient;
   fTimer := TTimer.Create(Self);
@@ -241,7 +242,9 @@ begin
     vsDisconnected: fStatus.Caption := 'Disconnected: ' + fView.Viewer.LastError;
     vsAuthenticating: fStatus.Caption := 'Authenticating...';
     vsConnected:
-      if fView.Viewer.ControlEnabled then fStatus.Caption := 'Control granted (all open views share one grant)'
+      if fView.Viewer.StreamState = lvsSuspended then fStatus.Caption := 'Desktop unavailable - connected'
+      else if fView.Viewer.StreamState = lvsPaused then fStatus.Caption := 'Paused'
+      else if fView.Viewer.ControlEnabled then fStatus.Caption := 'Control granted (all open views share one grant)'
       else if fView.Viewer.ControlPending then fStatus.Caption := 'Waiting for local consent'
       else fStatus.Caption := 'View only';
   end;
@@ -254,10 +257,11 @@ procedure Run;
 var
   Main: TClientForm;
 begin
-  CheckArguments(['host','port','token','tls-ca'], ['help','no-tls']);
+  CheckArguments(['host','port','token','tls-ca'], ['help','no-tls','f11']);
   if CliSwitch('help') then
   begin
     WriteLn(ExtractFileName(ParamStr(0)), ' [--host=127.0.0.1] [--port=8443] --token=TOKEN');
+    WriteLn('  --f11          Toggle local full screen with F11');
     WriteLn('  TLS (default): [--tls-ca=FILE] (system trust store if omitted)');
     WriteLn('  --no-tls       Explicit unencrypted test mode (not for production)');
     Exit;

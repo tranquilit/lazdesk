@@ -9,6 +9,7 @@ interface
 uses
   SysUtils,
   lazdesk.core,
+  lazdesk.cursor,
   lazdesk.desktop;
 
 type
@@ -32,6 +33,9 @@ type
     DesktopRevision, ShareRevision: QWord;
     SourceGeneration: QWord;
     Damage: TLdFrameDamage;
+    /// Optional cursor sampled on the capture thread, avoiding a synchronous RPC.
+    CursorSampled: Boolean;
+    Cursor: TLdCursor;
   end;
 
   /// Application-selected surface revision, independent of OS authorization.
@@ -92,9 +96,12 @@ type
   /// Startup registry callback used to instantiate a capture backend.
   TLdCaptureFactory = function(const Options: TLdCaptureOptions): ILdCapture;
 
+type
+  TLdAccessGate = function: Boolean of object;
+
 /// Acquire a validated sample with access and revision checks before and after capture.
 function AcquireSample(const Source: ILdCapture; out Sample: TLdCaptureSample;
-  AllowUnverified: Boolean = False): TLdStatus;
+  AllowUnverified: Boolean = False; Gate: TLdAccessGate = nil): TLdStatus;
 /// Check frame, layout, sequence and matching pixel dimensions.
 function ValidCaptureSample(const Sample: TLdCaptureSample): Boolean;
 /// Return the default capture backend and conservative interaction settings.
@@ -122,7 +129,7 @@ begin
 end;
 
 function AcquireSample(const Source: ILdCapture; out Sample: TLdCaptureSample;
-  AllowUnverified: Boolean): TLdStatus;
+  AllowUnverified: Boolean; Gate: TLdAccessGate): TLdStatus;
 var
   G: ILdDesktopGuard;
   R: ILdDesktopRevision;
@@ -132,6 +139,11 @@ var
   SR: ILdShareRevision;
   Before, ShareBefore: QWord;
   Value: TLdCaptureSample;
+  function Allowed: Boolean;
+  begin
+    if Assigned(Gate) then Exit(Gate());
+    Result := DesktopAccessAllowed(G, AllowUnverified);
+  end;
 begin
   Sample := Default(TLdCaptureSample);
   Value := Default(TLdCaptureSample);
@@ -140,7 +152,7 @@ begin
   Supports(Source, ILdDesktopGuard, G);
   Supports(Source, ILdDesktopRevision, R);
   Supports(Source, ILdShareRevision, SR);
-  if not DesktopAccessAllowed(G, AllowUnverified) then
+  if not Allowed then
     Exit(lsDenied);
   Before := 0;
   if R <> nil then
@@ -172,7 +184,7 @@ begin
     end;
   end;
   // Check again even when acquisition failed: no stale sample escapes.
-  if not DesktopAccessAllowed(G, AllowUnverified) then
+  if not Allowed then
     Exit(lsDenied);
   if (R <> nil) and (R.Revision <> Before) then
     Exit(lsAgain);

@@ -17,7 +17,13 @@ type
     mkClipboardRead, mkClipboardWrite, mkClipboardReply, mkFrameAck, mkClose, mkDelta, mkCursor,
     mkTextRequest, mkTextReceipt, mkFrameNack, mkVideoFragment, mkVideoProgress,
     mkDesktopEpoch, mkDisplayLayout, mkControlRequest, mkControlState,
-    mkShortcutRequest, mkShortcutReceipt);
+    mkShortcutRequest, mkShortcutReceipt, mkStreamState);
+
+  /// Public stream settings only. No desktop identifiers, credentials or other peers.
+  TLdStreamInfo = record
+    Available, Adaptive, Delta, SeparateCursor, IncludeCursor: Boolean;
+    FPS, EffectiveFPS, Quality, JpegThreads, TileSize: Integer;
+  end;
 
   /// Decoded protocol envelope with its message kind and payload.
   TLdMessage = record
@@ -35,6 +41,10 @@ type
     function Unpack(const Data: RawByteString; out Msg: TLdMessage): Boolean;
   end;
 
+/// Encode the video configuration reported by the host.
+function PackStreamInfo(const V: TLdStreamInfo): RawByteString;
+/// Validate the server's settings without using them to allocate buffers.
+function UnpackStreamInfo(const S: RawByteString; out V: TLdStreamInfo): Boolean;
 /// Create the default LazDesk wire-protocol implementation.
 function CreateProtocol: ILdProtocol;
 /// Serialize a validated input event.
@@ -73,6 +83,43 @@ type
     function Pack(Kind: TLdMessageKind; const Data: RawByteString): RawByteString;
     function Unpack(const Data: RawByteString; out Msg: TLdMessage): Boolean;
   end;
+
+function PackStreamInfo(const V: TLdStreamInfo): RawByteString;
+begin
+  SetLength(Result,9);
+  Result[1] := AnsiChar(Ord(V.Adaptive) or Ord(V.Delta) shl 1 or
+    Ord(V.SeparateCursor) shl 2 or Ord(V.IncludeCursor) shl 3);
+  Result[2] := AnsiChar(V.FPS);
+  Result[3] := AnsiChar(V.EffectiveFPS);
+  Result[4] := AnsiChar(V.Quality);
+  Result[5] := AnsiChar(V.JpegThreads);
+  Put32(Result,6,V.TileSize);
+end;
+
+function UnpackStreamInfo(const S: RawByteString; out V: TLdStreamInfo): Boolean;
+var
+  Flags: Byte;
+  Size: Cardinal;
+begin
+  V := Default(TLdStreamInfo);
+  if Length(S) <> 9 then Exit(False);
+  Flags := Ord(S[1]);
+  Size := Get32(S,6);
+  if (Flags > 15) or (Size < 64) or (Size > 1024) then Exit(False);
+  V.TileSize := Size;
+  V.Adaptive := Flags and 1 <> 0;
+  V.Delta := Flags and 2 <> 0;
+  V.SeparateCursor := Flags and 4 <> 0;
+  V.IncludeCursor := Flags and 8 <> 0;
+  V.FPS := Ord(S[2]);
+  V.EffectiveFPS := Ord(S[3]);
+  V.Quality := Ord(S[4]);
+  V.JpegThreads := Ord(S[5]);
+  Result := (V.FPS in [1..60]) and (V.EffectiveFPS >= 1) and
+    (V.EffectiveFPS <= V.FPS) and (V.Quality in [1..100]) and
+    (V.JpegThreads in [1..8]) and (not V.SeparateCursor or V.IncludeCursor);
+  V.Available := Result;
+end;
 
 function TLdProtocol.Pack(Kind: TLdMessageKind; const Data: RawByteString): RawByteString;
 begin
