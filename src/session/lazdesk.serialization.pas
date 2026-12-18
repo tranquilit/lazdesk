@@ -27,9 +27,10 @@ function PackEncoded(const E: TLdEncoded): RawByteString;
 /// Parse and validate an encoded frame representation.
 function UnpackEncoded(const S: RawByteString; out E: TLdEncoded): Boolean;
 /// Serialize a differential update including its base and encoded regions.
-function PackDelta(const U: TLdEncodedUpdate): RawByteString;
+function PackDelta(const U: TLdEncodedUpdate; Absolute: Boolean = False): RawByteString;
 /// Parse and validate the regions and metadata of a differential update.
-function UnpackDelta(const S: RawByteString; out U: TLdEncodedUpdate): Boolean;
+function UnpackDelta(const S: RawByteString; out U: TLdEncodedUpdate;
+  Absolute: Boolean = False): Boolean;
 /// Serialize a validated cursor state and optional shape.
 function PackCursor(const C: TLdCursor): RawByteString;
 /// Parse and validate serialized cursor metadata and shape bytes.
@@ -164,13 +165,13 @@ begin
 end;
 // Body: base/new/time u64, count u32, then x/y/w/h/length u32 and encoded frame.
 
-function PackDelta(const U: TLdEncodedUpdate): RawByteString;
+function PackDelta(const U: TLdEncodedUpdate; Absolute: Boolean): RawByteString;
 var
   I, P, N: Integer;
   Total, TotalArea: Int64;
 begin
   Result := '';
-  if (U.BaseSequence = 0) or (U.Sequence <= U.BaseSequence) or (Length(U.Patches) < 1) or
+  if ((U.BaseSequence = 0) <> Absolute) or (U.Sequence <= U.BaseSequence) or (Length(U.Patches) < 1) or
     (Length(U.Patches) > LDMaxPatches) then
     Exit;
   Total := 28;
@@ -214,7 +215,7 @@ begin
     end;
 end;
 
-function UnpackDelta(const S: RawByteString; out U: TLdEncodedUpdate): Boolean;
+function UnpackDelta(const S: RawByteString; out U: TLdEncodedUpdate; Absolute: Boolean): Boolean;
 var
   Work: TLdEncodedUpdate;
   Count, X, Y, W, H, N: Cardinal;
@@ -229,7 +230,7 @@ begin
   Work.Sequence := Get64(S, 9);
   Work.TimeMs := Get64(S, 17);
   Count := Get32(S, 25);
-  if (Work.BaseSequence = 0) or (Work.Sequence <= Work.BaseSequence) or (Count < 1) or
+  if ((Work.BaseSequence = 0) <> Absolute) or (Work.Sequence <= Work.BaseSequence) or (Count < 1) or
     (Count > LDMaxPatches) then
     Exit;
   SetLength(Work.Patches, Count);

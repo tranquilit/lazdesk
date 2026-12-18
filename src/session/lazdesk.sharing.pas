@@ -20,6 +20,7 @@ uses
   lazdesk.transport,
   lazdesk.protocol,
   lazdesk.video.fragments,
+  lazdesk.video.planner,
   lazdesk.render,
   lazdesk.security,
   lazdesk.audit;
@@ -27,18 +28,23 @@ uses
 type
   TLdPeerMetrics = record
     AckTime: TLdTiming;
-    FullFrames, DeltaFrames, AckedFrames, NackedFrames, FragmentsSent,
-      SentBytes, SendRetries: QWord;
+    FullFrames, DeltaFrames, DisplayFrames, ParallelFullFrames, AckedFrames, NackedFrames, FragmentsSent,
+      SentBytes, SendRetries, RateLimited, StaleDrops: QWord;
   end;
 
   TLdSharingMetrics = record
     StepTime, StepInterval, GuardTime, AuditTime, SendTime, ReadTime,
       FlushTime, ScheduleTime, AcquireTime, CaptureTime, TileTime,
-      EncodeTime, SelectionTime, PreviewTime, InputTime, AckTime: TLdTiming;
+      EncodeTime, SelectionTime, PreviewTime, InputTime, AckTime,
+      CaptureRequestInterval, CaptureWaitTime, VideoCaptureInterval, DeltaPlanTime,
+      EncoderQueueTime, EncoderWorkTime: TLdTiming;
     GuardPending, Suspensions, Resumptions, DamageHints, DeltaRejected,
-      DeltaBytesSaved, CursorMessages, AdaptiveChanges: QWord;
+      DeltaBytesSaved, EstimatedDeltaBytesSaved, AvoidedFullEncodes,
+      FullSizeEstimate, SupersededEncodingJobs, CancelledEncodingJobs, EncodingJobs, StaleVideoDrops, CursorMessages, CursorModeChanges, AdaptiveChanges: QWord;
     CapturedFrames, VideoFrames, FullFrames, DeltaFrames, AckedFrames,
       NackedFrames, FragmentsSent, SentBytes, SendRetries, CaptureAgain: QWord;
+    CaptureRequests, CapturePolls, DiscardedCaptures, MultiScreenDeltaFrames,
+      DisplayFrames, ParallelFullFrames: QWord;
   end;
 
   /// Sharing lifecycle, independent of the operation result TLdStatus.
@@ -52,9 +58,13 @@ type
 
   /// Read-only peer summary; IDs are never reused by a sharing instance.
   TLdPeerInfo = record
-    ID, LastSeen, LastAckSequence, Epoch: QWord;
-    InFlightBytes: Integer;
+    ID, LastSeen, LastAckSequence, LastPresentedSequence, Epoch: QWord;
+    InFlightBytes: Integer; // payload awaiting fragment progress
+    FramesInFlight, BufferedVideoBytes, EffectiveWindow: Integer;
+    LastScheduledSequence, SubscriptionMask: QWord;
+    SubscribedDisplays: Boolean;
     Metrics: TLdPeerMetrics;
+    NetworkMetrics: TLdNetworkMetrics;
     WaitingAck: Boolean;
     Identity, AuditFile: string;
     Authenticated, ControlRequested, ControlEnabled: Boolean;
@@ -65,12 +75,24 @@ type
 
   { Internal session state. No public factory or independent lifecycle. }
   TLdSharePeer = class
-    ID, Base, Cancelled, Epoch, LayoutEpoch, LastSeen, LastPing, Started, LastFull, TransferAt: QWord;
+    ID, Base, Presented, Cancelled, Epoch, LayoutEpoch, LastSeen, Started, LastFull: QWord;
     Metrics: TLdPeerMetrics;
-    MetricTransferAt, StateEpoch, CursorSerial: QWord;
+    Network: TLdNetworkMeter;
+    Probe: TLdRttProbe;
+    StateEpoch, CursorSerial, LastScheduled: QWord;
     LastCursor: TLdCursor;
     LastState: RawByteString;
-    FeedbackAt, FeedbackMs: QWord;
+    FeedbackAt, FeedbackMs, LastVideoSentAt: QWord;
+    SubscriptionMask, SubscriptionRevision: QWord;
+    SubscribedDisplays: Boolean;
+    DisplayAt: array[0..LDMaxDisplays-1] of QWord;
+    AppliedHistory: array[0..LDPresentationHistory-1] of QWord;
+    AppliedIndex: Integer;
+    VideoCredit: Double;
+    CreditAt: QWord;
+    CreditRate: Integer;
+    Deferred: TLdMessage;
+    HasDeferred: Boolean;
     Connection: ILdConnection;
     Transport: ILdTransport;
     Auth: ILdAuthenticator;
@@ -78,23 +100,39 @@ type
     Audit: TLdAuditLog;
     Permissions: TLdPermissions;
     Accepted, Requested, Dead: Boolean;
-    Transfer: TLdVideoTransfer;
-    WaitingAck: Boolean;
+    Flights: array[0..LDMaxFramesInFlight-1] of record
+      Transfer: TLdVideoTransfer;
+      StartedAt, CaptureAt: QWord;
+    end;
+    FlightCount, BufferedBytes: Integer;
+    Recovering: Boolean;
+    function WasApplied(Seq: QWord): Boolean;
+    procedure RecordApplied(Seq: QWord);
+    procedure ClearApplied;
+    function OutstandingBytes: Integer;
+    function CanSchedule(Limit: Integer): Boolean;
+    function AcceptProgress(const Body: RawByteString): Boolean;
+    procedure RetireFirst;
+    procedure CancelVideo;
     destructor Destroy; override;
   end;
 
-  /// One capture, one common JPEG stream, independent peer references.
+  /// One capture and planner, independent peer references and display subscriptions.
   // All operations except Status and the Revocation latch run on the owner thread.
   // AddPeer is the host's explicit consent to viewing by the supplied
   // authenticated identity. Callbacks must not mutate or destroy the sharing.
   TLdSharing = class
   private
     fMetrics: TLdSharingMetrics;
+    fNetwork: TLdNetworkMeter;
     fLastStepAt: QWord;
     fHasStep: Boolean;
     fOptions: TLdOptions;
     fServices: TLdDesktopServices;
     fSource: ILdCapture;
+    fCapturePending: ILdCapturePending;
+    fCaptureDrive: ILdCaptureDrive;
+    fDriveRate: Integer;
     fGuard: ILdDesktopGuard;
     fPoll: ILdDesktopPoll;
     fAccessInfo: TLdDesktopAccessInfo;
@@ -110,13 +148,20 @@ type
     fTrustedSource, fBusy, fClipboardEnabled: Boolean;
     fVerifyDesktop: TLdVerifyDesktop;
     fProtocol: ILdProtocol;
-    fEncoder: ILdEncoder;
-    fCache: TLdTileCache;
-    fTiles: TLdTileSnapshot;
+    fPlanEngine: TLdPlanEngine;
+    fPlanWorker: TLdPlanWorker;
+    fPlanGeneration, fLastPlanSeq: QWord;
+    fPlanStats: TLdTileCacheStats;
+    fJpegBackend: string;
+    fPlanDamage: TLdFrameDamage;
     fPeers: array of TLdSharePeer;
-    fPeerID, fControlID, fSeq, fEpoch, fNativeRevision, fNextCapture, fNextPreview, fCaptureAt: QWord;
+    fPeerID, fControlID, fSeq, fEpoch, fNativeRevision, fCaptureAt: QWord;
+    // Cadence deadlines in microseconds on the monotonic millisecond clock.
+    fNextCapture, fNextPreview: QWord;
+    fCaptureRequestAt, fCaptureRequestEpoch, fLastCaptureRequestAt: QWord;
+    fRequestedVideo, fRequestedPreview, fHasCaptureRequest, fHasVideoCapture: Boolean;
+    fLastVideoCaptureAt: QWord;
     fFrame: TLdFrame;
-    fFull: RawByteString;
     fLayout, fSourceLayout: TLdDisplayLayout;
     fArea, fPreviousOverlay: TLdRect;
     fSourceW, fSourceH: Integer;
@@ -144,9 +189,14 @@ type
     procedure StopInternal(const Reason: string; FinalStatus: TLdSharingStatus);
     procedure Invalidate(const Reason: string);
     procedure Handle(P: TLdSharePeer; const Msg: TLdMessage);
-    procedure ReadPeer(P: TLdSharePeer);
+    procedure ReadPeer(P: TLdSharePeer; AllowOperations: Boolean = True);
+    function PeerWindow(P: TLdSharePeer): Integer;
+    procedure ProbePeer(P: TLdSharePeer);
     procedure FlushPeer(P: TLdSharePeer);
-    procedure SchedulePeer(P: TLdSharePeer; NowMs: QWord);
+    procedure PlanVideo(NowMs: QWord);
+    procedure CancelPlan;
+    procedure AdmitVideo(P: TLdSharePeer; Kind: TLdMessageKind;
+      const Data: RawByteString; Seq, CaptureAt, NowMs: QWord);
     function Acquire(NowMs: QWord; NeedVideo: Boolean): TLdStatus;
     function GetMonitor: Integer;
     function GetFPS: Integer;
@@ -159,6 +209,8 @@ type
   public
     /// Owner-thread snapshot; cumulative until ResetMetrics.
     function Metrics: TLdSharingMetrics;
+    /// Total traffic across all connections, including previously removed peers.
+    function NetworkMetrics: TLdNetworkMetrics;
     procedure ResetMetrics;
     function CaptureBackend: string;
     function JpegBackend: string;
@@ -250,7 +302,6 @@ implementation
 uses
   Math,
   lazdesk.source,
-  lazdesk.codec.jpeg,
   lazdesk.processing,
   lazdesk.serialization,
   lazdesk.presentation;
@@ -262,7 +313,6 @@ const
   AuthTimeout = 10000;
   PeerTimeout = 20000;
   FrameTimeout = 15000;
-  PingInterval = 5000;
 
 function SharingStatusText(Value: TLdSharingStatus): string;
 const
@@ -270,6 +320,78 @@ const
     'Paused', 'Stopping', 'Stopped', 'Revoked', 'Failed', 'Suspended');
 begin
   Result := Names[Value];
+end;
+
+function TLdSharePeer.WasApplied(Seq: QWord): Boolean;
+var V: QWord;
+begin
+  if Seq=0 then Exit(False);
+  for V in AppliedHistory do if V=Seq then Exit(True);
+  Result := False;
+end;
+
+procedure TLdSharePeer.RecordApplied(Seq: QWord);
+begin
+  AppliedHistory[AppliedIndex] := Seq;
+  AppliedIndex := (AppliedIndex+1) mod Length(AppliedHistory);
+end;
+
+procedure TLdSharePeer.ClearApplied;
+begin
+  FillChar(AppliedHistory,SizeOf(AppliedHistory),0);
+  AppliedIndex := 0;
+  Presented := 0;
+end;
+
+function TLdSharePeer.OutstandingBytes: Integer;
+var I: Integer;
+begin
+  Result := 0;
+  for I := 0 to FlightCount-1 do
+    with Flights[I].Transfer do Inc(Result, Sent-Acked);
+end;
+
+function TLdSharePeer.CanSchedule(Limit: Integer): Boolean;
+begin
+  Result := Accepted and not Dead and (FlightCount < Limit);
+  if not Result or (FlightCount = 0) then Exit;
+  // A single assembly per viewer. Only the tail may still be sending.
+  with Flights[FlightCount-1].Transfer do
+    Result := not Recovering and (Sent = Length(Data)) and
+      (BufferedBytes < LDMaxVideoBody);
+end;
+
+function TLdSharePeer.AcceptProgress(const Body: RawByteString): Boolean;
+var I: Integer;
+begin
+  // Progress can lead presentation by several frames, but is strictly FIFO.
+  for I := 0 to FlightCount-1 do
+    if not VideoTransferComplete(Flights[I].Transfer) then
+      Exit(AcceptVideoProgress(Flights[I].Transfer, Body));
+  Result := False;
+end;
+
+procedure TLdSharePeer.RetireFirst;
+var I: Integer;
+begin
+  Dec(BufferedBytes,Length(Flights[0].Transfer.Data));
+  Dec(FlightCount);
+  for I := 0 to FlightCount-1 do Flights[I] := Flights[I+1];
+  Flights[FlightCount].Transfer := Default(TLdVideoTransfer);
+end;
+
+procedure TLdSharePeer.CancelVideo;
+begin
+  Cancelled := LastScheduled;
+  while FlightCount > 0 do RetireFirst;
+  Recovering := False;
+  LastVideoSentAt := 0;
+  Base := 0;
+  ClearApplied;
+  SubscribedDisplays := False;
+  SubscriptionMask := 0;
+  Inc(SubscriptionRevision);
+  FillChar(DisplayAt,SizeOf(DisplayAt),0);
 end;
 
 destructor TLdSharePeer.Destroy;
@@ -361,10 +483,12 @@ end;
 procedure TLdSharing.Start;
 var
   O: TLdCaptureOptions;
+  Engine: TLdPlanEngine;
 begin
   CheckOwnerOperation;
   if Status <> lssCreated then
     raise ELazDesk.Create('Sharing already started or closed');
+  fNetwork.Reset(GetTickCount64);
   SetStatus(lssStarting);
   try
     O := DefaultCaptureOptions;
@@ -384,6 +508,8 @@ begin
       else
         OpenDesktopServices(O, fClipboardEnabled, fServices);
     fSource := fServices.Capture;
+    Supports(fSource, ILdCapturePending, fCapturePending);
+    if fOptions.AsyncCapture then Supports(fSource, ILdCaptureDrive, fCaptureDrive);
     Supports(fSource, ILdDesktopGuard, fGuard);
     Supports(fSource, ILdDesktopPoll, fPoll);
     Supports(fSource, ILdDesktopRevision, fRevision);
@@ -391,8 +517,16 @@ begin
       raise ELazDesk.Create('Desktop authorization unavailable');
     if fRevision <> nil then
       fNativeRevision := fRevision.Revision;
-    fEncoder := CreateJpegEncoder(fOptions.Quality, Max(1, fOptions.JpegThreads));
-    fCache := TLdTileCache.Create(fOptions.TileSize);
+    Engine := TLdPlanEngine.Create(fOptions);
+    fPlanEngine := Engine;
+    fJpegBackend := Engine.Backend;
+    fPlanGeneration := 1;
+    if fOptions.AsyncEncoding then
+    begin
+      fPlanWorker := TLdPlanWorker.Create(Engine);
+      fPlanEngine := nil;
+    end;
+    fSeparateWasActive := SeparateCursorActive;
     SetStatus(lssRunning);
   except
     on E: Exception do
@@ -468,6 +602,22 @@ begin
   fSourceLayout := Default(TLdDisplayLayout);
 end;
 
+function TLdSharing.PeerWindow(P: TLdSharePeer): Integer;
+var
+  N: TLdNetworkMetrics;
+  Rtt: QWord;
+begin
+  Result := fOptions.MaxFramesInFlight;
+  if not fOptions.Adaptive then Exit;
+  N := P.Network.Snapshot(GetTickCount64,Ord(P.Probe.Pending),True);
+  if N.RoundTripTime.Count = 0 then Exit;
+  Rtt := N.RoundTripTime.LastMs;
+  if (P.FeedbackMs > Rtt+80) then
+    // Keep approximately a bandwidth-delay product of frames, not a long
+    // queue of stale desktop states. A fast peer remains independent.
+    Result := Min(Result,Max(1,Integer(((Min(Rtt,QWord(1000))+40)*fEffectiveFPS+999) div 1000)+1));
+end;
+
 procedure TLdSharing.AdjustRate(NowMs: QWord);
 var
   P: TLdSharePeer;
@@ -480,20 +630,30 @@ begin
   // A slow observer must not dictate the common rate to all other peers.
   for P in fPeers do
     if P.Accepted and not P.Dead and (P.FeedbackAt <> 0) and
-       (P.WaitingAck or (NowMs-P.FeedbackAt <= 1000)) then
+       ((P.FlightCount > 0) or (NowMs-P.FeedbackAt <= 1000)) then
     begin
       Delay := P.FeedbackMs;
-      if P.WaitingAck and (NowMs >= P.TransferAt) and (NowMs-P.TransferAt > Delay) then
-        Delay := NowMs-P.TransferAt;
+      if (P.FlightCount > 0) and (NowMs >= P.Flights[0].StartedAt) then
+        if NowMs-P.Flights[0].StartedAt > Delay then Delay := NowMs-P.Flights[0].StartedAt;
       if Delay < Best then Best := Delay;
     end;
   if Best = High(QWord) then Exit;
   Old := fEffectiveFPS;
-  if Best * fEffectiveFPS > 1250 then
+  if Best * fEffectiveFPS > 1250 * fOptions.MaxFramesInFlight then
     fEffectiveFPS := Max(Min(5, fOptions.FPS), fEffectiveFPS * 3 div 4)
-  else if Best * fEffectiveFPS < 850 then
+  else if Best * fEffectiveFPS < 850 * fOptions.MaxFramesInFlight then
     fEffectiveFPS := Min(fOptions.FPS, fEffectiveFPS + 2);
-  if Old <> fEffectiveFPS then Inc(fMetrics.AdaptiveChanges);
+  if Old <> fEffectiveFPS then
+  begin
+    Inc(fMetrics.AdaptiveChanges);
+    fNextCapture := 0;
+    fRequestedVideo := False;
+    if not fPreviewIndependent then
+    begin
+      fNextPreview := 0;
+      fRequestedPreview := False;
+    end;
+  end;
 end;
 
 function TLdSharing.WorkerMetrics: TLdDesktopWorkerStats;
@@ -509,7 +669,7 @@ function TLdSharing.TileMetrics: TLdTileCacheStats;
 begin
   CheckOwnerOperation;
   Result := Default(TLdTileCacheStats);
-  if fCache <> nil then Result := fCache.Stats;
+  Result := fPlanStats;
 end;
 
 function TLdSharing.StreamInfo: TLdStreamInfo;
@@ -517,7 +677,16 @@ begin
   Result := Default(TLdStreamInfo);
   Result.Available := Status in [lssRunning,lssPaused,lssSuspended];
   Result.Adaptive := fOptions.Adaptive;
-  Result.Delta := fOptions.EnableDelta;
+  Result.IndependentDisplays := fOptions.IndependentDisplays and IndependentLayout(fLayout);
+  Result.Delta := fOptions.EnableDelta and (fOptions.DeltaPolicy <> ldpFullOnly) and
+    not Result.IndependentDisplays;
+  Result.ParallelFullFrames := fOptions.ParallelFullFrames;
+  Result.AsyncEncoding := fPlanWorker <> nil;
+  Result.AsyncCapture := fCaptureDrive <> nil;
+  Result.DeltaPolicy := Ord(fOptions.DeltaPolicy);
+  Result.DeltaEstimatePercent := fOptions.DeltaEstimatePercent;
+  Result.VideoKbps := fOptions.VideoKbps;
+  Result.MaxVideoAgeMs := fOptions.MaxVideoAgeMs;
   Result.IncludeCursor := fOptions.IncludeCursor;
   Result.SeparateCursor := SeparateCursorActive;
   Result.FPS := fOptions.FPS;
@@ -525,6 +694,7 @@ begin
   Result.Quality := fOptions.Quality;
   Result.JpegThreads := Max(1,fOptions.JpegThreads);
   Result.TileSize := fOptions.TileSize;
+  Result.MaxFramesInFlight := fOptions.MaxFramesInFlight;
 end;
 
 function TLdSharing.SeparateCursorActive: Boolean;
@@ -648,6 +818,7 @@ function TLdSharing.Send(P: TLdSharePeer; Kind: TLdMessageKind; const Data: RawB
 var
   MetricStarted: QWord;
   Wire: RawByteString;
+  Payload: Integer;
 begin
   MetricStarted := GetTickCount64;
   try
@@ -663,6 +834,10 @@ begin
     Result := P.Transport.Send(Wire);
     if Result = lsOk then
     begin
+      Payload := 0;
+      if Kind = mkVideoFragment then Payload := Length(Data) - LDVideoFragmentHeader;
+      fNetwork.Sent(Length(Wire), Payload);
+      P.Network.Sent(Length(Wire), Payload);
       Inc(fMetrics.SentBytes, Length(Wire));
       Inc(P.Metrics.SentBytes, Length(Wire));
       if Kind = mkVideoFragment then
@@ -785,6 +960,11 @@ begin
     except
       ShutdownFailed('Revocation signal failed');
     end;
+    try
+      if fCaptureDrive<>nil then fCaptureDrive.SetCaptureRate(0);
+    except
+      ShutdownFailed('Capture drive shutdown failed');
+    end;
     for I := 0 to High(fPeers) do
       fPeers[I].Dead := True;
     // Abort every buffered transport before any joining close or renderer callback.
@@ -810,17 +990,18 @@ begin
       ClearFrameSink(fPreview);
       fPreview := nil;
       fFrame := Default(TLdFrame);
-      fTiles := Default(TLdTileSnapshot);
-      fFull := '';
       fLayout := Default(TLdDisplayLayout);
       fSourceLayout := Default(TLdDisplayLayout);
-      FreeAndNil(fCache);
-      fEncoder := nil;
+      FreeAndNil(fPlanWorker);
+      FreeAndNil(fPlanEngine);
+      fPlanDamage := Default(TLdFrameDamage);
       fServices.Input := nil;
       fServices.Cursor := nil;
       fServices.Clipboard := nil;
       fPoll := nil;
       fGuard := nil;
+      fCaptureDrive := nil;
+      fCapturePending := nil;
       fRevision := nil;
     finally
       try
@@ -853,6 +1034,8 @@ var
   P: TLdSharePeer;
 begin
   Inc(fEpoch);
+  if fCaptureDrive <> nil then fCaptureDrive.SetCaptureRate(0);
+  fDriveRate := 0;
   fLastDamageBase := 0;
   fPreviousOverlay := Default(TLdRect);
   fCursorSerial := 0;
@@ -860,19 +1043,16 @@ begin
   ReleaseControl(Reason);
   ClearFrameSink(fPreview);
   fFrame := Default(TLdFrame);
-  fTiles := Default(TLdTileSnapshot);
-  fFull := '';
-  if fCache <> nil then
-    fCache.Reset;
+  CancelPlan;
   fNextCapture := 0;
   fNextPreview := 0;
+  fRequestedVideo := False;
+  fRequestedPreview := False;
+  // Any pending worker result retains its original request epoch. It is
+  // drained but never published after this invalidation.
   for P in fPeers do
   begin
-    if P.Transfer.Sequence > P.Cancelled then
-      P.Cancelled := P.Transfer.Sequence;
-    P.Transfer := Default(TLdVideoTransfer);
-    P.WaitingAck := False;
-    P.Base := 0;
+    P.CancelVideo;
     P.FeedbackAt := 0;
     P.CursorSerial := 0;
     P.LastCursor := Default(TLdCursor);
@@ -896,18 +1076,29 @@ begin
       (Options.SeparateCursor <> fOptions.SeparateCursor) or
       (Options.AllowControl <> fOptions.AllowControl) or
       (Options.AllowUnprotected <> fOptions.AllowUnprotected) or
-      (Options.TileSize <> fOptions.TileSize)) then
-      raise ELazDesk.Create('Backend, cursor, native control, transport policy and tile size are initial-only');
+      (Options.TileSize <> fOptions.TileSize) or
+      (Options.AsyncCapture <> fOptions.AsyncCapture) or
+      (Options.AsyncEncoding <> fOptions.AsyncEncoding)) then
+      raise ELazDesk.Create('Backend, cursor, native control, transport policy, tile size and worker modes are initial-only');
     Changed := (Options.Monitor <> fOptions.Monitor) or
       (Options.MaxWidth <> fOptions.MaxWidth) or (Options.MaxHeight <> fOptions.MaxHeight) or
-      (Options.Quality <> fOptions.Quality) or (Options.EnableDelta <> fOptions.EnableDelta);
-    if (Status <> lssCreated) and ((Options.Quality <> fOptions.Quality) or
-        (Options.JpegThreads <> fOptions.JpegThreads)) then
-      fEncoder := CreateJpegEncoder(Options.Quality, Max(1, Options.JpegThreads));
+      (Options.Quality <> fOptions.Quality) or (Options.EnableDelta <> fOptions.EnableDelta) or
+      (Options.DeltaPolicy <> fOptions.DeltaPolicy) or
+      (Options.DeltaEstimatePercent <> fOptions.DeltaEstimatePercent) or
+      (Options.JpegThreads <> fOptions.JpegThreads) or
+      (Options.ParallelFullFrames <> fOptions.ParallelFullFrames) or
+      (Options.IndependentDisplays <> fOptions.IndependentDisplays);
     if (Options.Adaptive <> fOptions.Adaptive) or (Options.FPS <> fOptions.FPS) then
     begin
       fEffectiveFPS := Options.FPS;
       fAdaptAt := 0;
+      fNextCapture := 0;
+      fRequestedVideo := False;
+      if not fPreviewIndependent then
+      begin
+        fNextPreview := 0;
+        fRequestedPreview := False;
+      end;
     end;
     fOptions := Options;
     if Changed and (Status <> lssCreated) then
@@ -969,6 +1160,7 @@ begin
     fPreview := Sink;
     fPreviewIndependent := False;
     fNextPreview := 0;
+    fRequestedPreview := False;
   finally
     fBusy := False;
   end;
@@ -1043,6 +1235,7 @@ begin
       P.Transport := T;
       P.Started := GetTickCount64;
       P.LastSeen := P.Started;
+      P.Network.Reset(P.Started);
       Inc(fPeerID);
       P.ID := fPeerID;
       SetLength(fPeers, Length(fPeers) + 1);
@@ -1128,7 +1321,7 @@ begin
         P.Dead := True;
       Exit;
     end;
-    if P.Dead or not P.Accepted or not P.Requested or (P.Base = 0) or (P.Epoch <> fEpoch) or (Status <> lssRunning) or not fOptions.AllowControl or
+    if P.Dead or not P.Accepted or not P.Requested or (P.Presented = 0) or (P.SubscribedDisplays and (P.SubscriptionMask=0)) or (P.Epoch <> fEpoch) or (Status <> lssRunning) or not fOptions.AllowControl or
       (fServices.Input = nil) or not AccessAllowed then
       raise ELazDesk.Create('No eligible control request');
     ReleaseControl('control transferred');
@@ -1146,18 +1339,30 @@ begin
 end;
 
 function TLdSharing.Peers: TLdPeers;
-var I: Integer;
+var
+  I: Integer;
+  NowMs: QWord;
 begin
+  NowMs := GetTickCount64;
   SetLength(Result, Length(fPeers));
   for I := 0 to High(fPeers) do
   begin
     Result[I].ID := fPeers[I].ID;
     Result[I].Metrics := fPeers[I].Metrics;
+    Result[I].NetworkMetrics := fPeers[I].Network.Snapshot(
+      NowMs, Ord(fPeers[I].Probe.Pending), not fPeers[I].Dead);
     Result[I].Epoch := fPeers[I].Epoch;
     Result[I].LastSeen := fPeers[I].LastSeen;
     Result[I].LastAckSequence := fPeers[I].Base;
-    Result[I].InFlightBytes := fPeers[I].Transfer.Sent-fPeers[I].Transfer.Acked;
-    Result[I].WaitingAck := fPeers[I].WaitingAck;
+    Result[I].LastPresentedSequence := fPeers[I].Presented;
+    Result[I].InFlightBytes := fPeers[I].OutstandingBytes;
+    Result[I].FramesInFlight := fPeers[I].FlightCount;
+    Result[I].LastScheduledSequence := fPeers[I].LastScheduled;
+    Result[I].SubscribedDisplays := fPeers[I].SubscribedDisplays;
+    Result[I].SubscriptionMask := fPeers[I].SubscriptionMask;
+    Result[I].BufferedVideoBytes := fPeers[I].BufferedBytes;
+    Result[I].EffectiveWindow := PeerWindow(fPeers[I]);
+    Result[I].WaitingAck := fPeers[I].FlightCount > 0;
     Result[I].Identity := fPeers[I].Identity;
     Result[I].AuditFile := fPeers[I].Audit.FileName;
     Result[I].Authenticated := fPeers[I].Accepted;
@@ -1218,19 +1423,19 @@ end;
 procedure TLdSharing.Handle(P: TLdSharePeer; const Msg: TLdMessage);
 var
   Allowed: TLdPermissions;
-  Seq: QWord;
+  Seq, ReceivedAt, RttMs, Mask, Bit, ID: QWord;
   E: TLdInputEvent;
   Events: TLdInputEvents;
   Keys: TLdShortcutKeys;
-  I: Integer;
+  I,J,N: Integer;
   S: TLdStatus;
   Detail, Kind: string;
   Text: RawByteString;
   function CanInput: Boolean;
   begin
     Result := not P.Dead and (Status = lssRunning) and (fControlID = P.ID) and (fServices.Input <> nil) and
-      (P.Epoch = fEpoch) and (P.Base <> 0) and (Length(Msg.Data) >= 8) and
-      (Get64(Msg.Data, 1) = P.Base) and AccessAllowed and
+      (P.Epoch = fEpoch) and (P.Presented <> 0) and not (P.SubscribedDisplays and (P.SubscriptionMask=0)) and (Length(Msg.Data) >= 8) and
+      (Get64(Msg.Data, 1) = P.Presented) and AccessAllowed and
       ((fRevision = nil) or (fRevision.Revision = fNativeRevision));
   end;
   function InjectOne(const Value: TLdInputEvent): Boolean;
@@ -1293,6 +1498,28 @@ begin
   end;
   case Msg.Kind of
     mkHeartbeat: if Msg.Data <> '' then P.Dead := True;
+    mkPing, mkPong:
+      begin
+        if not UnpackProbe(Msg.Data, Seq) then
+        begin
+          P.Dead := True;
+          Exit;
+        end;
+        if Msg.Kind = mkPing then
+        begin
+          S := Send(P, mkPong, Msg.Data);
+          if not (S in [lsOk, lsAgain, lsFull]) then P.Dead := True;
+        end
+        else
+        begin
+          ReceivedAt := GetTickCount64;
+          if P.Probe.Accept(Seq, ReceivedAt, RttMs) then
+          begin
+            P.Network.Reply(ReceivedAt, RttMs);
+            fNetwork.Reply(ReceivedAt, RttMs);
+          end;
+        end;
+      end;
     mkClose: P.Dead := True;
     mkControlRequest:
       begin
@@ -1305,7 +1532,7 @@ begin
           if fControlID = P.ID then
             ReleaseControl('remote release');
         end
-        else if fOptions.AllowControl and (fServices.Input <> nil) and (Status = lssRunning) then
+        else if fOptions.AllowControl and (fServices.Input <> nil) and (Status = lssRunning) and not (P.SubscribedDisplays and (P.SubscriptionMask=0)) then
         begin
           P.Requested := Log(P, 'control.request', 'remote', 'keyboard/mouse', 'pending local consent');
           if Send(P, mkControlState, #2) <> lsOk then P.Dead := True;
@@ -1320,17 +1547,20 @@ begin
       begin
         if Length(Msg.Data) <> 12 then P.Dead := True
         else if Get64(Msg.Data, 1) > P.Cancelled then
-          if not AcceptVideoProgress(P.Transfer, Msg.Data) then P.Dead := True;
+          if not P.AcceptProgress(Msg.Data) then P.Dead := True;
       end;
     mkFrameAck, mkFrameNack:
       begin
         if not UnpackAck(Msg.Data, Seq) then P.Dead := True
         else if Seq > P.Cancelled then
-          if not P.WaitingAck or (Seq <> P.Transfer.Sequence) or not VideoTransferComplete(P.Transfer) then
+          if (P.FlightCount = 0) or (Seq <> P.Flights[0].Transfer.Sequence) or
+             not VideoTransferComplete(P.Flights[0].Transfer) or
+             (P.Recovering and (Msg.Kind = mkFrameAck) and
+              (P.Flights[0].Transfer.Kind = mkDelta)) then
             P.Dead := True
           else
           begin
-            ObserveTiming(fMetrics.AckTime, GetTickCount64 - P.MetricTransferAt);
+            ObserveTiming(fMetrics.AckTime, GetTickCount64 - P.Flights[0].StartedAt);
             ObserveTiming(P.Metrics.AckTime, fMetrics.AckTime.LastMs);
             P.FeedbackAt := GetTickCount64;
             P.FeedbackMs := fMetrics.AckTime.LastMs;
@@ -1344,10 +1574,70 @@ begin
               Inc(fMetrics.NackedFrames);
               Inc(P.Metrics.NackedFrames);
             end;
-            if Msg.Kind = mkFrameAck then P.Base := Seq else P.Base := 0;
-            P.Transfer := Default(TLdVideoTransfer);
-            P.WaitingAck := False;
+            if Msg.Kind = mkFrameAck then
+            begin
+              P.Base := Seq;
+              P.RecordApplied(Seq);
+            end
+            else
+            begin
+              P.Base := 0;
+              P.ClearApplied;
+              FillChar(P.DisplayAt,SizeOf(P.DisplayAt),0);
+              ResetPeerInput(P);
+            end;
+            // Drain the broken dependency chain. A full frame already in the
+            // queue can repair it. Otherwise the next schedule starts with JPEG.
+            P.Recovering := Msg.Kind = mkFrameNack;
+            P.RetireFirst;
           end;
+      end;
+    mkDisplaySubscription:
+      begin
+        if Length(Msg.Data) < 9 then begin P.Dead := True; Exit; end;
+        Seq := Get64(Msg.Data,1);
+        if Seq < fEpoch then Exit; // ordered but stale because of epoch replacement
+        if (Seq <> fEpoch) or (P.LayoutEpoch <> fEpoch) or
+          not fOptions.IndependentDisplays or not IndependentLayout(fLayout) then
+        begin P.Dead := True; Exit; end;
+        N := Ord(Msg.Data[9]);
+        Mask := 0;
+        if N=255 then
+        begin
+          if Length(Msg.Data)<>9 then begin P.Dead := True; Exit; end;
+          P.SubscribedDisplays := False;
+        end
+        else
+        begin
+          if (N > LDMaxDisplays) or (Length(Msg.Data) <> 9+8*N) then
+          begin P.Dead := True; Exit; end;
+          for I := 0 to N-1 do
+          begin
+            ID := Get64(Msg.Data,10+8*I);
+            J := 0;
+            while (J<Length(fLayout.Items)) and (fLayout.Items[J].ID<>ID) do Inc(J);
+            if J=Length(fLayout.Items) then begin P.Dead := True; Exit; end;
+            Bit := QWord(1) shl J;
+            if Mask and Bit <> 0 then begin P.Dead := True; Exit; end;
+            Mask := Mask or Bit;
+          end;
+          P.SubscribedDisplays := True;
+        end;
+        P.SubscriptionMask := Mask;
+        if P.SubscribedDisplays and (Mask=0) and (fControlID=P.ID) then
+          ReleaseControl('all displays unsubscribed');
+        Inc(P.SubscriptionRevision);
+        FillChar(P.DisplayAt,SizeOf(P.DisplayAt),0);
+      end;
+    mkFramePresented:
+      begin
+        if not UnpackAck(Msg.Data,Seq) then P.Dead := True
+        else if Seq > P.Cancelled then
+          // The viewer may skip presentations but cannot announce an
+          // unapplied image or regress the input reference.
+          if (P.Epoch <> fEpoch) or not P.WasApplied(Seq) or
+            (Seq <= P.Presented) then P.Dead := True
+          else P.Presented := Seq;
       end;
     mkInput:
       if (Length(Msg.Data) < 8) or not lazdesk.serialization.UnpackInput(Copy(Msg.Data,9,MaxInt), E) then
@@ -1412,7 +1702,7 @@ begin
   end;
 end;
 
-procedure TLdSharing.ReadPeer(P: TLdSharePeer);
+procedure TLdSharing.ReadPeer(P: TLdSharePeer; AllowOperations: Boolean);
 var
   MetricStarted: QWord;
   I: Integer;
@@ -1426,39 +1716,83 @@ begin
     NowMs := GetTickCount64;
     if P.Dead or not P.Connection.Connected or not ChannelAllowed(P.Transport, fOptions.AllowUnprotected) or
       (not P.Accepted and (NowMs-P.Started > AuthTimeout)) or
-      (NowMs-P.LastSeen > PeerTimeout) or (P.WaitingAck and (NowMs-P.TransferAt > FrameTimeout)) then
+      (NowMs-P.LastSeen > PeerTimeout) or ((P.FlightCount > 0) and
+      (NowMs >= P.Flights[0].StartedAt) and (NowMs-P.Flights[0].StartedAt > FrameTimeout)) then
     begin
       P.Dead := True;
       Exit;
     end;
     for I := 1 to MaxMessagesPerStep do
     begin
-      S := P.Transport.Receive(Wire);
-      if S = lsAgain then Break;
-      if (S <> lsOk) or (Length(Wire) > 65536 + 32) or not fProtocol.Unpack(Wire, Msg) then
+      if P.HasDeferred then
       begin
-        P.Dead := True;
-        Break;
+        if not AllowOperations then Break;
+        Msg := P.Deferred;
+        P.Deferred := Default(TLdMessage);
+        P.HasDeferred := False;
+      end
+      else
+      begin
+        S := P.Transport.Receive(Wire);
+        if S = lsOk then
+        begin
+          P.Network.Received(Length(Wire));
+          fNetwork.Received(Length(Wire));
+        end;
+        if S = lsAgain then Break;
+        if (S <> lsOk) or (Length(Wire) > 65536 + 32) or not fProtocol.Unpack(Wire, Msg) then
+        begin
+          P.Dead := True;
+          Break;
+        end;
+        P.LastSeen := NowMs;
+        if not AllowOperations and (not P.Accepted or not
+          (Msg.Kind in [mkHeartbeat,mkPing,mkPong,mkVideoProgress,mkFrameAck,mkFramePresented,mkClose])) then
+        begin
+          P.Deferred := Msg;
+          P.HasDeferred := True;
+          Break;
+        end;
       end;
-      P.LastSeen := NowMs;
       Handle(P, Msg);
       if P.Dead then Break;
-    end;
-    if not P.Dead and P.Accepted and (NowMs-P.LastPing >= PingInterval) then
-    begin
-      P.LastPing := NowMs;
-      if Send(P, mkHeartbeat, '') <> lsOk then P.Dead := True;
     end;
   finally
     ObserveTiming(fMetrics.ReadTime, GetTickCount64 - MetricStarted);
   end;
 end;
 
+procedure TLdSharing.ProbePeer(P: TLdSharePeer);
+var
+  NowMs, ID: QWord;
+  S: TLdStatus;
+begin
+  if P.Dead or not P.Accepted then Exit;
+  NowMs := GetTickCount64;
+  if P.Probe.Expire(NowMs) then
+  begin
+    P.Network.Timeout;
+    fNetwork.Timeout;
+  end;
+  if not P.Probe.Due(NowMs, ID) then Exit;
+  S := Send(P, mkPing, PackAck(ID));
+  if S = lsOk then
+  begin
+    P.Probe.Sent(NowMs);
+    P.Network.PingSent;
+    fNetwork.PingSent;
+  end
+  else if not (S in [lsAgain, lsFull]) then P.Dead := True;
+end;
+
 procedure TLdSharing.FlushPeer(P: TLdSharePeer);
 var
-  MetricStarted: QWord;
-  Body: RawByteString;
-  Offset, I: Integer;
+  MetricStarted, NowMs: QWord;
+  Burst: Double;
+  Body, StateMessage: RawByteString;
+  Info: TLdStreamInfo;
+  Offset, I, NextBytes: Integer;
+  T: ^TLdVideoTransfer;
   S: TLdStatus;
 begin
   MetricStarted := GetTickCount64;
@@ -1471,13 +1805,22 @@ begin
       if S <> lsOk then begin P.Dead := True; Exit; end;
       P.Epoch := fEpoch;
     end;
-    if (P.StateEpoch <> fEpoch) or (P.LastState <> fStreamMessage) then
+    StateMessage := fStreamMessage;
+    if P.FlightCount > fOptions.MaxFramesInFlight then
     begin
-      S := Send(P,mkStreamState,fStreamMessage);
+      // When shrinking, the old tail may still be waiting for its first
+      // transport slot. Allow the receiver to drain every admitted body.
+      Info := StreamInfo;
+      Info.MaxFramesInFlight := P.FlightCount;
+      StateMessage := fStreamMessage[1] + PackStreamInfo(Info);
+    end;
+    if (P.StateEpoch <> fEpoch) or (P.LastState <> StateMessage) then
+    begin
+      S := Send(P,mkStreamState,StateMessage);
       if S in [lsAgain,lsFull] then Exit;
       if S <> lsOk then begin P.Dead := True; Exit; end;
       P.StateEpoch := fEpoch;
-      P.LastState := fStreamMessage;
+      P.LastState := StateMessage;
     end;
     if (Status <> lssRunning) or not AccessAllowed then Exit;
     PublishCursor(P);
@@ -1488,87 +1831,270 @@ begin
       if S <> lsOk then begin P.Dead := True; Exit; end;
       P.LayoutEpoch := fEpoch;
     end;
-    if not P.WaitingAck or (P.LayoutEpoch <> fEpoch) then Exit;
+    if (P.FlightCount = 0) or (P.LayoutEpoch <> fEpoch) then Exit;
+    T := @P.Flights[P.FlightCount-1].Transfer;
+    NowMs := GetTickCount64;
+    // An entirely unsent tail has never established a wire reference.
+    // Replace stale deltas (or full refreshes with a valid base) here only;
+    // never discard fragments or an admitted dependency on the wire.
+    if (T^.Sent = 0) and (P.Base <> 0) and
+      (fFrame.Info.Sequence > T^.Sequence) and
+      (P.LastVideoSentAt<>0) and (NowMs-P.LastVideoSentAt < 1000) and
+      (NowMs-P.Flights[P.FlightCount-1].CaptureAt > QWord(fOptions.MaxVideoAgeMs)) then
+    begin
+      Dec(P.FlightCount);
+      Dec(P.BufferedBytes,Length(T^.Data));
+      T^ := Default(TLdVideoTransfer);
+      if P.FlightCount = 0 then P.LastScheduled := P.Base
+      else P.LastScheduled := P.Flights[P.FlightCount-1].Transfer.Sequence;
+      P.LastFull := 0;
+      FillChar(P.DisplayAt,SizeOf(P.DisplayAt),0);
+      Inc(P.Metrics.StaleDrops);
+      Inc(fMetrics.StaleVideoDrops);
+      Exit;
+    end;
+    if fOptions.VideoKbps > 0 then
+    begin
+      // Max one chunk or 100 ms of budget in reserve. Token bucket in
+      // decimal kbit/s, accounting only payload (not tunnel/TCP overhead).
+      Burst := Max(Double(T^.ChunkSize),fOptions.VideoKbps*12.5);
+      if P.CreditRate <> fOptions.VideoKbps then
+      begin
+        P.CreditRate := fOptions.VideoKbps;
+        P.VideoCredit := Burst;
+      end
+      else P.VideoCredit := Min(Burst,P.VideoCredit+(NowMs-P.CreditAt)*fOptions.VideoKbps/8.0);
+      P.CreditAt := NowMs;
+    end
+    else P.CreditRate := 0;
     for I := 1 to LDVideoWindow do
     begin
       if not AccessAllowed then Exit;
-      S := NextVideoFragment(P.Transfer, Body, Offset);
+      // Check the shared fragment budget before copying a large payload.
+      NextBytes := Min(T^.ChunkSize, Integer(Length(T^.Data))-T^.Sent);
+      if (NextBytes <= 0) or (P.OutstandingBytes + NextBytes > LDVideoWindow*T^.ChunkSize) then Exit;
+      if (fOptions.VideoKbps > 0) and (P.VideoCredit < NextBytes) then
+      begin
+        Inc(P.Metrics.RateLimited);
+        Exit;
+      end;
+      S := NextVideoFragment(T^, Body, Offset);
       if S = lsAgain then Exit;
       if S <> lsOk then begin P.Dead := True; Exit; end;
       S := Send(P, mkVideoFragment, Body);
       if S in [lsAgain,lsFull] then Exit;
       if S <> lsOk then begin P.Dead := True; Exit; end;
-      P.Transfer.Sent := Offset;
+      T^.Sent := Offset;
+      if fOptions.VideoKbps > 0 then P.VideoCredit := P.VideoCredit-NextBytes;
+      if Offset = Length(T^.Data) then
+      begin
+        P.LastVideoSentAt := GetTickCount64;
+        P.Network.Frame;
+        fNetwork.Frame;
+      end;
     end;
   finally
     ObserveTiming(fMetrics.FlushTime, GetTickCount64 - MetricStarted);
   end;
 end;
 
-procedure TLdSharing.SchedulePeer(P: TLdSharePeer; NowMs: QWord);
-var
-  MetricStarted, StageAt: QWord;
-  D: TLdEncodedUpdate;
-  E: TLdEncoded;
-  Data, Candidate: RawByteString;
-  S: TLdStatus;
-  Kind: TLdMessageKind;
+procedure TLdSharing.CancelPlan;
 begin
-  MetricStarted := GetTickCount64;
-  try
-    if P.Dead or not P.Accepted or (Status <> lssRunning) or (P.Epoch <> fEpoch) or (P.LayoutEpoch <> fEpoch) or P.WaitingAck or
-      (NowMs-fCaptureAt > 1000) or not ValidFrame(fFrame) or (P.Base = fFrame.Info.Sequence) then Exit;
-    S := lsFull;
-    if fOptions.EnableDelta and (P.Base <> 0) and (NowMs-P.LastFull < fOptions.KeyFrameInterval) then
-      S := TileDelta(fTiles, P.Base, LDMaxPayload-8, D);
-    if S = lsAgain then Exit;
-    // Strict wire-size comparison. The full JPEG is memoized across peers.
-    if fFull = '' then
+  Inc(fPlanGeneration);
+  fLastPlanSeq := 0;
+  fPlanDamage := Default(TLdFrameDamage);
+  fPlanStats := Default(TLdTileCacheStats);
+  fMetrics.FullSizeEstimate := 0;
+  if fPlanWorker <> nil then fPlanWorker.Cancel(fPlanGeneration)
+  else if fPlanEngine <> nil then fPlanEngine.Reset;
+end;
+
+procedure TLdSharing.AdmitVideo(P: TLdSharePeer; Kind: TLdMessageKind;
+  const Data: RawByteString; Seq, CaptureAt, NowMs: QWord);
+var MaxMessage: Integer;
+begin
+  if (Data = '') or (Length(Data) > LDMaxVideoBody-P.BufferedBytes) then Exit;
+  MaxMessage := P.Transport.MaxMessage;
+  if fOptions.VideoKbps > 0 then
+    MaxMessage := Min(MaxMessage,Max(16384,Min(LDVideoChunk,fOptions.VideoKbps*12))+LDVideoFragmentHeader+8);
+  if BeginVideoTransfer(Kind, Seq, Data, MaxMessage,
+    P.Flights[P.FlightCount].Transfer) <> lsOk then
+  begin
+    P.Dead := True;
+    Exit;
+  end;
+  if Kind in [mkFrame,mkFrameSet] then
+  begin
+    P.LastFull := NowMs;
+    Inc(fMetrics.FullFrames);
+    Inc(P.Metrics.FullFrames);
+    if Kind = mkFrameSet then
     begin
-      StageAt := GetTickCount64;
-      try
-        Require(fEncoder.Encode(fFrame,E), 'JPEG encoding');
-      finally
-        ObserveTiming(fMetrics.EncodeTime, GetTickCount64 - StageAt);
-      end;
-      fFull := PackEncoded(E);
+      Inc(fMetrics.ParallelFullFrames);
+      Inc(P.Metrics.ParallelFullFrames);
     end;
-    Data := fFull;
-    Kind := mkFrame;
-    if S = lsOk then
+  end
+  else if Kind=mkDisplayFrame then
+  begin
+    Inc(fMetrics.DisplayFrames);
+    Inc(P.Metrics.DisplayFrames);
+  end
+  else
+  begin
+    Inc(fMetrics.DeltaFrames);
+    if fPlanStats.PartitionGroups>0 then Inc(fMetrics.MultiScreenDeltaFrames);
+    Inc(P.Metrics.DeltaFrames);
+  end;
+  P.LastScheduled := Seq;
+  P.Flights[P.FlightCount].StartedAt := GetTickCount64;
+  P.Flights[P.FlightCount].CaptureAt := CaptureAt;
+  Inc(P.BufferedBytes, Length(Data));
+  Inc(P.FlightCount);
+end;
+
+procedure TLdSharing.PlanVideo(NowMs: QWord);
+var
+  J: TLdPlanJob;
+  R: TLdPlanResult;
+  P: TLdSharePeer;
+  I, N, K, Rate, OldestDisplay: Integer;
+  Reference, T, Superseded, Scheduled, Mask, Bit, Oldest: QWord;
+  Independent: Boolean;
+  Stats: TLdPlanWorkStats;
+  WorkAt: QWord;
+  procedure UseStats;
+  begin
+    MergeTiming(fMetrics.TileTime,Stats.TileTime);
+    MergeTiming(fMetrics.EncodeTime,Stats.EncodeTime);
+    MergeTiming(fMetrics.DeltaPlanTime,Stats.PlanTime);
+    MergeTiming(fMetrics.EncoderQueueTime,Stats.QueueTime);
+    MergeTiming(fMetrics.EncoderWorkTime,Stats.WorkTime);
+    Inc(fMetrics.EncodingJobs,Stats.Jobs);
+    Inc(fMetrics.AvoidedFullEncodes,Stats.Avoided);
+    Inc(fMetrics.CancelledEncodingJobs,Stats.Cancelled);
+  end;
+  procedure UseResult;
+  var C: TLdPlanCandidate;
+      K: Integer;
+  begin
+    if (R.Generation <> fPlanGeneration) or (R.Epoch <> fEpoch) then Exit;
+    if R.Failed then raise ELazDesk.Create('Video planner failed');
+    fMetrics.FullSizeEstimate := R.FullEstimate;
+    fPlanStats := R.TileStats;
+    if (Status <> lssRunning) or not AccessAllowed then Exit;
+    for C in R.Candidates do
     begin
-      Candidate := PackDelta(D);
-      if (Candidate <> '') and (Length(Candidate) < Length(fFull)) then
+      if C.Data = '' then Continue;
+      I := IndexOf(C.Target.ID);
+      if I < 0 then Continue;
+      P := fPeers[I];
+      if not P.CanSchedule(PeerWindow(P)) or (P.Epoch <> fEpoch) or
+        (P.LayoutEpoch <> fEpoch) or (P.LastScheduled >= R.Seq) then Continue;
+      Reference := P.Base;
+      if P.FlightCount > 0 then Reference := P.LastScheduled;
+      if (C.Kind = mkDelta) and (Reference <> C.Target.Reference) then Continue;
+      if (C.Kind = mkDisplayFrame) and
+        ((C.Target.SubscriptionRevision <> P.SubscriptionRevision) or
+         (Reference <> C.Target.Reference)) then Continue;
+      if (Reference <> 0) and (fFrame.Info.Sequence > R.Seq) and
+        (P.LastVideoSentAt <> 0) and (NowMs-P.LastVideoSentAt < 1000) and
+        (NowMs-R.CaptureAt > QWord(fOptions.MaxVideoAgeMs)) then
       begin
-        Inc(fMetrics.DeltaBytesSaved, Length(fFull)-Length(Candidate));
-        Data := Candidate;
-        Kind := mkDelta;
-      end
-      else Inc(fMetrics.DeltaRejected);
+        Inc(fMetrics.StaleVideoDrops);
+        Inc(P.Metrics.StaleDrops);
+        Continue;
+      end;
+      Scheduled := P.LastScheduled;
+      AdmitVideo(P,C.Kind,C.Data,R.Seq,R.CaptureAt,NowMs);
+      if P.LastScheduled <> Scheduled then
+      begin
+        if C.Kind = mkDisplayFrame then
+          for K := 0 to High(fLayout.Items) do
+            if C.DisplayMask and (QWord(1) shl K) <> 0 then P.DisplayAt[K] := R.CaptureAt;
+        if C.Rejected then Inc(fMetrics.DeltaRejected);
+        if C.Estimated then Inc(fMetrics.EstimatedDeltaBytesSaved,C.Saved)
+        else Inc(fMetrics.DeltaBytesSaved,C.Saved);
+      end;
     end;
-    if (Data = '') or (Length(Data) > LDMaxVideoBody) then
-      raise ELazDesk.Create('Encoded video exceeds bounded transfer size');
-    if BeginVideoTransfer(Kind, fFrame.Info.Sequence, Data, P.Transport.MaxMessage, P.Transfer) <> lsOk then
+  end;
+begin
+  T := GetTickCount64;
+  try
+    if fPlanWorker <> nil then
     begin
-      P.Dead := True;
-      Exit;
+      if fPlanWorker.Collect(R,Superseded,Stats) then UseResult;
+      UseStats;
+      Inc(fMetrics.SupersededEncodingJobs,Superseded);
     end;
-    if Kind = mkFrame then P.LastFull := NowMs;
-    if Kind = mkFrame then
-    begin
-      Inc(fMetrics.FullFrames);
-      Inc(P.Metrics.FullFrames);
-    end
+    if (Status <> lssRunning) or not AccessAllowed or not ValidFrame(fFrame) or
+      (fFrame.Info.Sequence <= fLastPlanSeq) then Exit;
+    if (NowMs >= fCaptureAt) and (NowMs-fCaptureAt > 1000) then Exit;
+    J := Default(TLdPlanJob);
+    J.Generation := fPlanGeneration;
+    J.Epoch := fEpoch;
+    J.CaptureAt := fCaptureAt;
+    J.Frame := fFrame;
+    J.Layout := fLayout;
+    J.Damage := fPlanDamage;
+    J.Options := fOptions;
+    Independent := fOptions.IndependentDisplays and IndependentLayout(fLayout);
+    for P in fPeers do
+      if P.CanSchedule(PeerWindow(P)) and (P.Epoch = fEpoch) and
+        (P.LayoutEpoch = fEpoch) and (P.LastScheduled < J.Frame.Info.Sequence) then
+      begin
+        Mask := 0;
+        Oldest := High(QWord);
+        OldestDisplay := 0;
+        if Independent then
+        begin
+          for K := 0 to High(fLayout.Items) do
+          begin
+            Bit := QWord(1) shl K;
+            if P.SubscribedDisplays and (P.SubscriptionMask and Bit = 0) then Continue;
+            Rate := fOptions.DisplayFPS[K+1];
+            if Rate = 0 then Rate := fEffectiveFPS else Rate := Min(Rate,fEffectiveFPS);
+            if (P.DisplayAt[K] = 0) or ((NowMs-P.DisplayAt[K]+1)*QWord(Rate) >= 1000) then
+            begin
+              Mask := Mask or Bit;
+              if P.DisplayAt[K] < Oldest then
+              begin
+                Oldest := P.DisplayAt[K];
+                OldestDisplay := K;
+              end;
+            end;
+          end;
+          if Mask = 0 then Continue;
+        end;
+        N := Length(J.Targets);
+        SetLength(J.Targets,N+1);
+        with J.Targets[N] do
+        begin
+          ID := P.ID;
+          DisplayMask := Mask;
+          FirstDisplay := OldestDisplay;
+          SubscriptionRevision := P.SubscriptionRevision;
+          Reference := P.Base;
+          if P.FlightCount > 0 then Reference := P.LastScheduled;
+          ForceFull := (Reference = 0) or (P.LastFull = 0) or
+            (NowMs-P.LastFull >= fOptions.KeyFrameInterval);
+        end;
+      end;
+    if Length(J.Targets) = 0 then Exit;
+    fLastPlanSeq := fFrame.Info.Sequence;
+    J.SubmittedAt := GetTickCount64;
+    if fPlanWorker <> nil then fPlanWorker.Submit(J)
     else
     begin
-      Inc(fMetrics.DeltaFrames);
-      Inc(P.Metrics.DeltaFrames);
+      WorkAt := GetTickCount64;
+      fPlanEngine.Run(J,R);
+      R.WorkMs := GetTickCount64-WorkAt;
+      Stats := Default(TLdPlanWorkStats);
+      AccountPlan(Stats,R);
+      UseStats;
+      UseResult;
     end;
-    P.MetricTransferAt := GetTickCount64;
-    P.WaitingAck := True;
-    P.TransferAt := NowMs;
   finally
-    ObserveTiming(fMetrics.ScheduleTime, GetTickCount64 - MetricStarted);
+    ObserveTiming(fMetrics.ScheduleTime,GetTickCount64-T);
   end;
 end;
 
@@ -1609,6 +2135,20 @@ begin
   Result.Areas := Areas;
 end;
 
+// Preserve the requested phase despite Step timer quantization. After an
+// idle/stalled period, re-anchor instead of replaying missed capture slots.
+// The scheduler never submits a second request in order to catch up.
+procedure AdvanceCaptureDeadline(var Deadline: QWord; NowMs: QWord; FPS: Integer);
+var NowUs, Period: QWord;
+begin
+  NowUs := NowMs*1000;
+  Period := (1000000+FPS-1) div FPS;
+  if (Deadline=0) or ((NowUs>=Deadline) and (NowUs-Deadline>=Period)) then
+    Deadline := NowUs+Period
+  else if NowUs>=Deadline then
+    Inc(Deadline,Period);
+end;
+
 function TLdSharing.Acquire(NowMs: QWord; NeedVideo: Boolean): TLdStatus;
 var
   MetricStarted, StageAt: QWord;
@@ -1618,19 +2158,70 @@ var
   Layout: TLdDisplayLayout;
   C: TLdCursor;
   S: TLdStatus;
-  Period, PreviewMonitor, W, H, PreviewRate: Integer;
-  PreviewDue, VideoDue, ReuseSelection, HasCursor, ReusePixels: Boolean;
+  PreviewMonitor, W, H, PreviewRate: Integer;
+  PreviewDue, VideoDue, ReuseSelection, HasCursor, ReusePixels, Pending: Boolean;
   CursorSink: ILdCursorSink;
   Damage: TLdFrameDamage;
   PreviousSeq: QWord;
+  Peer: TLdSharePeer;
 begin
   MetricStarted := GetTickCount64;
   try
     PreviewRate := fEffectiveFPS;
     if fPreviewIndependent then PreviewRate := fPreviewFPS;
-    PreviewDue := (fPreview <> nil) and (NowMs >= fNextPreview);
-    VideoDue := NeedVideo and (NowMs >= fNextCapture);
-    if not (PreviewDue or VideoDue) then Exit(lsAgain);
+    PreviewDue := (fPreview <> nil) and (NowMs*1000 >= fNextPreview);
+    VideoDue := NeedVideo and (NowMs*1000 >= fNextCapture);
+    if fCaptureDrive <> nil then
+    begin
+      W := 0;
+      if Status = lssRunning then
+        for Peer in fPeers do
+          if Peer.Accepted and not Peer.Dead and
+            (not Peer.SubscribedDisplays or (Peer.SubscriptionMask<>0)) then
+          begin
+            W := fEffectiveFPS;
+            Break;
+          end;
+      if fPreview <> nil then W := Max(W,PreviewRate);
+      if fDriveRate <> W then
+      begin
+        fCaptureDrive.SetCaptureRate(W);
+        fDriveRate := W;
+      end;
+      if not (PreviewDue or VideoDue) then Exit(lsAgain);
+      fCaptureRequestAt := NowMs;
+      fCaptureRequestEpoch := fEpoch;
+      fRequestedVideo := False;
+      fRequestedPreview := False;
+      Inc(fMetrics.CapturePolls);
+      Pending := True;
+    end
+    else Pending := (fCapturePending<>nil) and fCapturePending.Pending;
+    if Pending then
+    begin
+      // Poll immediately on the next Step, even before the next deadline.
+      // Also drain results whose consumer vanished or whose epoch ended.
+      Inc(fMetrics.CapturePolls);
+      PreviewDue := (fPreview<>nil) and (PreviewDue or fRequestedPreview);
+      VideoDue := NeedVideo and (VideoDue or fRequestedVideo);
+    end
+    else
+    begin
+      if not (PreviewDue or VideoDue) then Exit(lsAgain);
+      fCaptureRequestAt := NowMs;
+      fCaptureRequestEpoch := fEpoch;
+      fRequestedPreview := PreviewDue;
+      fRequestedVideo := VideoDue;
+      if fHasCaptureRequest then
+        ObserveTiming(fMetrics.CaptureRequestInterval,NowMs-fLastCaptureRequestAt);
+      fHasCaptureRequest := True;
+      fLastCaptureRequestAt := NowMs;
+      Inc(fMetrics.CaptureRequests);
+      // Rate-limit requests, not completed captures. The same schedule
+      // applies to synchronous and worker-backed capture implementations.
+      if VideoDue then AdvanceCaptureDeadline(fNextCapture,NowMs,fEffectiveFPS);
+      if PreviewDue then AdvanceCaptureDeadline(fNextPreview,NowMs,PreviewRate);
+    end;
     StageAt := GetTickCount64;
     try
       Result := AcquireSample(fSource, Sample, Assigned(fVerifyDesktop), @AccessAllowed);
@@ -1640,7 +2231,19 @@ begin
     if Result = lsAgain then Inc(fMetrics.CaptureAgain);
     if Result <> lsOk then Exit;
     Inc(fMetrics.CapturedFrames);
-    if not AccessAllowed then Exit(lsAgain);
+    ObserveTiming(fMetrics.CaptureWaitTime,GetTickCount64-fCaptureRequestAt);
+    if (fCaptureRequestEpoch<>fEpoch) or not AccessAllowed or
+      not (PreviewDue or VideoDue) then
+    begin
+      Inc(fMetrics.DiscardedCaptures);
+      Exit(lsAgain);
+    end;
+    // A faster independent preview (or a freed video window) can share
+    // this sample if its own deadline arrived while a request was pending.
+    if PreviewDue and not fRequestedPreview then
+      AdvanceCaptureDeadline(fNextPreview,NowMs,PreviewRate);
+    if VideoDue and not fRequestedVideo then
+      AdvanceCaptureDeadline(fNextCapture,NowMs,fEffectiveFPS);
     if (Length(Sample.Layout.Items) = 0) and (fOptions.Monitor = 0) and
       ((fSource.Backend = 'gdi') or (fSource.Backend = 'dxgi') or (fSource.Backend = 'x11')) then Exit(lsUnsupported);
     if (fRevision <> nil) and (Sample.DesktopRevision <> fNativeRevision) then
@@ -1702,7 +2305,7 @@ begin
         end;
       end;
       if S <> lsOk then ClearFrameSink(fPreview);
-      fNextPreview := NowMs + QWord(Max(1,1000 div PreviewRate));
+      if fNextPreview=0 then AdvanceCaptureDeadline(fNextPreview,NowMs,PreviewRate);
     end;
     if not VideoDue then Exit(lsOk);
     StageAt := GetTickCount64;
@@ -1729,7 +2332,7 @@ begin
     if S <> lsOk then
     begin
       Invalidate('selection unavailable');
-      fNextCapture := NowMs + 250;
+      fNextCapture := (NowMs+250)*1000;
       Exit(lsAgain);
     end;
     if ValidFrame(fFrame) and ((fFrame.Info.Width <> F.Info.Width) or (fFrame.Info.Height <> F.Info.Height) or
@@ -1742,7 +2345,6 @@ begin
     F.Info.Sequence := fSeq;
     fFrame := F;
     fCaptureAt := NowMs;
-    fFull := '';
     fArea := A;
     fSourceW := Sample.Frame.Info.Width;
     fSourceH := Sample.Frame.Info.Height;
@@ -1758,18 +2360,13 @@ begin
     end;
     fPreviousOverlay := CursorRect;
     fLastDamageBase := Sample.Frame.Info.Sequence;
-    if fOptions.EnableDelta then
-    begin
-      StageAt := GetTickCount64;
-      try
-        Require(fCache.Update(F,fEncoder,Damage,fTiles),'tile cache');
-      finally
-        ObserveTiming(fMetrics.TileTime, GetTickCount64 - StageAt);
-      end;
-    end;
+    fPlanDamage := Damage;
     Inc(fMetrics.VideoFrames);
-    Period := Max(1,1000 div fEffectiveFPS);
-    fNextCapture := NowMs + QWord(Period);
+    if fHasVideoCapture then ObserveTiming(fMetrics.VideoCaptureInterval,NowMs-fLastVideoCaptureAt);
+    fHasVideoCapture := True;
+    fLastVideoCaptureAt := NowMs;
+    // Geometry changes inside this acquisition reset the cadence too.
+    if fNextCapture=0 then AdvanceCaptureDeadline(fNextCapture,NowMs,fEffectiveFPS);
     Result := lsOk;
   finally
     ObserveTiming(fMetrics.AcquireTime, GetTickCount64 - MetricStarted);
@@ -1790,6 +2387,8 @@ begin
   CheckOwnerOperation;
   if not (Status in [lssRunning, lssPaused, lssSuspended]) then Exit(lsClosed);
   MetricStarted := GetTickCount64;
+  fNetwork.Tick(MetricStarted);
+  for P in fPeers do P.Network.Tick(MetricStarted);
   if fHasStep then ObserveTiming(fMetrics.StepInterval, MetricStarted - fLastStepAt);
   fLastStepAt := MetricStarted;
   fHasStep := True;
@@ -1801,7 +2400,21 @@ begin
         GuardResult := PollAccess;
         fAuthorized := GuardResult = lsOk;
         case GuardResult of
-          lsAgain: begin Inc(fMetrics.GuardPending); Exit(lsAgain); end;
+          lsAgain:
+            begin
+              Inc(fMetrics.GuardPending);
+              // Transport feedback is not a desktop privilege. Defer input,
+              // auth and clipboard messages in FIFO order until the guard
+              // publishes a current decision; never publish pixels here.
+              for P in fPeers do
+              begin
+                ReadPeer(P,False);
+                ProbePeer(P);
+              end;
+              for I := High(fPeers) downto 0 do
+                if fPeers[I].Dead then RemoveAt(I,'connection failure');
+              Exit(lsAgain);
+            end;
           lsSuspended: SuspendDesktop;
           lsOk:
             if Status = lssSuspended then
@@ -1834,14 +2447,30 @@ begin
         if fSeparateWasActive <> SeparateCursorActive then
         begin
           fSeparateWasActive := SeparateCursorActive;
-          if ValidFrame(fFrame) then Invalidate('native cursor mode changed');
+          Inc(fMetrics.CursorModeChanges);
+          // DXGI can change pointer ownership as the cursor crosses outputs.
+          // Refresh cursor and pixel history without clearing the authorized
+          // desktop or revoking control. Real desktop changes still invalidate.
+          fCursorSerial := 0;
+          fCursor := Default(TLdCursor);
+          fLastDamageBase := 0; // compare all tiles on the next sample
+          for P in fPeers do
+          begin
+            P.CursorSerial := 0;
+            P.LastCursor := Default(TLdCursor);
+          end;
         end;
         for P in fPeers do ReadPeer(P);
         for I := High(fPeers) downto 0 do
           if fPeers[I].Dead then RemoveAt(I,'connection or policy failure');
         NeedVideo := False;
         for P in fPeers do
-          if P.Accepted and not P.WaitingAck then NeedVideo := True;
+          if P.CanSchedule(PeerWindow(P)) and
+            (not P.SubscribedDisplays or (P.SubscriptionMask<>0)) then
+          begin
+            NeedVideo := True;
+            Break;
+          end;
         NeedVideo := NeedVideo and (Status = lssRunning);
         NowMs := GetTickCount64;
         AdjustRate(NowMs);
@@ -1866,11 +2495,12 @@ begin
         if Length(fPeers) > 0 then
           fStreamMessage := AnsiChar(Ord(Status = lssPaused) + 2*Ord(Status = lssSuspended)) +
             PackStreamInfo(StreamInfo);
+        for P in fPeers do FlushPeer(P);
+        if AccessAllowed then PlanVideo(GetTickCount64);
         for P in fPeers do
         begin
           FlushPeer(P);
-          if AccessAllowed then SchedulePeer(P,NowMs);
-          FlushPeer(P);
+          ProbePeer(P);
         end;
         if fRevocation.Revoked(Reason) then
         begin
@@ -1883,9 +2513,7 @@ begin
         if Length(fPeers) = 0 then
         begin
           fFrame := Default(TLdFrame);
-          fTiles := Default(TLdTileSnapshot);
-          fFull := '';
-          fCache.Reset;
+          if fLastPlanSeq <> 0 then CancelPlan;
         end;
         Result := lsOk;
       except
@@ -1911,14 +2539,38 @@ begin
   Result := fMetrics;
 end;
 
+function TLdSharing.NetworkMetrics: TLdNetworkMetrics;
+var
+  P: TLdSharePeer;
+  Pending: QWord;
+begin
+  CheckOwnerOperation;
+  Pending := 0;
+  for P in fPeers do
+    if P.Probe.Pending then Inc(Pending);
+  Result := fNetwork.Snapshot(GetTickCount64, Pending,
+    Status in [lssRunning, lssPaused, lssSuspended]);
+end;
+
 procedure TLdSharing.ResetMetrics;
 var
   P: TLdSharePeer;
+  NowMs: QWord;
 begin
   CheckOwnerOperation;
   fMetrics := Default(TLdSharingMetrics);
-  for P in fPeers do P.Metrics := Default(TLdPeerMetrics);
+  if fPlanWorker<>nil then fPlanWorker.ResetStatistics;
+  NowMs := GetTickCount64;
+  fNetwork.Reset(NowMs);
+  for P in fPeers do
+  begin
+    P.Metrics := Default(TLdPeerMetrics);
+    P.Network.Reset(NowMs);
+    P.Probe.Cancel;
+  end;
   fHasStep := False;
+  fHasCaptureRequest := False;
+  fHasVideoCapture := False;
 end;
 
 function TLdSharing.CaptureBackend: string;
@@ -1929,13 +2581,9 @@ begin
 end;
 
 function TLdSharing.JpegBackend: string;
-var
-  Info: ILdJpegEncoderInfo;
 begin
   CheckOwnerOperation;
-  Result := '';
-  if Supports(fEncoder, ILdJpegEncoderInfo, Info) then
-    Result := Info.ImplementationName;
+  Result := fJpegBackend;
 end;
 
 end.

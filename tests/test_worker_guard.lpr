@@ -62,6 +62,9 @@ end;
 var
   Sharing: TLdSharing;
   C: ILdCapture;
+  Drive: ILdCaptureDrive;
+  W: ILdDesktopWorkerMetrics;
+  Before: QWord;
   Latest: TLdLatestFrame;
   Frame: TLdFrame;
   Started: QWord;
@@ -70,6 +73,24 @@ begin
   Entered := TEvent.Create(nil, True, False, '');
   Gate := TEvent.Create(nil, True, False, '');
   InterlockedExchange(GuardState, Ord(lsOk));
+  // The continuous driver must acquire independently of both Next and Step.
+  Gate.SetEvent;
+  C := CreateDesktopWorker(DefaultCaptureOptions, @CreateSim, False, False);
+  Check(Supports(C,ILdCaptureDrive,Drive) and Supports(C,ILdDesktopWorkerMetrics,W),'No continuous driver');
+  Drive.SetCaptureRate(60);
+  Sleep(180);
+  Check((W.WorkerStats.CaptureTime.Count>=4) and (W.WorkerStats.SupersededCaptures>=3),
+    'Capture waited for owner polling');
+  Require(C.Next(Frame),'Latest autonomous capture');
+  Drive.SetCaptureRate(0);
+  Sleep(40);
+  Before := W.WorkerStats.CaptureTime.Count;
+  Sleep(80);
+  Check(W.WorkerStats.CaptureTime.Count=Before,'Capture after stop demand');
+  C.Close;
+  Drive := nil; W := nil; C := nil;
+  Gate.ResetEvent;
+  Entered.ResetEvent;
   C := CreateDesktopWorker(DefaultCaptureOptions, @CreateSim, False, False);
   Sharing := TLdSharing.Create(C,DefaultOptions);
   try

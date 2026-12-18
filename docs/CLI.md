@@ -53,6 +53,13 @@ admissions are marked `transport.unprotected` in the audit. Do not combine
 | `--tls-password=VALUE` | Optional private key password |
 | `--no-tls` | Disabled by default; explicit cleartext test |
 | `--monitor=INDEX` | `0` primary/portal, `-1` whole authorized desktop, positive 1-based display |
+| `--frames-in-flight=NUMBER` | Ordered pending images per viewer, 1..16, default 3 |
+| `--video-kbps=NUMBER` | Per-peer video payload cap in decimal kbit/s (0 = unlimited) |
+| `--max-video-age=NUMBER` | Freshness target in ms, default 250 |
+| `--delta-policy=estimated\|exact\|full` | Delta decision policy, default estimated |
+| `--delta-estimate-percent=NUMBER` | Estimated-size threshold 1..100, default 80 |
+| `--parallel-full` | Optional parallel JPEG strip complete refresh |
+| `--independent-displays` | Optional absolute display JPEG updates |
 | `--adaptive` | Adjust the shared FPS limit from peer ACK timing, off by default |
 | `--jpeg-threads=NUMBER` | Region encoding concurrency, 1..8, default 3 |
 | `--separate-cursor` | Send the cursor separately where supported, off by default |

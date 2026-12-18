@@ -1,11 +1,11 @@
-/* MinGW-w64 C++ runtime adapter for a Free Pascal Windows EXE.
+/* MinGW-w64 runtime adapter for a Free Pascal Windows EXE.
  *
  * The program's entry point belongs to FPC, not MinGW's crtexe.o.
- * MinGW normally supplies atexit() in crtexe.c, so static libstdc++
- * otherwise has an unresolved reference.  Reproduce only MinGW's
+ * MinGW normally supplies atexit() in crtexe.c, so MinGW runtime code
+ * can otherwise have an unresolved reference.  Reproduce only MinGW's
  * forwarding behavior without linking its startup/TLS objects.
  *
- * Never replace this with a no-op: C++ destructors must be registered.
+ * Never replace this with a no-op: cleanup functions must be registered.
  */
 #if !defined(_WIN32)
 #error This adapter is only for MinGW-w64 Windows builds.

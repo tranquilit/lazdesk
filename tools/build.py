@@ -62,7 +62,16 @@ def test():
             run([sys.executable,ROOT/'tools/inspect_audit.py',p])
     with tempfile.TemporaryDirectory() as d:
         run([compile_program(ROOT/'tests/test_stream.lpr'),Path(d)])
+    with tempfile.TemporaryDirectory() as d:
+        run([compile_program(ROOT/'tests/test_network_metrics.lpr'),Path(d)])
+    with tempfile.TemporaryDirectory() as d:
+        run([compile_program(ROOT/'tests/test_flights.lpr'),Path(d)])
+    with tempfile.TemporaryDirectory() as d:
+        run([compile_program(ROOT/'tests/test_session_loop.lpr'),Path(d)])
     run([compile_program(ROOT/'tests/test_worker_guard.lpr')])
+    run([compile_program(ROOT/'tests/test_capture_cadence.lpr')])
+    with tempfile.TemporaryDirectory() as d:
+        run([compile_program(ROOT/'tests/test_multiscreen_delta.lpr'),Path(d)])
     run([compile_program(ROOT/'tests/test_fragments.lpr')])
     run([compile_program(ROOT/'tests/test_sharing_status.lpr')])
     run([compile_program(ROOT/'tests/test_keyboard_state.lpr')])

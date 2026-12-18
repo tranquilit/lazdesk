@@ -9,7 +9,7 @@ applications require explicit local startup and consent.
 | `capture` | Save an authorized capture as PPM (`capture synthetic 0 out.ppm`) |
 | `preview` | Local LCL preview (`preview synthetic-dual` or explicit native backend) |
 | `encoding` | JPEG encode/decode without any transport |
-| `memory_session` | Single process-local sharing/viewer pair and audit |
+| `memory_session` | Local sharing/viewer pair, audit, RTT and video/session throughput |
 | `server` | Same small LCL reference assisted host as LazDeskServer |
 | `client` | Same small LCL reference viewer as LazDeskClient |
 | `opendirect` | Reuse an existing authenticated mORMot2 WebSocket/SOA service |

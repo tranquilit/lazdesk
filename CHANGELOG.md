@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+Protocol 15: estimated delta/full selection by default (exact and full-only
+remain selectable), native continuous capture mailbox, dedicated latest-state
+JPEG planner, ordered autonomous decode FIFO, pooled surfaces and separate
+composition/presentation feedback. Add a background session loop and GUI
+presentation mailbox, mandatory feedback retry, per-peer video pacing/freshness
+and adaptive window, up to 16 frames in flight, optional parallel JPEG strip
+refresh, and independent absolute display updates with per-display cadence
+and per-peer subscriptions. Extend public stream settings and worker metrics.
+Rebuild both endpoints. See [Streaming](docs/STREAMING.md).
+
+
+Schedule capture at request time, poll the one outstanding worker result on
+the next authorized Step, and preserve independent preview/video cadence
+without replaying overdue slots. Discard results from invalidated epochs.
+Expose request/poll/discard counts, request and video intervals, and waiting
+time. For a known non-overlapping multi-display layout, use display-aligned
+tiles, coalesce dense or contiguous changes within each partition, and plan
+bounded deltas lazily against each peer's reference. Retain the strict
+serialized delta/full JPEG comparison and protocol 14. Single/opaque/overlap
+layouts keep the legacy grid. See [Streaming](docs/STREAMING.md).
+
+
+Protocol 14 supports multiple ordered frames per viewer. Rebuild both endpoints.
+The new frame limit defaults to three and can be changed while connected.
+Bound queued video bytes, track individual ACK times, recover broken delta
+chains and adjust adaptive FPS for the window size. Keep control tied to
+the last presented frame. A change of DXGI pointer embedding alone no longer
+clears the viewer or revokes control. See [Streaming](docs/STREAMING.md).
+
+Protocol 13 adds correlated ping/pong probes. Rebuild both endpoints.
+Expose RTT, traffic totals, session and video rates, and transferred FPS in
+`NetworkMetrics` on sharing, peers and viewer. The video format and automatic
+rate selection are unchanged. See [measurements](docs/STREAMING.md#rtt-and-throughput).
+
+Fix the Win64 internal FPC linker failure on `eh_exception.o` in the
+static DXGI profile. Remove the bridge dependency on libstdc++ and
+validate its unresolved symbols before linking.
+
 Protocol 12 requires both endpoints to be rebuilt. Add transient stream
 suspension, access polling, asynchronous decoding, configurable parallel
 region encoding, fixed tiles, strict delta selection, optional FPS control,

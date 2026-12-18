@@ -31,9 +31,9 @@ type
 
   /// Worker-side durations include native guard checks; they are not CPU time.
   TLdDesktopWorkerStats = record
-    CaptureTime, CommandTime, GuardTime: TLdTiming;
+    CaptureTime, CaptureInterval, CommandTime, GuardTime: TLdTiming;
     GuardPolls, GuardRefreshes: QWord;
-    CaptureFailures, CommandFailures, CommandTimeouts: QWord;
+    CaptureFailures, CommandFailures, CommandTimeouts, SupersededCaptures: QWord;
     CapturePending: Boolean;
   end;
 
@@ -128,6 +128,9 @@ type
     fRequest: TLdDesktopRequest;
     fReply: TLdDesktopReply;
     fCaptureState: TLdDesktopCaptureState;
+    fCaptureRate: Integer;
+    fDriveGeneration, fDueUs, fLastCaptureAt: QWord;
+    fAutoReady: Boolean;
     fCaptureResult: TLdDesktopCaptureResult;
     fStats: TLdDesktopWorkerStats;
     function Snapshot(out R: TLdDesktopReply; Poll: Boolean): TLdStatus;
@@ -141,11 +144,12 @@ type
     function Call(const Request: TLdDesktopRequest; out Reply: TLdDesktopReply): TLdStatus;
     function Next(out Value: TLdDesktopCaptureResult): TLdStatus;
     function Pending: Boolean;
+    procedure SetCaptureRate(FPS: Integer);
     function WorkerStats: TLdDesktopWorkerStats;
   end;
 
   TLdDesktopProxy = class(TInterfacedObject, ILdCapture, ILdCapturePending, ILdCaptureSample,
-    ILdCaptureLayout, ILdDesktopGuard, ILdDesktopRevision, ILdDesktopGuardDiagnostics,
+    ILdCaptureLayout, ILdCaptureDrive, ILdDesktopGuard, ILdDesktopRevision, ILdDesktopGuardDiagnostics,
     ILdDesktopAccessDetails, ILdDesktopPoll,
     ILdCursorProvider, ILdInputInjector, ILdInputRecovery, ILdClipboard, ILdClipboardCancel,
     ILdDesktopWorkerMetrics)
@@ -169,6 +173,7 @@ type
     function Next(out Frame: TLdFrame): TLdStatus;
     function NextSample(out Sample: TLdCaptureSample): TLdStatus;
     function Pending: Boolean;
+    procedure SetCaptureRate(FPS: Integer);
     function Backend: string;
     function Capabilities: TLdCapabilities;
     procedure Close;
@@ -247,8 +252,9 @@ var
   Req: TLdDesktopRequest;
   Reply: TLdDesktopReply;
   Captured: TLdDesktopCaptureResult;
-  HaveRpc, HaveCapture, Refresh, Closing, Authorized: Boolean;
-  StartRevision, EndRevision, Started: QWord;
+  HaveRpc, HaveCapture, Refresh, Closing, Authorized, AutoCapture: Boolean;
+  StartRevision, EndRevision, Started, DriveGeneration, NowUs, Period: QWord;
+  WaitMs: Cardinal;
   GuardStatus: TLdStatus;
 
   function CurrentRevision: QWord;
@@ -295,6 +301,7 @@ var
         if fLost or fSuspendPending then
         begin
           fCaptureResult := Default(TLdDesktopCaptureResult);
+          fAutoReady := False;
           if fCaptureState <> dcsRunning then fCaptureState := dcsIdle;
         end;
       end;
@@ -496,7 +503,19 @@ begin
         Closing := fClosing;
         HaveRpc := not Closing and fRpcPending;
         Refresh := not Closing and not HaveRpc and fRefresh;
-        HaveCapture := not Closing and not HaveRpc and not Refresh and (fCaptureState = dcsQueued);
+        NowUs := GetTickCount64*1000;
+        AutoCapture := fCaptureRate > 0;
+        DriveGeneration := fDriveGeneration;
+        WaitMs := 100;
+        if AutoCapture and not fLost and not fSuspendPending then
+        begin
+          if NowUs >= fDueUs then WaitMs := 0
+          else if (fDueUs-NowUs+999) div 1000 < WaitMs then
+            WaitMs := (fDueUs-NowUs+999) div 1000;
+        end;
+        HaveCapture := not Closing and not HaveRpc and not Refresh and
+          ((AutoCapture and not fLost and not fSuspendPending and (WaitMs = 0)) or
+           (not AutoCapture and (fCaptureState = dcsQueued)));
         if HaveRpc then
         begin
           Req := fRequest;
@@ -504,7 +523,17 @@ begin
           fRpcPending := False;
         end
         else if HaveCapture then
+        begin
           fCaptureState := dcsRunning;
+          if fLastCaptureAt<>0 then ObserveTiming(fStats.CaptureInterval,GetTickCount64-fLastCaptureAt);
+          fLastCaptureAt := GetTickCount64;
+          if AutoCapture then
+          begin
+            Period := (1000000+fCaptureRate-1) div fCaptureRate;
+            if (fDueUs = 0) or (NowUs-fDueUs >= Period) then fDueUs := NowUs+Period
+            else Inc(fDueUs,Period);
+          end;
+        end;
       finally
         LeaveCriticalSection(fLock);
       end;
@@ -567,9 +596,22 @@ begin
           ObserveTiming(fStats.CaptureTime, GetTickCount64 - Started);
           if not (Captured.Status in [lsOk, lsAgain]) then
             Inc(fStats.CaptureFailures);
-          if fLost or fSuspendPending then
+          if fLost or fSuspendPending or fClosing or (DriveGeneration <> fDriveGeneration) then
             fCaptureState := dcsIdle
-          else if not fClosing then
+          else if AutoCapture then
+          begin
+            fCaptureState := dcsIdle;
+            // Do not replace good pixels with an ordinary "nothing new".
+            // Preserve a fatal result until the owner observes it.
+            if (Captured.Status <> lsAgain) and
+              (not fAutoReady or (fCaptureResult.Status = lsOk)) then
+            begin
+              if fAutoReady then Inc(fStats.SupersededCaptures);
+              fCaptureResult := Captured;
+              fAutoReady := True;
+            end;
+          end
+          else
           begin
             fCaptureResult := Captured;
             fCaptureState := dcsDone;
@@ -580,7 +622,7 @@ begin
         Captured := Default(TLdDesktopCaptureResult);
       end
       else
-        fWake.WaitFor(100);
+        fWake.WaitFor(WaitMs);
     until False;
   finally
     // All native resources (including interface destructor calls) stay here.
@@ -737,6 +779,17 @@ begin
     if fClosing or fEnded then
       Exit(lsClosed);
     Result := lsAgain;
+    if fCaptureRate > 0 then
+    begin
+      if fAutoReady then
+      begin
+        Value := fCaptureResult;
+        fCaptureResult := Default(TLdDesktopCaptureResult);
+        fAutoReady := False;
+        Result := Value.Status;
+      end;
+      Exit;
+    end;
     case fCaptureState of
       dcsIdle:
         begin
@@ -754,6 +807,30 @@ begin
   finally
     LeaveCriticalSection(fLock);
   end;
+end;
+
+procedure TLdDesktopThread.SetCaptureRate(FPS: Integer);
+begin
+  if (FPS < 0) or (FPS > 60) then raise ELazDesk.Create('Invalid capture rate');
+  EnterCriticalSection(fLock);
+  try
+    if fCaptureRate = FPS then Exit;
+    fCaptureRate := FPS;
+    Inc(fDriveGeneration);
+    fDueUs := 0;
+    fLastCaptureAt := 0;
+    fAutoReady := False;
+    fCaptureResult := Default(TLdDesktopCaptureResult);
+    fCaptureState := dcsIdle;
+    fWake.SetEvent;
+  finally
+    LeaveCriticalSection(fLock);
+  end;
+end;
+
+procedure TLdDesktopProxy.SetCaptureRate(FPS: Integer);
+begin
+  if fWorker <> nil then fWorker.SetCaptureRate(FPS);
 end;
 
 function TLdDesktopThread.Pending: Boolean;

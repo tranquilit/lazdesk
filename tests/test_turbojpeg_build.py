@@ -18,6 +18,31 @@ build = load('build_turbojpeg')
 audit = load('audit_turbojpeg')
 
 class BuilderTests(unittest.TestCase):
+    def test_win_link_order(self):
+        tj, dx = build.windows_link_includes('x86_64', 'win64', True)
+        for text, other in [(tj, 'kvm_dxgi'), (dx, 'kvm_turbojpeg')]:
+            self.assertLess(text.index('LINKLIB ' + other), text.index('LINKLIB kvm_wincrt'))
+        self.assertIn('DEFINE KVM_FPC_DXGI', dx)
+        tj, dx = build.windows_link_includes('i386', 'win32', False)
+        self.assertNotIn('kvm_dxgi', tj)
+        self.assertFalse(dx)
+
+    def test_dxgi_runtime_imports(self):
+        build.check_dxgi_symbols(' U __imp_GetCursorInfo\n U memcpy\n U _malloc')
+        for symbol in ['__gxx_personality_seh0', '__cxa_begin_catch', '_Unwind_Resume',
+                       '__ZSt7nothrow', '_Znwy', '__imp__ZdlPvy', '__mingw_vsnprintf',
+                       '_atexit', '_pthread_once']:
+            with self.subTest(symbol=symbol), self.assertRaises(build.BuildError):
+                build.check_dxgi_symbols('                 U ' + symbol)
+
+    @unittest.skipUnless(shutil.which('g++'), 'requires a host g++')
+    def test_dxgi_storage(self):
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d)/'dxgi_buffers.exe'
+            subprocess.run(['g++', '-std=c++17', '-O2', '-fno-exceptions', '-fno-rtti',
+                            str(ROOT/'tests/test_dxgi_buffers.cpp'), '-o', str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
+
     def test_cpu_and_os_guards(self):
         text = build.feature_include('i386', 'win32', [])
         self.assertIn('{$IFNDEF CPU386}', text)

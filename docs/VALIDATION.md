@@ -5,6 +5,78 @@ breaking. The original refactor was delivered without compiler validation.
 The static TurboJPEG follow-up has now been partially compiled and executed
 (see below); this is not a full native-platform or Lazarus qualification.
 
+## Protocol 15: asynchronous pipeline
+
+Linux x86_64, FPC 3.2.2:
+- Portable suite (`python3 tools/build.py test`), including consent/input/
+  clipboard, suspended/revoked epochs, decode/NACK recovery, worker capture,
+  pacing, subscriptions and parallel full refresh.
+- Twenty Python tests passed.
+- Static TurboJPEG (without `KVM_STANDALONE`) with range/overflow checking:
+  stream, flight, multi-display, session-loop, feedback/RTT and worker-guard
+  tests; the package-based static JPEG round trip and JPEG/fallback tests.
+- `test_session_loop` deliberately withholds GUI presentation while both session
+  threads continue. It checks ACK progress, actual presentation confirmation,
+  token-bucket rate limiting and epoch clearing. `test_worker_guard` confirms
+  that the native-style continuous worker captures without Step/Next and
+  stops on zero demand. `test_network_metrics` blocks viewer feedback sends
+  and verifies ordered retry without false credits. `test_flights` tests
+  an eight-frame window as well as smaller windows and failure recovery.
+  `test_multiscreen_delta` checks both estimated and exact policies, a
+  three-display subscription, resubscription, and parallel full strips.
+
+The optional `tests/benchmark_pipeline.lpr` compares exact and estimated
+policies in the **same new pipeline**, not against the prior release. One
+FHD synthetic source changes a 128×128 area per frame, JPEG 80, 60 FPS
+ceiling, eight logical frames in flight, static TurboJPEG, no rate cap,
+a 30 ms per-direction in-memory ordered relay and ~2 ms owner polling.
+A one-second warmup precedes a four-second observation; the sink retains
+the latest immutable image, not physical LCL painting.
+
+| Policy | Sink FPS | Complete JPEG encodes in measured interval | Avoided full encodes | Payload Mbit/s | Mean RTT (ms) |
+|---|---:|---:|---:|---:|---:|
+| Exact | 58.00 | 240 | 0 | 0.537 | 63.7 |
+| Estimated (80%) | 60.23 | 0 | 241 | 0.556 | 63.7 |
+
+This single short run shows the eliminated comparison encodes, not a
+guarantee of measured 60 FPS. Sampling boundaries can give a measured rate
+slightly above the configured ceiling. Actual byte rate is slightly higher
+in the estimated case as more updates were delivered. The startup baseline
+is outside the measured interval. There is no physical display, DXGI/GDI,
+real mORMot tunnel, packet loss, or 3×FHD motion in this benchmark.
+Retest in the target application. Windows/Wayland/macOS native execution,
+the LCL applications and production encrypted tunnel remain unverified
+for this revision.
+
+The following sections describe earlier revisions and their historical test
+results, not new measurements of protocol 15.
+
+## Capture cadence and multi-display deltas
+
+`test_capture_cadence` exercises a two-call nonblocking capture at 20 FPS
+with a 15 ms owner timer, pending polls, stale epoch discard, no-consumer
+draining and independent preview geometry. `test_multiscreen_delta` exercises
+a 5760×1080 lossless three-display base, 135 changed tiles on one monitor,
+lagging references, compaction below the 128-patch limit, byte bounds,
+staggered display gaps, overlapping-layout fallback, full-frame recovery,
+and actual grouped JPEG transfer to the unchanged viewer. Run both with
+`python tools/build.py test`. An optional `tests/benchmark_multiscreen.lpr`
+compares the old global and new display-aware planners at three FHD
+displays, quality 80, using the same full JPEG candidate. Compile it with
+the portable test paths and static TurboJPEG options when available.
+Local Linux x86_64 measurements with FPC 3.2.2 (two-second runs, synthetic
+two-call worker) showed 13.43 completed FPS on the previous revision and
+19.90 FPS on the revised request cadence. With static TurboJPEG 2.1.5,
+six synthetic 5760×1080 frames with one changing display averaged
+1,653,154 → 551,641 bytes per video body (about 67% smaller).
+The new delta used one bounding patch. Mean codec/planner time including
+the mandatory full JPEG candidate was 28.17 → 38.33 ms. The byte reduction
+comes at a cost in encode work: results depend on image content, CPU and
+actual damage. The data is synthetic; rates projected at 20 FPS exclude
+network overhead and do not imply that actual capture/encode/display can
+sustain 20 FPS. Real DXGI desktop capture and pointer handoff still need
+Windows validation.
+
 ## Streaming update on Linux x86_64
 
 The FPC 3.2.2 portable suite passes, including the previous `test_minimal`
@@ -157,8 +229,9 @@ results.
 on the owner thread, outside callbacks. `ResetMetrics` clears counters and
 histograms without changing the session. Peer snapshots (`Sharing.Peers`)
 include per-peer metrics and `WaitingAck`. Removed peers remain represented in
-sharing totals but not in the current peer list. Metrics persist across viewer
-reconnections until reset. Reset during a transfer may count its completion in
+sharing totals but not in the current peer list. The original `Metrics` persist
+across viewer reconnections until reset. `NetworkMetrics` starts a fresh
+series on each connection. Reset during a transfer may count its completion in
 the new window even though its start was in the old window.
 
 All durations are elapsed monotonic milliseconds (`GetTickCount64`), not CPU
@@ -166,15 +239,22 @@ time. Use `MeanMs` and `PercentileUpperMs` from `lazdesk.metrics`; percentiles
 are histogram upper bounds. Very short calls may measure zero. Timings are
 nested and must not be added together. `StepInterval` measures start-to-start
 intervals of active calls; `CaptureTime` measures acquisition calls including
-`lsAgain`, not asynchronous native capture duration. `TileTime` includes tile
-comparison and encoding. `EncodeTime` measures full JPEG encoding only.
+`lsAgain`, not asynchronous native capture duration. `CaptureRequestInterval`
+is start-to-start for physical requests; `CaptureWaitTime` includes worker
+duration and polling latency until a successful result (manual request mode). Native continuous cadence is measured in `WorkerMetrics.CaptureInterval`; `VideoCaptureInterval`
+is start-to-start for the Steps accepting a video sample (not network FPS).
+`TileTime` includes cache comparison and any eager tile encoding.
+`DeltaPlanTime` records per-peer delta planning, including lazy region
+encoding on multi-display layouts. `EncodeTime` measures complete JPEG (or parallel complete set) and absolute display batch encoding; `EncoderWorkTime` and `EncoderQueueTime` measure actual planner work/queue delay including superseded jobs. `MultiScreenDeltaFrames` counts scheduled peer transfers, whereas
+`TileMetrics.MultiScreenDeltaCandidates` counts legal candidates before the
+size decision (estimated or exact).
 `SelectionTime` covers shared selection; `PreviewTime` covers sink consumption.
 `AckTime` measures scheduled transfer to validated ACK or NACK, not network RTT.
 `AssemblyTime` measures first-to-last fragment including polling and transport.
 `DeltaTime` combines delta decoding and composition; `DecodeTime` and
 `CompositionTime` cover full frames only. `PresentTime` measures sink acceptance,
 not physical paint. `FullFrames` and `DeltaFrames` on sharing count scheduled
-peer transfers, on viewer count accepted presentations. Bytes count successful
+peer transfers, on viewer count successful compositions. `PresentedFrames` separately counts accepted presentations; `PresentationLagTime` measures composition-to-confirmation delay. Bytes count successful
 logical protocol sends/receives, not TCP bytes or confirmed delivery.
 
 Example (call from the respective owner threads):
@@ -191,6 +271,61 @@ WriteLn('ACK/NACK mean: ', MeanMs(SM.AckTime):0:2);
 ```
 
 Declare `SM: TLdSharingMetrics`, `VM: TLdViewerMetrics` and import
-`lazdesk.metrics`. For rates, divide counter differences between snapshots by
-actual elapsed seconds. For interval histograms, reset at the start of a test.
+`lazdesk.metrics`. Use [NetworkMetrics](STREAMING.md#rtt-and-throughput)
+for measured RTT and throughput. For other rates, divide counter differences
+between snapshots by actual elapsed seconds. For interval histograms, reset at the start of a test.
 The memory-session integration test (`test_minimal`) checks metrics and reset.
+`test_network_metrics` verifies probe correlation and expiry, malformed messages,
+queue pressure, real elapsed windows, two-peer accounting and RTT during pause.
+`test_stream` also checks delta bytes and separate cursor accounting.
+
+### Protocol 13 verification
+
+The Linux x86_64 tests used FPC 3.2.2. The two-peer memory test and
+`network-smoke` (local unencrypted WebSocket) passed with both the Pascal
+codec and static TurboJPEG. The test copy of mORMot2 used its fallback
+implementations for CRC32C, SHA512 and compression because its prebuilt
+objects were absent. This does not qualify TLS, a deployed tunnel or WAN
+performance. No changes to mORMot2 are distributed here.
+
+The Win64 Pascal-codec network test cross-compiled. Windows execution and
+the static Win64 build remain unverified. On this cross-toolchain the
+internal linker error 200603061 with static libraries also occurs on the
+previous sources. In the separate examples suite, `memory_session` passed
+and `video_file` failed reopening its recording on both revisions.
+
+### Protocol 14 verification
+
+`python tools/build.py test` runs the new `test_flights` alongside the
+portable tests. It checks full windows without ACKs, dependent deltas,
+corrupted initial JPEG, NACK recovery, out-of-order ACK rejection, pause
+with queued video, late feedback, shrinking the window and two independent
+peers. `test_stream` also simulates DXGI cursor ownership changes while
+control is granted. `network-smoke` withholds viewer processing until the
+window fills, then checks that the ACKs return through WebSocket.
+
+Linux x86_64 FPC 3.2.2 passed the portable suite and 20 Python tests.
+The flight, stream, network metrics and local WebSocket tests passed with
+Pascal JPEG and static TurboJPEG. WebSocket used the same local mORMot2
+fallbacks as above. The flight test also passed with range and overflow
+checking and cross-compiled for Win64 using Pascal JPEG. The Windows GPU,
+LCL applications and deployed relay still need a native run.
+
+One timing comparison used 1920 × 1080 continuously changing synthetic
+frames, 30 FPS target, JPEG 80, static TurboJPEG, deltas enabled and
+adaptation off. An in-memory relay queued each message for 50 ms in
+each direction. Both owner loops ran in one process with a requested
+15 ms interval. Each short run included connection startup and measured
+accepted presentations over 3.2 seconds with a latest-frame sink.
+
+| Maximum in flight | Mean frame ACK (ms) | Presented FPS |
+|---:|---:|---:|
+| 1 | 141.9 | 6.25 |
+| 3 | 139.3 | 18.75 |
+| 4 | 140.0 | 21.56 |
+
+These results illustrate overlap at similar ACK latency. They exclude
+physical display painting, DXGI, actual network throughput and tunnel costs.
+Compare on the target using the same display and workload, with adaptation
+off, changing only `MaxFramesInFlight`. Take differences of
+`Viewer.Metrics.PresentedFrames` over the measured elapsed time.

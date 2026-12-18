@@ -79,6 +79,8 @@ function ApplyEncodedDelta(const Update: TLdEncodedUpdate; const Decoder: ILdDec
   const Compositor: ILdCompositor): TLdStatus;
 var
   Base: TLdFrame;
+  Info: TLdFrameInfo;
+  Metadata: ILdCompositorInfo;
   Direct: ILdRegionDecoder;
   Target: ILdEncodedCompositor;
   Patches: TLdPatches;
@@ -86,8 +88,17 @@ var
   TotalArea: Int64;
   S: TLdStatus;
 begin
-  if (Decoder = nil) or (Compositor = nil) or not Compositor.Snapshot(Base) or
-    (Update.BaseSequence <> Base.Info.Sequence) or (Update.Sequence <= Update.BaseSequence) or
+  if (Decoder = nil) or (Compositor = nil) then Exit(lsInvalid);
+  if Supports(Compositor,ILdCompositorInfo,Metadata) then
+  begin
+    if not Metadata.CurrentInfo(Info) then Exit(lsInvalid);
+  end
+  else
+  begin
+    if not Compositor.Snapshot(Base) then Exit(lsInvalid);
+    Info := Base.Info;
+  end;
+  if (Update.BaseSequence <> Info.Sequence) or (Update.Sequence <= Update.BaseSequence) or
     (Length(Update.Patches) < 1) or (Length(Update.Patches) > LDMaxPatches) or
     (Decoder.Codec = lcH264) then
     Exit(lsInvalid);
@@ -96,17 +107,17 @@ begin
   for I := 0 to High(Update.Patches) do
     with Update.Patches[I] do
     begin
-      if not ValidRect(Update.Patches[I].Area, Base.Info.Width, Base.Info.Height) or
+      if not ValidRect(Update.Patches[I].Area, Info.Width, Info.Height) or
         (Encoded.Info.Width <> Update.Patches[I].Area.W) or (Encoded.Info.Height <>
         Update.Patches[I].Area.H) or (Encoded.Info.Sequence <> Update.Sequence) or
         (Encoded.Info.TimeMs <> Update.TimeMs) or (Encoded.Codec <> Decoder.Codec) or
         not Encoded.KeyFrame then
         Exit(lsInvalid);
       Inc(TotalArea, Int64(Update.Patches[I].Area.W) * Update.Patches[I].Area.H);
-      if TotalArea > Int64(Base.Info.Width) * Base.Info.Height then
+      if TotalArea > Int64(Info.Width) * Info.Height then
         Exit(lsInvalid);
     end;
-  if (Base.Info.Format = pfBGR24) and Supports(Decoder, ILdRegionDecoder, Direct) and
+  if (Info.Format = pfBGR24) and Supports(Decoder, ILdRegionDecoder, Direct) and
     Direct.CanDecodeRegions and Supports(Compositor, ILdEncodedCompositor, Target) then
   begin
     Result := Target.ApplyEncoded(Update, Direct);

@@ -21,7 +21,7 @@ const
   LDMaxVideoBody = 16 * 1024 * 1024;
 
 type
-  /// One ordered logical video update per peer. Credits are acknowledged
+  /// One entry in the ordered per-peer window. Credits are acknowledged
   // bytes copied into the reassembly buffer, NOT successfully decoded frames.
   TLdVideoTransfer = record
     Kind: TLdMessageKind;
@@ -69,7 +69,7 @@ begin
     mkFrame:
       if Length(Data) > 35 then
         Sequence := Get64(Data, 16);
-    mkDelta:
+    mkDelta, mkFrameSet, mkDisplayFrame:
       if Length(Data) > 28 then
         Sequence := Get64(Data, 9);
   end;
@@ -84,7 +84,7 @@ begin
   T := Default(TLdVideoTransfer);
   if (MaxMessage <= LDVideoFragmentHeader + 8) or
      (Length(Data) > LDMaxVideoBody) or
-     ((Kind = mkDelta) and (Length(Data) > LDMaxPayload - 8)) or
+     ((Kind in [mkDelta,mkFrameSet,mkDisplayFrame]) and (Length(Data) > LDMaxPayload - 8)) or
      not LogicalSequence(Kind, Data, Actual) or (Actual <> Sequence) then
     Exit(lsInvalid);
   T.Kind := Kind;
@@ -163,7 +163,7 @@ begin
   Complete := Default(TLdMessage);
   Progress := '';
   if not VideoFragmentSequence(Body, Seq) or
-     not (Ord(Body[1]) in [Ord(mkFrame), Ord(mkDelta)]) then
+     not (Ord(Body[1]) in [Ord(mkFrame), Ord(mkDelta), Ord(mkFrameSet), Ord(mkDisplayFrame)]) then
     Exit(lsInvalid);
   Kind := TLdMessageKind(Ord(Body[1]));
   Total := Get32(Body, 10);
@@ -171,7 +171,7 @@ begin
   N := Length(Body) - LDVideoFragmentHeader;
   if (Total < 29) or (Total > LDMaxVideoBody) or
      ((Kind = mkFrame) and (Total <= 35)) or
-     ((Kind = mkDelta) and (Total > LDMaxPayload - 8)) or
+     ((Kind in [mkDelta,mkFrameSet,mkDisplayFrame]) and (Total > LDMaxPayload - 8)) or
      (Offset >= Total) or (Cardinal(N) > Total - Offset) then
     Exit(lsInvalid);
   if A.Data = '' then

@@ -59,9 +59,11 @@ archives. `--toolchain-bin` takes precedence over ambient tools; explicit
 
 Add `--with-dxgi` to the Windows command above for the host. A matching
 MinGW-w64 g++ with C++17 and WRL headers is required. The builder prepares
-`libkvm_dxgi.a`, the FPC atexit adapter and the matching static C++ support
-archives. It keeps the original startup/TLS exclusion and includes a Pascal
-ABI probe in an isolated folder. The Pascal adapter resolves `dxgi.dll` and
+`libkvm_dxgi.a` without C++ exception handling or RTTI. Checked buffers and
+bounded monitor enumeration keep the bridge independent of libstdc++.
+The builder checks undefined symbols before merging the system import
+archives with the existing TurboJPEG CRT. FPC still owns startup and TLS.
+The Pascal ABI probe runs in an isolated folder. The Pascal adapter resolves `dxgi.dll` and
 `d3d11.dll` from the Windows system directory. The executable does not need
 `lazdesk_dxgi.dll` in this profile. The probe does not open a monitor.
 
@@ -69,6 +71,13 @@ ABI probe in an isolated folder. The Pascal adapter resolves `dxgi.dll` and
 their subprocesses. Only use `--external-linker` to deliberately force
 MinGW ld. The default avoids forcing the external linker that produced an
 unloadable PE with some Windows FPC installations.
+
+If an older build fails in FPC on `libkvm_wincrt.a(eh_exception.o)`,
+update the builder, DXGI source and buffer header together. Rerun the same
+command with `--with-dxgi` and the default linker. The build recreates the
+CRT archive. A failed Pascal probe removes the generated link includes.
+Check the final manifest for `dxgi = true` and successful Pascal tests before
+rebuilding packages and the application. Do not copy includes across targets.
 
 On Linux add `--with-portal` to include the portal and logind bridge objects.
 Install pkg-config, GLib/GIO, PipeWire, SPA and X11 development packages.

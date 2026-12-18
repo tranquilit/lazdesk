@@ -17,12 +17,14 @@ type
     mkClipboardRead, mkClipboardWrite, mkClipboardReply, mkFrameAck, mkClose, mkDelta, mkCursor,
     mkTextRequest, mkTextReceipt, mkFrameNack, mkVideoFragment, mkVideoProgress,
     mkDesktopEpoch, mkDisplayLayout, mkControlRequest, mkControlState,
-    mkShortcutRequest, mkShortcutReceipt, mkStreamState);
+    mkShortcutRequest, mkShortcutReceipt, mkStreamState, mkPing, mkPong, mkFramePresented, mkFrameSet, mkDisplayFrame, mkDisplaySubscription);
 
   /// Public stream settings only. No desktop identifiers, credentials or other peers.
   TLdStreamInfo = record
     Available, Adaptive, Delta, SeparateCursor, IncludeCursor: Boolean;
-    FPS, EffectiveFPS, Quality, JpegThreads, TileSize: Integer;
+    ParallelFullFrames, IndependentDisplays, AsyncEncoding, AsyncCapture: Boolean;
+    DeltaPolicy, DeltaEstimatePercent, VideoKbps, MaxVideoAgeMs: Integer;
+    FPS, EffectiveFPS, Quality, JpegThreads, TileSize, MaxFramesInFlight: Integer;
   end;
 
   /// Decoded protocol envelope with its message kind and payload.
@@ -51,6 +53,8 @@ function CreateProtocol: ILdProtocol;
 function PackInput(const E: TLdInputEvent): RawByteString;
 /// Parse and validate a serialized input event.
 function UnpackInput(const S: RawByteString; out E: TLdInputEvent): Boolean;
+/// Parse a fixed-size, nonzero ping/pong correlation ID. No remote clocks.
+function UnpackProbe(const S: RawByteString; out ID: QWord): Boolean;
 /// Serialize a frame sequence acknowledgement.
 function PackAck(Seq: QWord): RawByteString;
 /// Decode a frame sequence acknowledgement.
@@ -86,14 +90,22 @@ type
 
 function PackStreamInfo(const V: TLdStreamInfo): RawByteString;
 begin
-  SetLength(Result,9);
+  SetLength(Result,21);
   Result[1] := AnsiChar(Ord(V.Adaptive) or Ord(V.Delta) shl 1 or
-    Ord(V.SeparateCursor) shl 2 or Ord(V.IncludeCursor) shl 3);
+    Ord(V.SeparateCursor) shl 2 or Ord(V.IncludeCursor) shl 3 or
+    Ord(V.ParallelFullFrames) shl 4 or Ord(V.IndependentDisplays) shl 5 or
+    Ord(V.AsyncEncoding) shl 6 or Ord(V.AsyncCapture) shl 7);
   Result[2] := AnsiChar(V.FPS);
   Result[3] := AnsiChar(V.EffectiveFPS);
   Result[4] := AnsiChar(V.Quality);
   Result[5] := AnsiChar(V.JpegThreads);
   Put32(Result,6,V.TileSize);
+  Result[10] := AnsiChar(V.MaxFramesInFlight);
+  Result[11] := AnsiChar(V.DeltaPolicy);
+  Result[12] := AnsiChar(V.DeltaEstimatePercent);
+  Put32(Result,13,V.VideoKbps);
+  Put32(Result,17,V.MaxVideoAgeMs);
+  Result[21] := #0; // reserved
 end;
 
 function UnpackStreamInfo(const S: RawByteString; out V: TLdStreamInfo): Boolean;
@@ -102,15 +114,27 @@ var
   Size: Cardinal;
 begin
   V := Default(TLdStreamInfo);
-  if Length(S) <> 9 then Exit(False);
+  if (Length(S) <> 21) or (S[21] <> #0) then Exit(False);
+  V.MaxFramesInFlight := Ord(S[10]);
+  if not (V.MaxFramesInFlight in [1..LDMaxFramesInFlight]) then Exit(False);
   Flags := Ord(S[1]);
   Size := Get32(S,6);
-  if (Flags > 15) or (Size < 64) or (Size > 1024) then Exit(False);
+  if (Size < 64) or (Size > 1024) then Exit(False);
   V.TileSize := Size;
   V.Adaptive := Flags and 1 <> 0;
   V.Delta := Flags and 2 <> 0;
   V.SeparateCursor := Flags and 4 <> 0;
   V.IncludeCursor := Flags and 8 <> 0;
+  V.ParallelFullFrames := Flags and 16 <> 0;
+  V.IndependentDisplays := Flags and 32 <> 0;
+  V.AsyncEncoding := Flags and 64 <> 0;
+  V.AsyncCapture := Flags and 128 <> 0;
+  V.DeltaPolicy := Ord(S[11]);
+  V.DeltaEstimatePercent := Ord(S[12]);
+  if (V.DeltaPolicy > 2) or not (V.DeltaEstimatePercent in [1..100]) or
+    (Get32(S,13) > 1000000) or (Get32(S,17) < 50) or (Get32(S,17) > 5000) then Exit(False);
+  V.VideoKbps := Get32(S,13);
+  V.MaxVideoAgeMs := Get32(S,17);
   V.FPS := Ord(S[2]);
   V.EffectiveFPS := Ord(S[3]);
   V.Quality := Ord(S[4]);
@@ -168,6 +192,11 @@ begin
   Result := Length(S) = 8;
   if Result then
     Seq := Get64(S, 1);
+end;
+
+function UnpackProbe(const S: RawByteString; out ID: QWord): Boolean;
+begin
+  Result := UnpackAck(S, ID) and (ID <> 0);
 end;
 
 function PackInput(const E: TLdInputEvent): RawByteString;

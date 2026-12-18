@@ -13,7 +13,7 @@ type
     Access: TLdStatus;
     Checks, Captures, Releases: Integer;
     Position: Word;
-    Hint: Boolean;
+    Hint, Embedded: Boolean;
     Image: TLdFrame;
     function DescribeDamage(const Info: TLdFrameInfo; out D: TLdFrameDamage): TLdStatus;
     function CheckAccess: TLdStatus;
@@ -60,6 +60,7 @@ end;
 function TSource.Capabilities: TLdCapabilities;
 begin
   Result := [];
+  if Embedded then Include(Result,capCursorEmbedded);
 end;
 
 function TSource.ReadCursor(out Cursor: TLdCursor): TLdStatus;
@@ -106,7 +107,7 @@ var
   A, B: ILdTransport;
   O: TLdOptions;
   F: TLdFrame;
-  ID, Epoch, Deadline, Seq: QWord;
+  ID, Epoch, Deadline, Seq, FullBytes: QWord;
   I, Before: Integer;
 
 procedure Pump;
@@ -142,6 +143,7 @@ begin
   for I := 1 to Length(Source.Image.Pixels) do
     Source.Image.Pixels[I] := AnsiChar((I div 17) mod 256);
   O := DefaultOptions;
+  O.DeltaPolicy := ldpExact;
   O.AllowControl := True;
   O.SeparateCursor := True;
   O.Adaptive := True;
@@ -163,16 +165,23 @@ begin
     Check(Viewer.StreamInfo.Available and Viewer.StreamInfo.Adaptive and
       Viewer.StreamInfo.SeparateCursor and (Viewer.StreamInfo.TileSize = 64) and
       (Viewer.StreamInfo.JpegThreads = 3), 'Missing stream settings');
+    FullBytes := Viewer.NetworkMetrics.VideoReceivedBytes;
+    Check((FullBytes > 0) and (Viewer.NetworkMetrics.VideoFrames = 1), 'Full payload');
     Source.Position := 65535;
     Deadline := GetTickCount64+2000;
     repeat Pump until (Viewer.RemoteCursor.X = 65535) or (GetTickCount64 >= Deadline);
     Check((Viewer.RemoteCursor.X = 65535) and (Seq = Viewer.DisplayedSequence),
       'Cursor movement generated video or was lost');
+    Check(Viewer.NetworkMetrics.VideoReceivedBytes = FullBytes, 'Cursor counted as video');
     Source.Hint := True;
     Source.Image.Pixels[1] := #255;
     WaitFrame;
     Check((Sharing.Metrics.DeltaBytesSaved > 0) and (Viewer.Metrics.DeltaFrames = 1),
       'Small change did not use a smaller delta');
+    Check((Viewer.NetworkMetrics.VideoFrames = 2) and
+      (Viewer.NetworkMetrics.VideoReceivedBytes > FullBytes) and
+      (Viewer.NetworkMetrics.VideoReceivedBytes = Sharing.NetworkMetrics.VideoSentBytes),
+      'Delta payload missing or counted twice');
     Check(Sharing.Metrics.DamageHints > 0, 'Lost projected damage hint');
     Source.Hint := False;
     Require(Viewer.RequestControl,'request control');
@@ -180,6 +189,19 @@ begin
     Sharing.GrantControl(ID, True);
     Pump;
     Check(Viewer.ControlEnabled, 'Expected one controller');
+    // Simulate a DXGI driver switching between embedded and separate pointers.
+    Epoch := Viewer.Epoch;
+    Source.Embedded := True;
+    Pump;
+    Check((Viewer.Epoch = Epoch) and Viewer.ControlEnabled and Latest.Snapshot(F) and
+      not Viewer.StreamInfo.SeparateCursor and not Viewer.RemoteCursor.Visible,
+      'Cursor switch cleared pixels or revoked control');
+    Source.Embedded := False;
+    Deadline := GetTickCount64 + 2000;
+    repeat Pump until Viewer.RemoteCursor.Visible or (GetTickCount64 >= Deadline);
+    Check((Viewer.Epoch = Epoch) and Viewer.ControlEnabled and Latest.Snapshot(F) and
+      Viewer.StreamInfo.SeparateCursor and Viewer.RemoteCursor.Visible and
+      (Sharing.Metrics.CursorModeChanges = 2),'Cursor mode did not recover');
     Before := Source.Captures;
     Epoch := Viewer.Epoch;
     Source.Access := lsSuspended;

@@ -7,9 +7,7 @@
 #include <d3d11.h>
 #include <dxgi1_2.h>
 #include <wrl/client.h>
-#include <vector>
-#include <new>
-#include <cstdio>
+#include "kvm_dxgi_buffers.h"
 #include <cstring>
 #include <algorithm>
 #include <memory>
@@ -36,21 +34,26 @@ API void kvm_dxgi_bind(decltype(create_factory) factory, decltype(create_device)
 #endif
 struct Capture
 {
+  // Keep normal C++ construction/destruction and RAII without pulling in
+  // global operator new/delete, std::nothrow or their exception handlers.
+  static void *operator new(size_t n) noexcept { return std::malloc(n); }
+  static void operator delete(void *p) noexcept { std::free(p); }
+
   ComPtr<ID3D11Device> device;
   ComPtr<ID3D11DeviceContext> context;
   ComPtr<IDXGIOutputDuplication> duplication;
   ComPtr<ID3D11Texture2D> staging;
   DXGI_OUTPUT_DESC output{};
   DXGI_OUTDUPL_DESC description{};
-  std::vector<uint8_t> pixels, rgb_pixels;
-  std::vector<RECT> dirty, damage, assembled_damage;
-  std::vector<DXGI_OUTDUPL_MOVE_RECT> moved;
+  DxgiBuffer<uint8_t> pixels, rgb_pixels;
+  DxgiBuffer<RECT> dirty, damage, assembled_damage;
+  DxgiBuffer<DXGI_OUTDUPL_MOVE_RECT> moved;
   bool valid = false, rgb_valid = false, separate_cursor = true;
   bool rgb_changed = false, rgb_partial = false;
   bool virtual_desktop = false, assembled_complete = false;
   KvmDesktopRect desktop{};
-  std::vector<std::unique_ptr<Capture>> outputs;
-  std::vector<uint8_t> assembled;
+  DxgiOutputs<std::unique_ptr<Capture>> outputs;
+  DxgiBuffer<uint8_t> assembled;
   ULONGLONG next_layout_check = 0;
   int assembled_w = 0, assembled_h = 0;
   int rgb_w = 0, rgb_h = 0;
@@ -58,8 +61,15 @@ struct Capture
 };
 static void message(char *out, int cap, const char *text, HRESULT hr = S_OK)
 {
-  if (out && cap > 0)
-    std::snprintf(out, (size_t)cap, "%s (0x%08lx)", text, (unsigned long)hr);
+  // Keep formatting independent of MinGW printf's atexit/TLS helpers.
+  if (!out || cap <= 0) return;
+  char suffix[] = " (0x00000000)";
+  for (int i = 0; i < 8; ++i)
+    suffix[11-i] = "0123456789abcdef"[(static_cast<uint32_t>(hr) >> (4*i)) & 15];
+  int pos = 0;
+  while (*text && pos < cap - 1) out[pos++] = *text++;
+  for (int i = 0; suffix[i] && pos < cap - 1; ++i) out[pos++] = suffix[i];
+  out[pos] = 0;
 }
 // Never attach to Winlogon or switch to the secure desktop. Fail closed.
 API int kvm_dxgi_desktop_available()
@@ -101,7 +111,7 @@ static int open_output(uintptr_t monitor, void **out, char *error, int cap)
     message(error, cap, "Interactive desktop unavailable");
     return -2;
   }
-  Capture *c = new (std::nothrow) Capture;
+  Capture *c = new Capture;
   if (!c)
     return -1;
   HRESULT hr = S_OK;
@@ -226,20 +236,21 @@ static bool copy_damage(Capture *c, ID3D11Texture2D *source, const DXGI_OUTDUPL_
   if (!c->valid || !info.TotalMetadataBufferSize || info.TotalMetadataBufferSize > 8 * 1024 * 1024)
     return false;
   UINT bytes = 0;
-  // Retain capacity across frames instead of reallocating metadata vectors.
-  c->dirty.resize(info.TotalMetadataBufferSize / sizeof(RECT) + 1);
-  c->moved.resize(info.TotalMetadataBufferSize / sizeof(DXGI_OUTDUPL_MOVE_RECT) + 1);
+  // Missing damage metadata is recoverable via a full GPU copy.
+  if (!c->dirty.resize(info.TotalMetadataBufferSize / sizeof(RECT) + 1) ||
+      !c->moved.resize(info.TotalMetadataBufferSize / sizeof(DXGI_OUTDUPL_MOVE_RECT) + 1))
+    return false;
   if (FAILED(c->duplication->GetFrameDirtyRects((UINT)(c->dirty.size() * sizeof(RECT)),
                                                 c->dirty.data(), &bytes)) ||
       bytes > c->dirty.size() * sizeof(RECT) || bytes % sizeof(RECT))
     return false;
-  c->dirty.resize(bytes / sizeof(RECT));
+  if (!c->dirty.resize(bytes / sizeof(RECT))) return false;
   if (FAILED(c->duplication->GetFrameMoveRects(
         (UINT)(c->moved.size() * sizeof(DXGI_OUTDUPL_MOVE_RECT)), c->moved.data(), &bytes)) ||
       bytes > c->moved.size() * sizeof(DXGI_OUTDUPL_MOVE_RECT) ||
       bytes % sizeof(DXGI_OUTDUPL_MOVE_RECT))
     return false;
-  c->moved.resize(bytes / sizeof(DXGI_OUTDUPL_MOVE_RECT));
+  if (!c->moved.resize(bytes / sizeof(DXGI_OUTDUPL_MOVE_RECT))) return false;
   UINT w = c->description.ModeDesc.Width, h = c->description.ModeDesc.Height;
   for (const auto &r : c->dirty)
     if (!rect_valid(r, w, h))
@@ -247,11 +258,12 @@ static bool copy_damage(Capture *c, ID3D11Texture2D *source, const DXGI_OUTDUPL_
   for (const auto &m : c->moved)
     if (!rect_valid(m.DestinationRect, w, h))
       return false;
-  c->damage.reserve(c->dirty.size() + c->moved.size());
+  if (!c->damage.resize(c->dirty.size() + c->moved.size())) return false;
+  size_t i = 0;
   for (const auto &m : c->moved)
-    c->damage.push_back(m.DestinationRect);
+    c->damage[i++] = m.DestinationRect;
   for (const auto &r : c->dirty)
-    c->damage.push_back(r);
+    c->damage[i++] = r;
   for (const auto &r : c->damage)
   {
     D3D11_BOX box = {(UINT)r.left, (UINT)r.top, 0, (UINT)r.right, (UINT)r.bottom, 1};
@@ -260,6 +272,12 @@ static bool copy_damage(Capture *c, ID3D11Texture2D *source, const DXGI_OUTDUPL_
                                       &box);
   }
   return !c->damage.empty();
+}
+static int allocation_failed(Capture *c, char *error, int cap)
+{
+  c->valid = c->rgb_valid = c->assembled_complete = false;
+  message(error, cap, "DXGI buffer allocation failed");
+  return -1;
 }
 // -2 = desktop/access lost (caller must close/reopen), -1 = other failure.
 static int read_output(void *handle, uint8_t *rgb, size_t capacity, int w, int h, char *error,
@@ -271,7 +289,6 @@ static int read_output(void *handle, uint8_t *rgb, size_t capacity, int w, int h
     return -1;
   if (!kvm_dxgi_desktop_available())
     return -2;
-  try
   {
     c->rgb_changed = false;
     c->rgb_partial = false;
@@ -323,8 +340,8 @@ static int read_output(void *handle, uint8_t *rgb, size_t capacity, int w, int h
         if (!copy_damage(c, texture.Get(), info))
         {
           c->context->CopyResource(c->staging.Get(), texture.Get());
-          c->damage.clear();
-          c->damage.push_back(RECT{0, 0, (LONG)td.Width, (LONG)td.Height});
+          if (!c->damage.resize(1)) return allocation_failed(c, error, cap);
+          c->damage[0] = RECT{0, 0, (LONG)td.Width, (LONG)td.Height};
         }
         D3D11_MAPPED_SUBRESOURCE map{};
         MapLease mapping(c->context.Get(), c->staging.Get());
@@ -344,7 +361,8 @@ static int read_output(void *handle, uint8_t *rgb, size_t capacity, int w, int h
           c->rgb_valid = false;
           return -1;
         }
-        c->pixels.resize((size_t)sw * sh * 4);
+        if (!c->pixels.resize((size_t)sw * sh * 4))
+          return allocation_failed(c, error, cap);
         // The CPU copy follows the same dirty/move destinations as the
         // GPU copy, preserving untouched pixels in the retained plane.
         for (const auto &r : c->damage)
@@ -377,7 +395,8 @@ static int read_output(void *handle, uint8_t *rgb, size_t capacity, int w, int h
     UINT sw = c->description.ModeDesc.Width, sh = c->description.ModeDesc.Height;
     bool full_conversion =
       !c->rgb_valid || c->rgb_w != w || c->rgb_h != h || c->rgb_rotation != rot;
-    c->rgb_pixels.resize((size_t)w * h * 3);
+    if (!c->rgb_pixels.resize((size_t)w * h * 3))
+      return allocation_failed(c, error, cap);
     if (desktop_changed && !full_conversion && !rot && (UINT)w == sw && (UINT)h == sh)
     {
       for (const auto &r : c->damage)
@@ -420,31 +439,14 @@ static int read_output(void *handle, uint8_t *rgb, size_t capacity, int w, int h
       std::memcpy(rgb, c->rgb_pixels.data(), c->rgb_pixels.size());
     return 1;
   }
-  catch (const std::bad_alloc &)
-  {
-    c->valid = false;
-    c->rgb_valid = false;
-    message(error, cap, "DXGI buffer allocation failed");
-    return -1;
-  }
-  catch (...)
-  {
-    c->valid = false;
-    c->rgb_valid = false;
-    message(error, cap, "Unexpected DXGI exception");
-    return -1;
-  }
 }
 
 // Enumeration uses physical HMONITORs, including monitors on other GPU adapters.
 // The virtual desktop is NOT an IDXGIOutput: open one duplication per output.
 static BOOL CALLBACK collect_monitor(HMONITOR monitor, HDC, LPRECT, LPARAM user)
 {
-  auto *monitors = reinterpret_cast<std::vector<HMONITOR> *>(user);
-  if (monitors->size() >= 32)
-    return FALSE;
-  monitors->push_back(monitor);
-  return TRUE;
+  auto *monitors = reinterpret_cast<DxgiOutputs<HMONITOR> *>(user);
+  return monitors->append(monitor) ? TRUE : FALSE;
 }
 API int kvm_dxgi_open(uintptr_t monitor, void **out, char *error, int cap)
 {
@@ -458,9 +460,8 @@ API int kvm_dxgi_open(uintptr_t monitor, void **out, char *error, int cap)
     message(error, cap, "Interactive desktop unavailable");
     return -2;
   }
-  try
   {
-    auto parent = std::unique_ptr<Capture>(new (std::nothrow) Capture);
+    auto parent = std::unique_ptr<Capture>(new Capture);
     if (!parent)
       return -1;
     const int x = GetSystemMetrics(SM_XVIRTUALSCREEN);
@@ -476,7 +477,7 @@ API int kvm_dxgi_open(uintptr_t monitor, void **out, char *error, int cap)
     }
     parent->virtual_desktop = true;
     parent->desktop = {x, y, (int32_t)right, (int32_t)bottom};
-    std::vector<HMONITOR> monitors;
+    DxgiOutputs<HMONITOR> monitors;
     if (!EnumDisplayMonitors(nullptr, nullptr, collect_monitor,
                              reinterpret_cast<LPARAM>(&monitors)) ||
         monitors.empty() || monitors.size() > 32)
@@ -498,20 +499,10 @@ API int kvm_dxgi_open(uintptr_t monitor, void **out, char *error, int cap)
         message(error, cap, "Invalid output geometry for desktop");
         return -1;
       }
-      parent->outputs.push_back(std::move(child));
+      if (!parent->outputs.append(std::move(child))) return -1;
     }
     *out = parent.release();
     return 0;
-  }
-  catch (const std::bad_alloc &)
-  {
-    message(error, cap, "Could not allocate DXGI monitor resources");
-    return -1;
-  }
-  catch (...)
-  {
-    message(error, cap, "Unexpected error while opening DXGI monitors");
-    return -1;
   }
 }
 
@@ -526,7 +517,7 @@ static bool virtual_layout_valid(const Capture *c)
   if (x != c->desktop.left || y != c->desktop.top || (int64_t)x + w != c->desktop.right ||
       (int64_t)y + h != c->desktop.bottom)
     return false;
-  std::vector<HMONITOR> monitors;
+  DxgiOutputs<HMONITOR> monitors;
   if (!EnumDisplayMonitors(nullptr, nullptr, collect_monitor,
                            reinterpret_cast<LPARAM>(&monitors)) ||
       monitors.size() != c->outputs.size())
@@ -558,7 +549,6 @@ static int capture_rgb(void *handle, int w, int h, char *error, int cap)
     return read_output(c, nullptr, 0, w, h, error, cap, false);
   if (!kvm_dxgi_desktop_available())
     return -2;
-  try
   {
     const ULONGLONG now = GetTickCount64();
     if (now >= c->next_layout_check)
@@ -577,7 +567,8 @@ static int capture_rgb(void *handle, int w, int h, char *error, int cap)
     {
       // Reinitialise only when geometry changes. In particular, retain
       // black pixels in gaps between physical monitor rectangles.
-      c->assembled.assign(needed, 0);
+      if (!c->assembled.resize(needed)) return allocation_failed(c, error, cap);
+      std::memset(c->assembled.data(), 0, needed);
       c->assembled_w = w;
       c->assembled_h = h;
     }
@@ -585,6 +576,17 @@ static int capture_rgb(void *handle, int w, int h, char *error, int cap)
     c->assembled_complete = false;
     c->rgb_changed = rebuild;
     c->assembled_damage.clear();
+    bool exact_damage = !rebuild;
+    auto add_damage = [&](RECT rect)
+    {
+      if (!exact_damage) return;
+      const size_t n = c->assembled_damage.size();
+      // Never publish a truncated list. Unknown damage requests a full scan.
+      if (n == 128 || !c->assembled_damage.resize(n + 1))
+        exact_damage = false;
+      else
+        c->assembled_damage[n] = rect;
+    };
     for (const auto &out : c->outputs)
     {
       const RECT &r = out->output.DesktopCoordinates;
@@ -612,10 +614,9 @@ static int capture_rgb(void *handle, int w, int h, char *error, int cap)
         const bool small_damage = dirty_area > 0 && dirty_area < monitor_area / 2;
         if (small_damage)
         {
-          if (!rebuild && c->assembled_damage.size() <= 128)
-            for (const auto &d : out->damage)
-              c->assembled_damage.push_back(RECT{dest.left + d.left, dest.top + d.top,
-                                               dest.left + d.right, dest.top + d.bottom});
+          for (const auto &d : out->damage)
+            add_damage(RECT{dest.left + d.left, dest.top + d.top,
+                            dest.left + d.right, dest.top + d.bottom});
           // Keep both monitor caches and the assembled desktop. Only
           // replace changed scanlines, never re-copy a 1080p screen
           // for a small text caret or window animation.
@@ -630,8 +631,7 @@ static int capture_rgb(void *handle, int w, int h, char *error, int cap)
         }
         else
         {
-          if (!rebuild && c->assembled_damage.size() <= 128)
-            c->assembled_damage.push_back(RECT{dest.left, dest.top, dest.right, dest.bottom});
+          add_damage(RECT{dest.left, dest.top, dest.right, dest.bottom});
           if (!kvm_merge_rgb24(c->assembled.data(), c->assembled.size(), w, h, dest,
                                out->rgb_pixels.data(), out->rgb_pixels.size()))
           {
@@ -642,18 +642,8 @@ static int capture_rgb(void *handle, int w, int h, char *error, int cap)
       }
     }
     c->assembled_complete = true;
-    c->rgb_partial = !rebuild;
+    c->rgb_partial = exact_damage;
     return 1;
-  }
-  catch (const std::bad_alloc &)
-  {
-    message(error, cap, "DXGI virtual desktop buffer allocation failed");
-    return -1;
-  }
-  catch (...)
-  {
-    message(error, cap, "Unexpected DXGI virtual desktop exception");
-    return -1;
   }
 }
 

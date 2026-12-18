@@ -67,6 +67,13 @@ type
     function Pending: Boolean;
   end;
 
+  /// Demand-driven continuous acquisition. The native worker owns cadence
+  // and a one-sample mailbox; zero stops and discards unpublished samples.
+  ILdCaptureDrive = interface
+    ['{6F6C8CE7-0A08-4FA5-9478-AA13B0D3901C}']
+    procedure SetCaptureRate(FPS: Integer);
+  end;
+
   /// Optional service for enumerating displays exposed by a capture backend.
   ILdDisplayProvider = interface
     ['{6B4C41F2-7FC8-4A96-AFD8-197F42A61A12}']

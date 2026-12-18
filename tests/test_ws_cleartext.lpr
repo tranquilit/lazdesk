@@ -135,17 +135,37 @@ begin
     OpenPair(Listener, Port, Host, Client);
     Sharing.AddPeer(Host, Token, 'test helper (correct token)');
     Viewer.Connect(Client, Token);
+    // Withhold all viewer feedback until several images have been sent.
+    Deadline := GetTickCount64 + 5000;
+    repeat
+      Require(Sharing.Step,'WebSocket pipeline');
+      Sleep(5);
+    until (Sharing.NetworkMetrics.VideoFrames >= QWord(Options.MaxFramesInFlight)) or
+      (GetTickCount64 >= Deadline);
+    Check((Sharing.ClientCount = 1) and (Sharing.Peers[0].FramesInFlight = Options.MaxFramesInFlight)
+      and (Sharing.Peers[0].LastAckSequence = 0), 'WebSocket did not fill window');
     Deadline := GetTickCount64 + 10000;
     repeat
       Require(Sharing.Step, 'Sharing step');
       S := Viewer.Step;
       if not (S in [lsOk, lsAgain]) then
         Require(S, 'Viewer step');
-      if Latest.Snapshot(F) then
+      if Latest.Snapshot(F) and (Sharing.Metrics.AckedFrames >= 3) and
+        (Viewer.NetworkMetrics.RoundTripTime.Count > 0) and
+        (Sharing.NetworkMetrics.RoundTripTime.Count > 0) and
+        (Viewer.NetworkMetrics.VideoReceiveMbps > 0) and
+        (Sharing.NetworkMetrics.VideoSendMbps > 0) then
         Break;
       Sleep(5);
     until GetTickCount64 >= Deadline;
     Check(Latest.Snapshot(F) and ValidFrame(F), 'No decoded loopback image');
+    Check((Viewer.NetworkMetrics.RoundTripTime.Count > 0) and
+      (Sharing.NetworkMetrics.RoundTripTime.Count > 0) and
+      (Viewer.NetworkMetrics.VideoReceiveMbps > 0) and (Sharing.NetworkMetrics.VideoSendMbps > 0),
+      'No WebSocket RTT or video measurements');
+    Check((Sharing.Metrics.AckedFrames >= 3) and (Viewer.Metrics.NackedFrames = 0),
+      'WebSocket did not drain window');
+    WriteLn('PASS: WebSocket RTT and video rates in both endpoint snapshots');
     Check(not Viewer.ControlEnabled and (Viewer.Permissions = [lpView]),
       'Viewing consent unexpectedly granted control');
     Rejected := False;

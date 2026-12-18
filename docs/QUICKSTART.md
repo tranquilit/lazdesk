@@ -241,4 +241,4 @@ mapping on each target system still requires qualification.
 
 Test without network or native capture using `examples/multimonitor.lpi`.
 The reference client also offers the display selector and **Open screen** button.
-Rebuild both endpoints together for protocol v12. Earlier versions are incompatible.
+Rebuild both endpoints together for protocol v15. Earlier versions are incompatible.

@@ -382,30 +382,59 @@ def build_portal(cc, ar, stage):
     return links
 
 
-def build_dxgi(cc, cxx, ar, objdump, cpu, stage, archives):
+def check_dxgi_symbols(table: str) -> None:
+    # MinGW decorates C++ symbols with an additional underscore on i386.
+    # Reject throwing allocation, RTTI, unwinding and other C++ runtime imports
+    # before FPC attempts to read exception/weak-alias COFF objects.
+    for line in table.splitlines():
+        fields = line.split()
+        if len(fields) < 2 or fields[-2] not in ('U', 'w', 'v'):
+            continue
+        name = fields[-1].removeprefix('__imp_').lstrip('_')
+        if name.startswith(('Z', 'cxa_', 'gxx_', 'Unwind_', 'emutls_', 'pthread_',
+                            'atexit', 'mingw_vsnprintf')):
+            raise BuildError('DXGI requires an unexpected runtime symbol: ' + fields[-1])
+
+
+def build_dxgi(cc, cxx, ar, objdump, cpu, stage, archives, nm):
     source = ROOT/'native/windows'
     obj = stage/'kvm_dxgi.o'
-    adapter = stage/'kvm_fpc_atexit.o'
     bridge = stage/'libkvm_dxgi.a'
-    run([cxx, '-std=c++17', '-O2', '-D_WIN32_WINNT=0x0602', '-DKVM_STATIC_BUILD',
+    run([cxx, '-std=c++17', '-O2', '-fno-exceptions', '-fno-rtti',
+         '-D_WIN32_WINNT=0x0602', '-DKVM_STATIC_BUILD',
          '-DKVM_FPC_DXGI', '-c', source/'kvm_dxgi.cpp', '-o', obj])
-    run([cc, '-O2', '-c', source/'kvm_fpc_atexit.c', '-o', adapter])
+    check_dxgi_symbols(run([nm, '-u', obj], capture=True))
     bridge.unlink(missing_ok=True)
     run([ar, 'rcs', bridge, obj])
     check_windows_archive(bridge, objdump, cpu)
-    # atexit is referenced by the static C++ runtime. Keep it in the same
-    # indexed archive so the linker can pick it up after finding that reference.
+    # Keep the CRT adapter for MinGW C helpers that call atexit.
+    # No startup/TLS objects from libmingw32.a are allowed.
+    adapter = stage/'kvm_fpc_atexit.o'
+    run([cc, '-O2', '-c', source/'kvm_fpc_atexit.c', '-o', adapter])
     shim = stage/'libkvm_atexit.a'
     shim.unlink(missing_ok=True)
     run([ar, 'rcs', shim, adapter])
     archives.append(shim)
-    for lib in ('stdc++', 'gcc_eh', 'winpthread', 'user32', 'gdi32'):
+    for lib in ('gcc_eh', 'winpthread', 'user32', 'gdi32'):
         path = stage/('libkvm_' + lib + '.a')
         if path in archives:
             continue
         if stage_runtime(cxx, stage, lib, 'kvm_' + lib, optional=lib == 'winpthread'):
             check_windows_archive(path, objdump, cpu)
             archives.append(path)
+
+
+def windows_link_includes(cpu: str, os_name: str, dxgi: bool) -> tuple[str, str]:
+    # FPC can process each library only at its first occurrence. Whichever
+    # Pascal wrapper is used first must list both clients before their CRT.
+    # An unreferenced archive does not add code to the executable.
+    crt = '{$LINKLIB kvm_wincrt}\n'
+    turbo = feature_include(cpu, os_name, [])
+    if not dxgi:
+        return turbo + crt, ''
+    bridge = feature_include(cpu, os_name, ['KVM_FPC_DXGI'])
+    return (turbo + '{$LINKLIB kvm_dxgi}\n' + crt,
+            bridge + '{$LINKLIB kvm_turbojpeg}\n' + crt)
 
 
 def pascal_options(stage, cpu, os_name, linker_flags):
@@ -647,9 +676,10 @@ def main(argv=None):
             check_windows_archive(crt_archive, objdump, cpu)
             crt_archives.append(crt_archive)
         if args.with_dxgi:
-            build_dxgi(cc, cxx, ar, objdump, cpu, stage, crt_archives)
+            # Retired archive must not appear in the new manifest.
+            (stage/'libkvm_stdc++.a').unlink(missing_ok=True)
+            build_dxgi(cc, cxx, ar, objdump, cpu, stage, crt_archives, nm)
         merge_crt_archives(ar, stage/'libkvm_wincrt.a', crt_archives)
-        turbo_links = ['{$LINKLIB kvm_wincrt}']
         # Never add libmingw32.a, and never request -static globally.
     # Publish the include only after the native probe has passed.
     # A real native executable catches wrong CPU/CRT and missing static
@@ -669,10 +699,13 @@ def main(argv=None):
         portal_links = build_portal(cc, ar, stage)
         write(stage/'kvm_portal_link.inc', feature_include(cpu, os_name, []) +
               '\n'.join(portal_links)+'\n')
-    write(stage/'kvm_turbojpeg_link.inc', feature_include(cpu, os_name, []) + '\n'.join(turbo_links)+'\n')
-    if args.with_dxgi:
-        write(stage/'kvm_dxgi_link.inc', feature_include(cpu, os_name, ['KVM_FPC_DXGI']) +
-              '{$LINKLIB kvm_wincrt}\n')
+    if is_windows(os_name):
+        jpeg_inc, dxgi_inc = windows_link_includes(cpu, os_name, args.with_dxgi)
+        if dxgi_inc:
+            write(stage/'kvm_dxgi_link.inc', dxgi_inc)
+    else:
+        jpeg_inc = feature_include(cpu, os_name, []) + '\n'.join(turbo_links)+'\n'
+    write(stage/'kvm_turbojpeg_link.inc', jpeg_inc)
     manifest = {'target':target,'portal':args.with_portal,'dxgi':args.with_dxgi,'cc':cc,'ar':ar,'nm':nm,'fpc':fpc,
                 'source_turbojpeg_archive':str(jpeg),'native_test':'passed',
                 'pascal_tests':'not run','applications':'not built',

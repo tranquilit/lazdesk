@@ -101,6 +101,10 @@
         <UnitName Value="lazdesk.serialization" />
       </Item>
       <Item>
+        <Filename Value="../src/session/lazdesk.session.loop.pas" />
+        <UnitName Value="lazdesk.session.loop" />
+      </Item>
+      <Item>
         <Filename Value="../src/session/lazdesk.sharing.pas" />
         <UnitName Value="lazdesk.sharing" />
       </Item>
@@ -131,6 +135,10 @@
       <Item>
         <Filename Value="../src/media/video/lazdesk.video.fragments.pas" />
         <UnitName Value="lazdesk.video.fragments" />
+      </Item>
+      <Item>
+        <Filename Value="../src/media/video/lazdesk.video.planner.pas" />
+        <UnitName Value="lazdesk.video.planner" />
       </Item>
       <Item>
         <Filename Value="../src/viewer/lazdesk.viewer.pas" />

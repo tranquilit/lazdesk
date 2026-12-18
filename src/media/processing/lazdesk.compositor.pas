@@ -31,6 +31,12 @@ type
     function Snapshot(out Frame: TLdFrame): Boolean;
   end;
 
+  /// Metadata without taking an immutable pixel snapshot.
+  ILdCompositorInfo = interface
+    ['{0E243E41-1269-47B2-8A25-4EC9E5E98911}']
+    function CurrentInfo(out Info: TLdFrameInfo): Boolean;
+  end;
+
   /// Optional accelerated composition. A decode error invalidates a pooled
   // canonical base; no partially decoded snapshot can be returned.
   ILdEncodedCompositor = interface
@@ -52,7 +58,7 @@ uses
   lazdesk.surface.pool;
 
 type
-  TLdCompositor = class(TInterfacedObject, ILdCompositor, ILdEncodedCompositor)
+  TLdCompositor = class(TInterfacedObject, ILdCompositor, ILdEncodedCompositor, ILdCompositorInfo)
   private
     FFrame: TLdFrame;
     FPool: TLdSurfacePool;
@@ -61,6 +67,7 @@ type
     destructor Destroy; override;
     function Reset(const Frame: TLdFrame): TLdStatus;
     function Apply(BaseSequence, NewSequence: QWord; const Patches: TLdPatches): TLdStatus;
+    function CurrentInfo(out Info: TLdFrameInfo): Boolean;
     function Snapshot(out Frame: TLdFrame): Boolean;
     function ApplyEncoded(const Update: TLdEncodedUpdate;
       const Decoder: ILdRegionDecoder): TLdStatus;
@@ -86,9 +93,11 @@ begin
   FFrame := Frame;
   if FPool <> nil then
   begin
-    // The canonical surface must never be shared with a published snapshot.
-    UniqueString(FFrame.Pixels);
-    FPool.Reset;
+    // A full decode already owns immutable bytes. Avoid copying a complete
+    // image merely to publish it. The first subsequent mutation makes the
+    // canonical string unique before writing; later deltas reuse it.
+    if Frame.Info.Sequence<>0 then FPool.AdoptSnapshot(Frame)
+    else FPool.Reset;
   end;
   Result := lsOk;
 end;
@@ -166,6 +175,9 @@ begin
   begin
     Work := FFrame;
     FFrame := Default(TLdFrame);
+    // Also protect against custom region decoders writing directly into
+    // supplied storage; a freshly adopted full-frame snapshot may share it.
+    UniqueString(Work.Pixels);
   end;
   // Private pooled canonical storage is moved, not copied. On failure the
   // pool is invalidated and no new snapshot is available. Nonpooled keeps
@@ -187,6 +199,12 @@ begin
     if (FPool <> nil) and not ValidFrame(FFrame) then
       FPool.Reset;
   end;
+end;
+
+function TLdCompositor.CurrentInfo(out Info: TLdFrameInfo): Boolean;
+begin
+  Info := FFrame.Info;
+  Result := ValidFrame(FFrame);
 end;
 
 function TLdCompositor.Snapshot(out Frame: TLdFrame): Boolean;

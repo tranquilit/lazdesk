@@ -92,7 +92,7 @@ end;
 procedure TServerForm.StartClick(Sender: TObject);
 var
   O: TLdOptions;
-  Port, Bind, CertFile, KeyFile, Password, AuditPath: string;
+  Port, Bind, CertFile, KeyFile, Password, AuditPath, DeltaPolicy: string;
 begin
   if fSharing <> nil then
     Exit;
@@ -106,6 +106,17 @@ begin
     O.Adaptive := CliSwitch('adaptive');
     O.SeparateCursor := CliSwitch('separate-cursor');
     O.JpegThreads := CliInteger('jpeg-threads', O.JpegThreads, 1, 8);
+    O.MaxFramesInFlight := CliInteger('frames-in-flight', O.MaxFramesInFlight, 1, LDMaxFramesInFlight);
+    O.VideoKbps := CliInteger('video-kbps',O.VideoKbps,0,1000000);
+    O.MaxVideoAgeMs := CliInteger('max-video-age',O.MaxVideoAgeMs,50,5000);
+    O.DeltaEstimatePercent := CliInteger('delta-estimate-percent',O.DeltaEstimatePercent,1,100);
+    DeltaPolicy := CliValue('delta-policy','estimated');
+    if DeltaPolicy='estimated' then O.DeltaPolicy := ldpEstimated
+    else if DeltaPolicy='exact' then O.DeltaPolicy := ldpExact
+    else if DeltaPolicy='full' then O.DeltaPolicy := ldpFullOnly
+    else raise ELazDesk.Create('Invalid delta policy');
+    O.ParallelFullFrames := CliSwitch('parallel-full');
+    O.IndependentDisplays := CliSwitch('independent-displays');
     O.FPS := CliInteger('fps', O.FPS, 1, 60);
     O.Quality := CliInteger('quality', O.Quality, 1, 100);
     O.MaxWidth := CliInteger('max-width', O.MaxWidth, 0, LDMaxSide);
@@ -299,15 +310,18 @@ var
   Main: TServerForm;
 begin
   CheckArguments(['backend','bind','port','tls-cert','tls-key','tls-password',
-    'audit-dir','monitor','fps','jpeg-threads','quality','max-width','max-height'],
-    ['help','no-tls','view-only','no-cursor','adaptive','separate-cursor']);
+    'audit-dir','monitor','fps','frames-in-flight','jpeg-threads','quality','max-width','max-height',
+    'video-kbps','max-video-age','delta-policy','delta-estimate-percent'],
+    ['help','no-tls','view-only','no-cursor','adaptive','separate-cursor','parallel-full','independent-displays']);
   if CliSwitch('help') then
   begin
     WriteLn(ExtractFileName(ParamStr(0)), ' [--backend=auto] [--bind=127.0.0.1] [--port=8443]');
     WriteLn('  TLS (default): --tls-cert=FILE --tls-key=FILE [--tls-password=VALUE]');
     WriteLn('  --no-tls       Explicit unencrypted test mode (not for production)');
     WriteLn('  --audit-dir=DIR --monitor=0 --fps=15 --quality=80 --max-width=1920 --max-height=1080');
-    WriteLn('  --adaptive --separate-cursor --jpeg-threads=3');
+    WriteLn('  --adaptive --separate-cursor --jpeg-threads=3 --frames-in-flight=3');
+    WriteLn('  --video-kbps=0 --max-video-age=250 --delta-policy=estimated --delta-estimate-percent=80');
+    WriteLn('  --parallel-full --independent-displays (optional video modes)');
     WriteLn('  --no-cursor    Exclude cursor where supported by the native backend');
     WriteLn('  --view-only    Do not open native input/clipboard services');
     Exit;

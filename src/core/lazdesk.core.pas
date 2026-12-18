@@ -22,7 +22,10 @@ const
   /// Maximum byte length of a text payload.
   LDMaxText = 65536;
   /// Current LazDesk wire protocol version; peers must agree on this value.
-  LDVersion = 12;
+  LDVersion = 15;
+  /// Bound both sender and receiver queues, independently of fragment credits.
+  LDMaxFramesInFlight = 16;
+  LDPresentationHistory = 256;
   /// Maximum number of display entries in a layout.
   LDMaxDisplays = 64;
   /// Hard upper bound on the number of server peers.

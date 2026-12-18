@@ -6,14 +6,17 @@ layer is required. The original MIT licence is retained.
 
 ## Start here
 
-**Rebuild the host and viewer together for protocol 12.** Keep calling
+**Rebuild the host and viewer together for protocol 15.** Keep calling
 `Step` during temporary suspension. On Unix load `cthreads` first in the program.
 
+* [Independent session loops](docs/STREAMING.md#independent-sessions-with-a-gui) — remove network/codec work from a GUI timer.
+* [Frame window and latency](docs/STREAMING.md#frame-window-and-latency) — tune `MaxFramesInFlight` and inspect per-peer feedback.
+* [RTT and throughput](docs/STREAMING.md#rtt-and-throughput) — read `Viewer.NetworkMetrics`, `Sharing.NetworkMetrics` and per-peer snapshots.
 * [Streaming and diagnostics](docs/STREAMING.md) — recovery, cursor, displays, encoding and measurements.
 
 * [Quick start](docs/QUICKSTART.md) — capture, preview, sharing, viewer and existing OpenDirect.
 * [Command lines](docs/CLI.md) — reference application configuration, TLS and isolated cleartext tests.
-* [Architecture](docs/ARCHITECTURE.md) — one capture, one JPEG/tile engine, independent peers.
+* [Architecture](docs/ARCHITECTURE.md) — bounded capture, planner, decoder and independent peers.
 * [Local audit](docs/AUDIT.md) — the assisted person owns the session history.
 * [Static TurboJPEG](docs/TURBOJPEG.md) — link JPEG into the host/viewer executable independently of other native bridges.
 * [Platforms](docs/PLATFORMS.md) — target matrix and native security limitations.

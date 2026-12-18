@@ -33,6 +33,9 @@ type
   public
     /// Reset the pool's current base and associated surface state.
     procedure Reset;
+    /// Adopt freshly decoded immutable full-frame storage without copying.
+    // The compositor must make its canonical string unique before mutation.
+    procedure AdoptSnapshot(const Frame: TLdFrame);
     /// Mark regions whose contents need refreshing in reusable surfaces.
     procedure MarkDirty(const Area: TLdRect);
     /// Produce a frame snapshot from the current compositor surface state.
@@ -61,6 +64,16 @@ begin
   for I := Low(fSlots) to High(fSlots) do
     fSlots[I] := Default(TLdSurfaceSlot);
   fChanged := True;
+end;
+
+procedure TLdSurfacePool.AdoptSnapshot(const Frame: TLdFrame);
+begin
+  Reset;
+  if ValidFrame(Frame) then
+  begin
+    fLast := Frame;
+    fChanged := False;
+  end;
 end;
 
 procedure TLdSurfacePool.MarkDirty(const Area: TLdRect);

@@ -19,33 +19,52 @@ assisted host: permission decisions + attempted input + results --> JSONL audit
 ```
 
 One physical acquisition services due consumers. A shared selection and common
-quality avoid per-peer encoding configurations. Preview size and cadence can
-be independent. One current tile cache records the newest encoding/version of
-each changed region; a peer ACK determines its own baseline. Full images start
-or repair sessions, and a 10 s keyframe target bounds recovery. A cache miss or
-oversize delta falls back to a full image. The tile size stays fixed. A dense change or
-too many patches starts a fresh baseline. The serialized delta must be smaller
-than the shared complete JPEG. Only one logical frame is in flight per
-peer; a three-fragment credit window prevents flooding. Each peer has a timeout.
-There is no GPU/multisurface planner; the CPU path captures the authorized source
-and crops it. It may still scan an entire frame to find changed tiles.
+quality avoid per-peer encoding configurations. Preview size and cadence can be
+independent. Native capture can run autonomously with a one-sample mailbox;
+request-driven capture remains supported. A dedicated planner owns the JPEG
+encoder and tile cache, with at most one active job and a replaceable latest
+pending job/result. The owner admits only results with compatible epoch,
+peer reference, subscription and budget. See [Streaming](STREAMING.md) for
+configuration and the optional background `TLdSessionLoop`.
 
-The authorized layout is projected into the transmitted pixel surface after
-selection and resize. Display IDs, labels and native dimensions describe only
-pixels actually shared. A layout/identity change advances the epoch. Multiple
-LCL windows resolve their viewport by ID against the current layout and share
-one decoded surface; they do not subscribe to separate streams. Protocol v12
-keeps input reset separate from consent withdrawal. The host logs reset requests
-and their outcome, and revokes control on reset failure.
+The per-peer video queue uses ordered composition ACKs. Independent presentation
+confirmation binds input to a sequence from the current epoch that the host
+actually admitted and the receiver composed. The decoder drains its FIFO
+without the GUI; it coalesces presentation snapshots, with full refresh when
+a sink has missed a dirty-region base. The pooled compositor retains private
+canonical storage and reusable immutable snapshots. A presentation mailbox
+decouples the GUI from the session owner.
 
-The wire envelope is version **12**, WebSocket subprotocol `lazdesk-12`,
-route `/lazdesk`; both endpoints must use the new source. Authentication,
-permission state, desktop epoch/layout, stream state/settings, cursor, independent JPEG or delta, progress/ACK,
-input/control, heartbeat and closure are the used messages. Clipboard, text and
-shortcut operations are optional extensions. The video body has a 16 MiB ceiling;
-messages, dimensions, tile counts, queues and timeouts are bounded. Older unused
-message IDs may remain reserved in the serializer. No backward compatibility is
-promised. The relay transports logical OpenDirect channels, not video semantics.
+The default differential policy compares against an estimate of the last
+actual complete JPEG (recalibrated at baselines), with exact comparison and
+full-only policies available. Display-aligned versioned tile history and the
+fixed tile grid are retained. Optional parallel full refresh uses a set of
+independent horizontal JPEG strips. Optional independent-display mode uses
+absolute per-display JPEGs, per-display cadence and per-peer subscriptions
+within one logical ordered connection. The CPU path still captures one
+authorized desktop and crops it; there is no GPU encoder. Subscriptions are
+delivery preferences, not authorization.
+
+The wire envelope is version **15**, WebSocket subprotocol `lazdesk-15`,
+route `/lazdesk`. Rebuild both endpoints. In addition to protocol 14 messages,
+`mkFramePresented` confirms renderer acceptance, `mkFrameSet` represents a
+complete partition of JPEG regions, `mkDisplayFrame` carries absolute
+display rectangles, and `mkDisplaySubscription` selects delivery IDs for an
+epoch. For the two absolute body types, the delta-shaped serialization has a
+zero base; ordinary deltas still strictly require a nonzero base. Complete
+sets must cover the entire surface exactly and display patches must match
+distinct authorized display bounds. The stream state has a 22-byte body:
+status, flags, FPS, effective FPS, quality, threads, tile size (u32), window,
+delta policy, estimate percentage, video kbps (u32), max age (u32), reserved
+byte. Window limits are 1–16 logical bodies, 16 MiB retained compressed bytes
+per peer, and at most three fragment-sized credits. Feedback retry and
+presentation histories are bounded. Older versions are rejected.
+
+Protocol 13 introduced the probes that replace periodic empty heartbeats with authenticated
+`mkPing` and `mkPong` messages. Each body contains one nonzero 64-bit ID in
+the same encoding as `PackAck`. The responder echoes it unchanged. Empty
+`mkHeartbeat` remains valid. An unavailable send slot skips the optional
+probe or response. The relay transports logical OpenDirect channels, not video semantics.
 Direct WebSocket channels require TLS by default. An explicit local test-only
 channel policy admits cleartext without changing the consent model; the audit
 records this exception.
