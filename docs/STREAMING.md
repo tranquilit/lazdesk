@@ -33,6 +33,17 @@ and passing it to `Sharing.Configure`. Changes to quality, geometry, codec
 planning mode or thread count start a new video epoch. Cursor policy, native
 backend, tile size and `AsyncCapture`/`AsyncEncoding` are initial-only.
 
+## Native capture engine
+
+Use `TLdSharing.Create` with no arguments for the default native backend.
+For advanced use, read/modify/assign `Sharing.NativeCaptureOptions` before
+Start; set `SetNativeCaptureRate` or `SetNativeCaptureSize` at runtime.
+The producer may run at a different cadence from preview and client video.
+`CaptureInfo` exposes metadata (including per-producer counters) without
+retaining pixels. See [Capture engine](CAPTURE_ENGINE.md) for native source
+pinning, ROI, acquisition versus publication cadence, process isolation,
+security, and metric definitions.
+
 ## Owner loop or independent session loop
 
 ```pascal
@@ -68,7 +79,7 @@ desktop suspension does not reconnect a broken socket or bypass a secure desktop
 A custom guard can return `lsSuspended` for a known temporary interruption.
 Use `lsDenied` for a definitive loss. Ordinary capture `lsAgain` means pending.
 
-Windows and Linux native services use the desktop worker. Each owner Step
+Windows, Linux and macOS native services use the desktop worker. Each owner Step
 polls the guard once. A decision at least 100 ms old requests one asynchronous
 refresh, with duplicate requests coalesced. Pending decisions cannot authorize
 publication. A pending refresh has a five-second failure limit. Native checks
@@ -85,7 +96,7 @@ It captures while at least one authorized video subscriber or a local preview
 needs it, even when peer windows temporarily fill. The session takes the
 newest sample only when a consumer is due; a skipped damage base falls back
 to full comparison. Zero demand, pause without preview, suspension and epoch
-changes stop and invalidate the driver. Native capture/guard work remains
+changes invalidate references; native generation/layout changes do not force a producer restart. Native capture/guard work remains
 on the same native thread. For a custom or synchronous backend without that
 interface, the request-based cadence remains available. `AsyncCapture=False`
 also restores request-driven native capture. The actual active mode is in

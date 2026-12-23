@@ -24,6 +24,10 @@
         <Filename Value="../src/platform/host/kvm_session_linux.pas" />
         <UnitName Value="kvm_session_linux" />
       </Item>
+      <Item>
+        <Filename Value="../src/platform/host/kvm_capture_isolated.pas" />
+        <UnitName Value="kvm_capture_isolated" />
+      </Item>
     </Files>
     <RequiredPkgs>
       <Item>

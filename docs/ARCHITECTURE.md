@@ -99,13 +99,15 @@ without a new mORMot2 dependency in LazDeskCore. Only Status and a retained
 `ILdDesktopRevocation` latch may be used from other threads while the facade's
 lifetime is guaranteed. Status does not make the other public methods, including
 Start, Stop, LastError or ClientCount, thread-safe. It does not synchronously
-check OS permissions. A latched revocation is processed by the next owner Step;
-a blocked native call can delay this transition. Callbacks must not mutate or
+check OS permissions. A latched revocation prevents new worker publication independently of owner
+Step. The next owner Step still coordinates remote teardown; a blocked native
+call can delay native resource release. Callbacks must not mutate or
 free the facade. `fBusy` is a separate owner-thread reentrancy guard.
 
 `Stop` marks the context revoked and closes all known transport queues before
 joining/cleanup. It cannot recall data accepted by a native or external adapter.
-A host notification sets the revocation latch; the next owner Step acts on it.
+A host notification sets the shared revocation latch; native workers observe it
+without owner Step, and the next owner Step clears remote sessions.
 Native guard checks are retained. The X11 guard is an internal Free Pascal unit
 that dynamically binds system logind, not a LazDesk bridge. Wayland keeps
 its existing C bridge. The security model is not a sandbox: the helper

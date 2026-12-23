@@ -6,10 +6,41 @@
 #include <stddef.h>
 #include <limits.h>
 #define KVM_MAX_SIDE 32768u
-#define KVM_MAX_PIXELS 67108864u
+#define KVM_MAX_PIXELS 16777216u
 static inline int kvm_dimensions(uint32_t w, uint32_t h)
 {
   return w && h && w <= KVM_MAX_SIDE && h <= KVM_MAX_SIDE && (uint64_t)w * h <= KVM_MAX_PIXELS;
+}
+/* Map a rectangle in rotated display coordinates to the unrotated texture.
+ * Rotation follows kvm_pixels_rgb. No rounding or out-of-ROI read. */
+static inline int kvm_rotated_roi(uint32_t sw, uint32_t sh, unsigned rot,
+                                  uint32_t x, uint32_t y, uint32_t w, uint32_t h,
+                                  uint32_t *cx, uint32_t *cy, uint32_t *cw, uint32_t *ch)
+{
+  const uint32_t rw = (rot & 1) ? sh : sw, rh = (rot & 1) ? sw : sh;
+  if (!kvm_dimensions(sw,sh) || rot > 3 || !w || !h || x > rw || y > rh ||
+      w > rw-x || h > rh-y || !cx || !cy || !cw || !ch) return 0;
+  switch (rot) {
+    case 1: *cx=y; *cy=sh-x-w; *cw=h; *ch=w; break;
+    case 2: *cx=sw-x-w; *cy=sh-y-h; *cw=w; *ch=h; break;
+    case 3: *cx=sw-y-h; *cy=x; *cw=h; *ch=w; break;
+    default: *cx=x; *cy=y; *cw=w; *ch=h; break;
+  }
+  return 1;
+}
+/* Convert a logical selection to a conservative integer pixel rectangle.
+ * Round inward so no pixel outside the authorized logical region is sampled. */
+static inline int kvm_logical_roi(uint32_t lw, uint32_t lh, uint32_t sw, uint32_t sh,
+                                  uint32_t x, uint32_t y, uint32_t w, uint32_t h,
+                                  uint32_t *cx, uint32_t *cy, uint32_t *cw, uint32_t *ch)
+{
+  if (!lw || !lh || !kvm_dimensions(sw,sh) || !w || !h || x>lw || y>lh ||
+      w>lw-x || h>lh-y || !cx || !cy || !cw || !ch) return 0;
+  uint64_t l=((uint64_t)x*sw+lw-1)/lw, t=((uint64_t)y*sh+lh-1)/lh;
+  uint64_t r=((uint64_t)(x+w)*sw)/lw, b=((uint64_t)(y+h)*sh)/lh;
+  if (r<=l || b<=t) return 0;
+  *cx=(uint32_t)l; *cy=(uint32_t)t; *cw=(uint32_t)(r-l); *ch=(uint32_t)(b-t);
+  return 1;
 }
 /* src is a mapped packed 4-byte plane; offset points to its first row.
  * Negative stride and cropped/rotated images are deliberately validated,

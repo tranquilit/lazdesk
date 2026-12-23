@@ -69,6 +69,16 @@ def test():
     with tempfile.TemporaryDirectory() as d:
         run([compile_program(ROOT/'tests/test_session_loop.lpr'),Path(d)])
     run([compile_program(ROOT/'tests/test_worker_guard.lpr')])
+    run([compile_program(ROOT/'tests/test_capture_engine.lpr')])
+    run([compile_program(ROOT/'tests/test_capture_config.lpr')])
+    # The mock helper is copied ONLY to this regression's isolated output
+    # directory; the real helper and installed hosts are never overwritten.
+    helper = compile_program(ROOT/'tests/helper_fixture/mock_capture_helper.lpr')
+    test_helper = compile_program(ROOT/'tests/test_capture_helper.lpr')
+    local_helper = test_helper.parent / ('LazDeskCaptureHelper' + ('.exe' if os.name=='nt' else ''))
+    shutil.copy2(helper, local_helper)
+    run([test_helper])
+
     run([compile_program(ROOT/'tests/test_capture_cadence.lpr')])
     with tempfile.TemporaryDirectory() as d:
         run([compile_program(ROOT/'tests/test_multiscreen_delta.lpr'),Path(d)])
@@ -125,10 +135,12 @@ def ide(mormot, target):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('target',choices=['test','examples-smoke','apps','examples-ide','network','network-smoke','session','session-x11'])
+    ap.add_argument('target',choices=['test','examples-smoke','apps','examples-ide','network','network-smoke','session','session-x11','capture-helper'])
     ap.add_argument('--mormot',type=lambda x:Path(x).resolve())
     args=ap.parse_args()
-    if args.target=='test': test()
+    if args.target=='capture-helper':
+        compile_program(ROOT/'applications/capturehelper/LazDeskCaptureHelper.lpr')
+    elif args.target=='test': test()
     elif args.target=='examples-smoke':
         with tempfile.TemporaryDirectory() as d:
             for name in ['encoding','memory_session','advanced_sharing','video_file']:

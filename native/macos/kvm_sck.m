@@ -15,9 +15,12 @@
   CVPixelBufferRef latest;
   BOOL stopped;
   BOOL suspended;
+  uint64_t sequence, time_ns;
+  int damage_count;
   NSString *failure;
 }
 @property(nonatomic, strong) SCStream *stream;
+@property(nonatomic, strong) SCStreamConfiguration *configuration;
 @property(nonatomic, strong) dispatch_queue_t samples;
 @end
 @implementation KVMStream
@@ -34,8 +37,9 @@
 {
   [lock lock];
   failure = error.localizedDescription;
-  stopped = YES;
-  [lock unlock];
+    stopped = YES;
+    if (latest) { CVPixelBufferRelease(latest); latest = NULL; }
+    [lock unlock];
 }
 - (void)stream:(SCStream *)stream
   didOutputSampleBuffer:(CMSampleBufferRef)sample
@@ -78,6 +82,18 @@
       CVPixelBufferRelease(latest);
     suspended = NO;
     latest = pixels; // bounded mailbox: one frame, never an unbounded queue
+    ++sequence;
+    damage_count=-1;
+    NSArray *rects=info[SCStreamFrameInfoDirtyRects];
+    if ([rects isKindOfClass:[NSArray class]] && rects.count<=128)
+    {
+      damage_count=(int)rects.count;
+      for (id value in rects)
+        if (![value isKindOfClass:[NSValue class]]) { damage_count=-1; break; }
+    }
+    CMTime pts = CMSampleBufferGetPresentationTimeStamp(sample);
+    CMTime ns = CMTimeConvertScale(pts, 1000000000, kCMTimeRoundingMethod_Default);
+    time_ns = CMTIME_IS_NUMERIC(ns) && ns.value > 0 ? (uint64_t)ns.value : 0;
   }
   [lock unlock];
 }
@@ -115,16 +131,29 @@ static void stop_stream(KVMStream *holder)
   [stream removeStreamOutput:holder type:SCStreamOutputTypeScreen error:&removeError];
   holder.stream = nil;
 }
-__attribute__((visibility("default"))) int kvm_sck_open(uint32_t display, int width, int height,
+typedef int (*KvmSckCancel)(void *);
+static BOOL wait_cancelable(dispatch_semaphore_t done, unsigned seconds,
+                            KvmSckCancel cancel, void *ctx)
+{
+  for (unsigned i = 0; i < seconds*20; ++i)
+  {
+    if (cancel && cancel(ctx)) return NO;
+    if (!dispatch_semaphore_wait(done,dispatch_time(DISPATCH_TIME_NOW,50*NSEC_PER_MSEC)))
+      return !(cancel && cancel(ctx));
+  }
+  return NO;
+}
+__attribute__((visibility("default"))) int kvm_sck_open_configured(uint32_t display, int width, int height,
                                                         int fps, void **handle, char *error,
-                                                        int error_capacity)
+                                                        int error_capacity, KvmSckCancel cancel, void *ctx,
+                                                        int x,int y,int rw,int rh,int show_cursor)
 {
   @autoreleasepool
   {
     if (handle)
       *handle = NULL;
     if (!handle || width < 1 || height < 1 || width > 32768 || height > 32768 ||
-        (uint64_t)width * height > 67108864 || fps < 1 || fps > 30)
+        (uint64_t)width * height > 16777216 || fps < 1 || fps > 60)
       return -1;
     if (@available(macOS 12.3, *))
     {
@@ -139,7 +168,7 @@ __attribute__((visibility("default"))) int kvm_sck_open(uint32_t display, int wi
                                    queryError = err;
                                    dispatch_semaphore_signal(done);
                                  }];
-      if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC)))
+      if (!wait_cancelable(done,15,cancel,ctx))
       {
         copy_error(error, error_capacity, @"ScreenCaptureKit enumeration timeout");
         return -1;
@@ -169,8 +198,18 @@ __attribute__((visibility("default"))) int kvm_sck_open(uint32_t display, int wi
       config.pixelFormat = kCVPixelFormatType_32BGRA;
       config.minimumFrameInterval = CMTimeMake(1, fps);
       config.queueDepth = 3;
-      config.showsCursor = YES;
+      config.showsCursor = show_cursor != 0;
+      if (rw || rh || x || y) {
+        CGRect bounds=CGDisplayBounds(display);
+        if (x<0 || y<0 || rw<=0 || rh<=0 || (double)x+rw>bounds.size.width ||
+            (double)y+rh>bounds.size.height) {
+          copy_error(error,error_capacity,@"Invalid display source rectangle");
+          return -1;
+        }
+        config.sourceRect=CGRectMake(x,y,rw,rh);
+      }
       KVMStream *holder = [KVMStream new];
+      holder.configuration = config;
       holder.stream = [[SCStream alloc] initWithFilter:filter configuration:config delegate:holder];
       NSError *addError = nil;
       if (![holder.stream addStreamOutput:holder
@@ -187,7 +226,7 @@ __attribute__((visibility("default"))) int kvm_sck_open(uint32_t display, int wi
         startError = err;
         dispatch_semaphore_signal(done);
       }];
-      if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC)) ||
+      if (!wait_cancelable(done,15,cancel,ctx) ||
           startError)
       {
         copy_error(error, error_capacity,
@@ -202,14 +241,28 @@ __attribute__((visibility("default"))) int kvm_sck_open(uint32_t display, int wi
     return -1;
   }
 }
-// Returns 1=frame, 0=no frame yet, -1=stopped/error. RGB24 output, top-left.
-__attribute__((visibility("default"))) int kvm_sck_read(void *handle, uint8_t *rgb, size_t capacity,
-                                                        int width, int height, char *error,
+__attribute__((visibility("default"))) int kvm_sck_open_cancelable(uint32_t display,int width,int height,
+                                                        int fps,void **handle,char *error,int error_capacity,
+                                                        KvmSckCancel cancel,void *ctx)
+{
+  return kvm_sck_open_configured(display,width,height,fps,handle,error,error_capacity,cancel,ctx,0,0,0,0,1);
+}
+__attribute__((visibility("default"))) int kvm_sck_open(uint32_t display, int width, int height,
+                                                        int fps, void **handle, char *error,
                                                         int error_capacity)
+{
+  return kvm_sck_open_cancelable(display,width,height,fps,handle,error,error_capacity,NULL,NULL);
+}
+// Returns 1=frame, 0=no frame yet, -1=stopped/error. RGB24 output, top-left.
+__attribute__((visibility("default"))) int kvm_sck_read_sample(void *handle, uint8_t *rgb, size_t capacity,
+                                                        int width, int height, char *error,
+                                                        int error_capacity, uint64_t seen,
+                                                        uint64_t *seq, uint64_t *time_ns)
 {
   @autoreleasepool
   {
-    if (!handle || !rgb || width < 1 || height < 1 || (uint64_t)width * height * 3 > capacity)
+    if (!handle || !seq || !time_ns || width < 1 || height < 1 ||
+        (uint64_t)width * height > 16777216)
       return -1;
     KVMStream *holder = (__bridge KVMStream *)handle;
     [holder->lock lock];
@@ -224,7 +277,19 @@ __attribute__((visibility("default"))) int kvm_sck_read(void *handle, uint8_t *r
       [holder->lock unlock];
       return -2;
     }
+    *seq = holder->sequence;
+    *time_ns = holder->time_ns;
     CVPixelBufferRef pixels = holder->latest;
+    if (pixels && seen && seen == *seq)
+    {
+      [holder->lock unlock];
+      return 2;
+    }
+    if (pixels && (!rgb || (uint64_t)width * height * 3 > capacity))
+    {
+      [holder->lock unlock];
+      return -3;
+    }
     if (pixels)
       CVPixelBufferRetain(pixels);
     [holder->lock unlock];
@@ -262,9 +327,55 @@ __attribute__((visibility("default"))) int kvm_sck_read(void *handle, uint8_t *r
     }
     CVPixelBufferUnlockBaseAddress(pixels, kCVPixelBufferLock_ReadOnly);
     CVPixelBufferRelease(pixels);
-    return base && stride >= (size_t)width * 4 ? 1 : -1;
+    [holder->lock lock];
+    int alive = holder->stopped ? -1 : holder->suspended ? -2 : 1;
+    [holder->lock unlock];
+    return base && stride >= (size_t)width * 4 ? alive : -1;
   }
 }
+__attribute__((visibility("default"))) int kvm_sck_damage_count(void *handle,uint64_t seq)
+{
+  if (!handle) return -1;
+  KVMStream *holder=(__bridge KVMStream *)handle;
+  [holder->lock lock];
+  int result=(!holder->stopped && !holder->suspended && holder->latest && holder->sequence==seq)
+    ? holder->damage_count:-1;
+  [holder->lock unlock];
+  return result;
+}
+
+__attribute__((visibility("default"))) int kvm_sck_read(void *handle, uint8_t *rgb, size_t capacity,
+                                                        int width, int height, char *error,
+                                                        int error_capacity)
+{
+  uint64_t seq, time_ns;
+  int r = kvm_sck_read_sample(handle,rgb,capacity,width,height,error,error_capacity,0,&seq,&time_ns);
+  return r == -3 ? -1 : r;
+}
+
+__attribute__((visibility("default"))) int kvm_sck_rate(void *handle, int fps)
+{
+  @autoreleasepool
+  {
+    if (!handle || fps < 1 || fps > 60) return -1;
+    KVMStream *holder = (__bridge KVMStream *)handle;
+    [holder->lock lock];
+    BOOL stopped = holder->stopped;
+    [holder->lock unlock];
+    if (stopped || !holder.stream || !holder.configuration) return -1;
+    holder.configuration.minimumFrameInterval = CMTimeMake(1,fps);
+    __block NSError *updateError = nil;
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    [holder.stream updateConfiguration:holder.configuration completionHandler:^(NSError *err) {
+      updateError = err;
+      dispatch_semaphore_signal(done);
+    }];
+    if (dispatch_semaphore_wait(done,dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC)) || updateError)
+      return -1;
+    return 0;
+  }
+}
+
 __attribute__((visibility("default"))) void kvm_sck_close(void *handle)
 {
   if (!handle)

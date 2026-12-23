@@ -1,0 +1,14 @@
+Capture P0/P1 finalisation — source candidate, not platform-certified.
+PASS: structural source/package check with mORMot2 path, 12 paired examples,
+      6 packages and unique interface GUIDs.
+PASS: 20 Python tests.
+PASS: 23 Linux C session-poll assertions.
+PASS: portable C test for all rotations of small ROIs, conservative inward
+      coordinate clipping, RGB filtering and invalid buffer limits.
+PASS: portable C++ DXGI allocation/cache ownership test.
+NOT RUN: tests/test_capture_engine.lpr and tests/test_capture_config.lpr,
+         all other Pascal tests and builds: no FPC/Lazarus on PATH.
+NOT RUN: Linux portal native bridge: missing PipeWire/SPA headers.
+NOT RUN: Windows DXGI/GDI and macOS ScreenCaptureKit target builds/hardware.
+NOT RUN: isolated helper runtime/crash/deadline and native capture security tests.
+No native performance result; complete target qualification is required.

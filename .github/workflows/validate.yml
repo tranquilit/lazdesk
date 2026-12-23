@@ -10,10 +10,14 @@ jobs:
           repository: synopse/mORMot2
           ref: 883701d6ac32a7d4394298538bcc5638abc50e49
           path: .dependencies/mormot2
-      - run: sudo apt-get update && sudo apt-get install -y fp-compiler fp-units-fcl fp-units-net fp-units-misc lazarus libgtk2.0-dev libx11-dev libturbojpeg0-dev libssl-dev
+      - run: sudo apt-get update && sudo apt-get install -y fp-compiler fp-units-fcl fp-units-net fp-units-misc lazarus libgtk2.0-dev libx11-dev libturbojpeg0-dev libssl-dev libglib2.0-dev libpipewire-0.3-dev libspa-0.2-dev
       - run: python3 tools/check_sources.py --mormot .dependencies/mormot2
       - run: python3 -m unittest discover -s tests -p 'test_*.py'
       - run: python3 tools/build.py session
+      - run: cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_capture_pixels.c -o build/test_capture_pixels && build/test_capture_pixels
+      - run: g++ -std=c++17 -O2 -Wall -Wextra -Werror tests/test_dxgi_buffers.cpp -o build/test_dxgi_buffers && build/test_dxgi_buffers
+      - run: sh native/linux/build.sh build/portal
+      - run: python3 tools/build.py capture-helper
       - run: python3 tools/build.py session-x11
       - run: python3 tools/build_turbojpeg.py --turbojpeg-archive /usr/lib/x86_64-linux-gnu/libturbojpeg.a
       - run: python3 tools/build.py test
@@ -50,6 +54,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: brew install fpc jpeg-turbo
+      - run: sh native/macos/build.sh
+      - run: python3 tools/build.py capture-helper
       - run: python3 tools/check_sources.py
       - run: python3 tools/build.py test
       - run: python3 tools/build.py examples-smoke

@@ -29,6 +29,13 @@ function KvmDxgiReadCached(Handle: Pointer; out RGB: Pointer; out Bytes: csize_t
 /// Retrieve damage rectangles for the most recent bridge acquisition.
 function KvmDxgiLastDamage(Handle, Rects: Pointer; Capacity: cint): cint; cdecl; external name 'kvm_dxgi_last_damage';
 
+function KvmDxgiMetadata(Handle: Pointer; out TimeNs: QWord; out Masked: cint): cint; cdecl;
+  external name 'kvm_dxgi_metadata';
+
+function KvmDxgiStats(Handle,OutData: Pointer; Cap: cint): cint; cdecl; external name 'kvm_dxgi_stats';
+function KvmDxgiScaling(Handle: Pointer; Fast: cint): cint; cdecl; external name 'kvm_dxgi_scaling';
+function KvmDxgiRegion(Handle: Pointer; X,Y,W,H: Cardinal): cint; cdecl; external name 'kvm_dxgi_region';
+
 /// Close a native DXGI capture context.
 procedure KvmDxgiClose(Handle: Pointer); cdecl; external name 'kvm_dxgi_close';
 /// Query the native DXGI context's cursor-embedding state.

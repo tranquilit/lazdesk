@@ -18,7 +18,7 @@ CORE = sorted(n[8:] for n in UNIT_PATHS if n.startswith('lazdesk.') and
 JPEG_NATIVE = ['@kvm_frame','@kvm_wire','@kvm_jpeg_guard','@kvm_turbojpeg','@kvm_turbojpeg_decode','@kvm_turbojpeg_static']
 PACKAGES = {
     'LazDeskCore': (CORE+JPEG_NATIVE, [], ['shared','host','viewer']),
-    'LazDeskNative': (NATIVE+['@kvm_session_linux'], ['LazDeskCore'], ['shared','host']),
+    'LazDeskNative': (NATIVE+['@kvm_session_linux','@kvm_capture_isolated'], ['LazDeskCore'], ['shared','host']),
     'LazDeskNetwork': (NETWORK, ['LazDeskCore','mormot2'], ['shared','host']),
     'LazDeskLCL': (LCL, ['LazDeskCore','LCL'], []),
     'LazDeskExtensions': (EXT, ['LazDeskCore'], ['shared','host','viewer']),

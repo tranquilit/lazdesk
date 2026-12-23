@@ -128,6 +128,10 @@ type
     fLastStepAt: QWord;
     fHasStep: Boolean;
     fOptions: TLdOptions;
+    fNativeOptions: TLdCaptureOptions;
+    fHasNativeOptions: Boolean;
+    fLastSourceGeneration: QWord;
+    fLastCaptureInfo: TLdCaptureInfo;
     fServices: TLdDesktopServices;
     fSource: ILdCapture;
     fCapturePending: ILdCapturePending;
@@ -170,6 +174,7 @@ type
     fPreviewMonitor, fPreviewW, fPreviewH, fPreviewFPS: Integer;
     fAuditDirectory, fLastError: string;
     function GetStatus: TLdSharingStatus;
+    function GetNativeCaptureOptions: TLdCaptureOptions;
     procedure SetStatus(Value: TLdSharingStatus);
     procedure CheckOwnerOperation;
     procedure CheckConfigurable;
@@ -187,7 +192,7 @@ type
     procedure ResetPeerInput(P: TLdSharePeer);
     procedure RemoveAt(Index: Integer; const Reason: string);
     procedure StopInternal(const Reason: string; FinalStatus: TLdSharingStatus);
-    procedure Invalidate(const Reason: string);
+    procedure Invalidate(const Reason: string; StopCapture: Boolean = True);
     procedure Handle(P: TLdSharePeer; const Msg: TLdMessage);
     procedure ReadPeer(P: TLdSharePeer; AllowOperations: Boolean = True);
     function PeerWindow(P: TLdSharePeer): Integer;
@@ -224,6 +229,7 @@ type
     property ControllerID: QWord read fControlID;
     property Epoch: QWord read fEpoch;
     /// Native backend is opened by Start; link lazdesk.platform.native.
+    constructor Create; overload;
     constructor Create(const Options: TLdOptions); overload;
     /// Explicit host-supplied source and services, e.g. synthetic tests.
     // The host vouches for unguarded sources. The facade owns Capture.Close.
@@ -240,6 +246,17 @@ type
     /// Apply initial/live options. Backend, cursor, native input, tile size and
     // transport policy are initial-only. Geometry/quality changes invalidate video references.
     procedure Configure(const Options: TLdOptions);
+    /// Configure an explicit native source and capture bounds before Start.
+    // The host's sharing permissions, guard and revocation remain authoritative.
+    procedure ConfigureNativeCapture(const Options: TLdCaptureOptions);
+    /// Change acquisition ceiling under demand; zero follows the video/preview rate.
+    function SetNativeCaptureRate(FPS: Integer): TLdStatus;
+    /// Last authorized capture metadata; pixel and cursor data are not retained.
+    function CaptureInfo: TLdCaptureInfo;
+    /// Initial advanced capture configuration; live rate/size use the methods above.
+    property NativeCaptureOptions: TLdCaptureOptions read GetNativeCaptureOptions write ConfigureNativeCapture;
+    /// Resize the already authorized source; invalidate all previous references.
+    function SetNativeCaptureSize(MaxWidth, MaxHeight: Integer): TLdStatus;
     /// Attach one local preview following the shared selection; nil disables it.
     procedure SetPreview(const Sink: ILdFrameSink); overload;
     /// Attach an independently sized and selected local preview.
@@ -400,6 +417,11 @@ begin
   inherited Destroy;
 end;
 
+constructor TLdSharing.Create;
+begin
+  Create(DefaultOptions);
+end;
+
 constructor TLdSharing.Create(const Options: TLdOptions);
 begin
   inherited Create;
@@ -477,13 +499,127 @@ begin
   CheckOwnerOperation;
   if Status <> lssCreated then
     raise ELazDesk.Create('Enable clipboard before Start');
+  if fHasNativeOptions and (fNativeOptions.Isolated or fNativeOptions.PortalMultiple) then
+    raise ELazDesk.Create('This mode cannot enable clipboard');
   fClipboardEnabled := True;
+end;
+
+procedure TLdSharing.ConfigureNativeCapture(const Options: TLdCaptureOptions);
+begin
+  CheckOwnerOperation;
+  if (Status <> lssCreated) or (fServices.Capture <> nil) then
+    raise ELazDesk.Create('Native source must be configured before Start');
+  if not ValidCaptureOptions(Options,True) or
+     (Options.Revocation <> nil) or Options.AllowUnverifiedGuard or Options.DisableSessionGuard then
+    raise ELazDesk.Create('Invalid native source configuration');
+  if ((Options.Region.W <> 0) or (Options.Region.H <> 0)) and
+     ((fOptions.Monitor > 0) or fOptions.AllowControl) then
+    raise ELazDesk.Create('Region sharing requires view-only and Monitor=0 or -1');
+  if (Options.FPS>0) and not fOptions.AsyncCapture then
+    raise ELazDesk.Create('Independent native cadence requires AsyncCapture');
+  if (Options.PortalMultiple or Options.Isolated) and fOptions.AllowControl then
+    raise ELazDesk.Create('This native capture mode is viewing-only');
+  if (Options.Isolated or Options.PortalMultiple) and fClipboardEnabled then
+    raise ELazDesk.Create('This capture mode cannot enable clipboard');
+  fNativeOptions := Options;
+  fOptions.Backend:=Options.Backend;
+  fNativeOptions.AllowInput := False; // actual grant is always supplied by TLdSharing
+  fHasNativeOptions := True;
+end;
+
+function TLdSharing.GetNativeCaptureOptions: TLdCaptureOptions;
+begin
+  if fHasNativeOptions then Result := fNativeOptions
+  else
+  begin
+    Result := DefaultCaptureOptions;
+    Result.Backend := fOptions.Backend;
+    Result.FPS := 0;
+    Result.SeparateCursor := True;
+  end;
+end;
+
+function TLdSharing.SetNativeCaptureRate(FPS: Integer): TLdStatus;
+begin
+  CheckConfigurable;
+  if (FPS < 0) or (FPS > 60) then Exit(lsInvalid);
+  if (FPS>0) and not fOptions.AsyncCapture then Exit(lsUnsupported);
+  if (Status <> lssCreated) and (fCaptureDrive = nil) then Exit(lsUnsupported);
+  if not fHasNativeOptions then fNativeOptions := GetNativeCaptureOptions;
+  fHasNativeOptions := True;
+  fNativeOptions.FPS := FPS;
+  // No capture without demand. The next Step applies the new ceiling.
+  if (fCaptureDrive <> nil) and (fDriveRate > 0) then
+  begin
+    if FPS > 0 then
+    begin
+      fCaptureDrive.SetCaptureRate(FPS);
+      fDriveRate := FPS;
+    end
+    // FPS=0 follows demand on the next Step; it is not a permanent pause.
+  end;
+  Result := lsOk;
+end;
+
+function TLdSharing.CaptureInfo: TLdCaptureInfo;
+var Reason:string;
+begin
+  Result := Default(TLdCaptureInfo);
+  CheckOwnerOperation;
+  if not (Status in [lssRunning,lssPaused]) or (fRevocation=nil) or
+    fRevocation.Revoked(Reason) then Exit;
+  if fPoll<>nil then
+  begin
+    if not fPoll.IsCurrent then Exit;
+    if (fRevision<>nil) and (fLastCaptureInfo.DesktopRevision<>fRevision.Revision) then Exit;
+  end
+  else if not AccessAllowed then Exit;
+  begin
+    Result := fLastCaptureInfo;
+    Result.Layout.Items := Copy(fLastCaptureInfo.Layout.Items);
+    Result.Damage.Areas := Copy(fLastCaptureInfo.Damage.Areas);
+    Result.Sources:=Copy(fLastCaptureInfo.Sources);
+  end;
+end;
+
+function TLdSharing.SetNativeCaptureSize(MaxWidth, MaxHeight: Integer): TLdStatus;
+var C: ILdCaptureSize;
+begin
+  CheckConfigurable;
+  if (MaxWidth < 0) or (MaxHeight < 0) or (MaxWidth > LDMaxSide) or
+     (MaxHeight > LDMaxSide) then Exit(lsInvalid);
+  if Status=lssCreated then
+  begin
+    if fServices.Capture<>nil then Exit(lsUnsupported);
+    if not fHasNativeOptions then fNativeOptions:=GetNativeCaptureOptions;
+    fHasNativeOptions:=True;
+    fNativeOptions.MaxWidth:=MaxWidth; fNativeOptions.MaxHeight:=MaxHeight;
+    Exit(lsOk);
+  end;
+  if not Supports(fSource,ILdCaptureSize,C) then Exit(lsUnsupported);
+  fBusy := True;
+  try
+    if not AccessAllowed then Exit(lsDenied);
+    Result := C.SetCaptureSize(MaxWidth,MaxHeight);
+    if Result = lsOk then
+    begin
+      if not fHasNativeOptions then fNativeOptions := GetNativeCaptureOptions;
+      fHasNativeOptions := True;
+      fNativeOptions.MaxWidth := MaxWidth;
+      fNativeOptions.MaxHeight := MaxHeight;
+      Invalidate('native capture output size changed',False);
+      if fRevision <> nil then fNativeRevision := fRevision.Revision;
+    end;
+  finally
+    fBusy := False;
+  end;
 end;
 
 procedure TLdSharing.Start;
 var
   O: TLdCaptureOptions;
   Engine: TLdPlanEngine;
+  Binding: ILdCaptureRevocation;
 begin
   CheckOwnerOperation;
   if Status <> lssCreated then
@@ -491,14 +627,27 @@ begin
   fNetwork.Reset(GetTickCount64);
   SetStatus(lssStarting);
   try
-    O := DefaultCaptureOptions;
-    O.Backend := fOptions.Backend;
-    O.FPS := fOptions.FPS;
-    if fPreviewIndependent then
-      O.FPS := Max(O.FPS, fPreviewFPS);
-    O.Monitor := 0; // authorized virtual desktop (portal/primary on Wayland/macOS)
+    O := GetNativeCaptureOptions;
+    O.AllowUnverifiedGuard := False;
+    O.Revocation := fRevocation;
+    // Explicit, local host attestation. The owner still rechecks the callback
+    // on every guard poll; a native denial is never overridable.
+    if Assigned(fVerifyDesktop) then
+      O.AllowUnverifiedGuard := fVerifyDesktop();
+    if O.FPS = 0 then
+    begin
+      O.FPS := fOptions.FPS;
+      if fPreviewIndependent then O.FPS := Max(O.FPS, fPreviewFPS);
+    end;
+    if not fHasNativeOptions then O.Monitor := 0; // default authorized virtual desktop
     O.AllowInput := fOptions.AllowControl;
-    O.SeparateCursor := True;
+    if fHasNativeOptions and (O.Region.W <> 0) and (O.AllowInput or (fOptions.Monitor > 0)) then
+      raise ELazDesk.Create('Region sharing requires view-only and Monitor=0 or -1');
+    if (O.Isolated or O.PortalMultiple) and (O.AllowInput or fClipboardEnabled) then
+      raise ELazDesk.Create('This capture mode does not support input or clipboard');
+    if not fOptions.IncludeCursor then O.CursorMode := ncmHidden;
+    if O.CursorMode = ncmAuto then O.SeparateCursor := True
+    else O.SeparateCursor := O.CursorMode <> ncmEmbedded;
     if fServices.Capture = nil then
       if SameText(O.Backend, 'synthetic') or SameText(O.Backend, 'synthetic-dual') then
       begin
@@ -508,8 +657,15 @@ begin
       else
         OpenDesktopServices(O, fClipboardEnabled, fServices);
     fSource := fServices.Capture;
+    if Supports(fSource, ILdCaptureRevocation, Binding) then Binding.BindRevocation(fRevocation);
     Supports(fSource, ILdCapturePending, fCapturePending);
-    if fOptions.AsyncCapture then Supports(fSource, ILdCaptureDrive, fCaptureDrive);
+    if fOptions.AsyncCapture then
+    begin
+      Supports(fSource, ILdCaptureDrive, fCaptureDrive);
+      if fCaptureDrive <> nil then fCaptureDrive.SetCaptureRate(0)
+      else if fHasNativeOptions and (fNativeOptions.FPS>0) then
+        raise ELazDesk.Create('Capture source does not support autonomous rate');
+    end;
     Supports(fSource, ILdDesktopGuard, fGuard);
     Supports(fSource, ILdDesktopPoll, fPoll);
     Supports(fSource, ILdDesktopRevision, fRevision);
@@ -687,7 +843,8 @@ begin
   Result.DeltaEstimatePercent := fOptions.DeltaEstimatePercent;
   Result.VideoKbps := fOptions.VideoKbps;
   Result.MaxVideoAgeMs := fOptions.MaxVideoAgeMs;
-  Result.IncludeCursor := fOptions.IncludeCursor;
+  Result.IncludeCursor := fOptions.IncludeCursor and
+    not (fHasNativeOptions and (fNativeOptions.CursorMode=ncmHidden));
   Result.SeparateCursor := SeparateCursorActive;
   Result.FPS := fOptions.FPS;
   Result.EffectiveFPS := fEffectiveFPS;
@@ -700,6 +857,7 @@ end;
 function TLdSharing.SeparateCursorActive: Boolean;
 begin
   Result := fOptions.SeparateCursor and fOptions.IncludeCursor and
+    not (fHasNativeOptions and (fNativeOptions.CursorMode=ncmHidden)) and
     (fServices.Cursor <> nil) and (fSource <> nil) and
     not (capCursorEmbedded in fSource.Capabilities);
 end;
@@ -990,6 +1148,7 @@ begin
       ClearFrameSink(fPreview);
       fPreview := nil;
       fFrame := Default(TLdFrame);
+      fLastCaptureInfo:=Default(TLdCaptureInfo);
       fLayout := Default(TLdDisplayLayout);
       fSourceLayout := Default(TLdDisplayLayout);
       FreeAndNil(fPlanWorker);
@@ -1029,14 +1188,18 @@ begin
   StopInternal('local stop', lssStopped);
 end;
 
-procedure TLdSharing.Invalidate(const Reason: string);
+procedure TLdSharing.Invalidate(const Reason: string; StopCapture: Boolean);
 var
   P: TLdSharePeer;
 begin
   Inc(fEpoch);
-  if fCaptureDrive <> nil then fCaptureDrive.SetCaptureRate(0);
-  fDriveRate := 0;
+  if StopCapture then
+  begin
+    if fCaptureDrive <> nil then fCaptureDrive.SetCaptureRate(0);
+    fDriveRate := 0;
+  end;
   fLastDamageBase := 0;
+  fLastCaptureInfo := Default(TLdCaptureInfo);
   fPreviousOverlay := Default(TLdRect);
   fCursorSerial := 0;
   fCursor := Default(TLdCursor);
@@ -1065,12 +1228,22 @@ end;
 procedure TLdSharing.Configure(const Options: TLdOptions);
 var
   Changed: Boolean;
+  Candidate: TLdCaptureOptions;
 begin
   CheckConfigurable;
   fBusy := True;
   try
     if not ValidOptions(Options) then
       raise ELazDesk.Create('Invalid sharing options');
+    if fHasNativeOptions and (Options.Backend<>fOptions.Backend) then
+    begin
+      if Status<>lssCreated then raise ELazDesk.Create('Backend is initial-only');
+      Candidate:=fNativeOptions; Candidate.Backend:=Options.Backend;
+      if not ValidCaptureOptions(Candidate,True) then
+        raise ELazDesk.Create('Backend incompatible with native options');
+    end;
+    if fHasNativeOptions and (fNativeOptions.FPS>0) and not Options.AsyncCapture then
+      raise ELazDesk.Create('Independent native cadence requires AsyncCapture');
     if (Status <> lssCreated) and ((Options.Backend <> fOptions.Backend) or
       (Options.IncludeCursor <> fOptions.IncludeCursor) or
       (Options.SeparateCursor <> fOptions.SeparateCursor) or
@@ -1080,6 +1253,11 @@ begin
       (Options.AsyncCapture <> fOptions.AsyncCapture) or
       (Options.AsyncEncoding <> fOptions.AsyncEncoding)) then
       raise ELazDesk.Create('Backend, cursor, native control, transport policy, tile size and worker modes are initial-only');
+    if fHasNativeOptions and (fNativeOptions.Region.W <> 0) and
+      ((Options.Monitor > 0) or Options.AllowControl) then
+      raise ELazDesk.Create('Region sharing requires Monitor=0 or -1');
+    if fHasNativeOptions and (fNativeOptions.PortalMultiple or fNativeOptions.Isolated)
+      and Options.AllowControl then raise ELazDesk.Create('This native capture mode is viewing-only');
     Changed := (Options.Monitor <> fOptions.Monitor) or
       (Options.MaxWidth <> fOptions.MaxWidth) or (Options.MaxHeight <> fOptions.MaxHeight) or
       (Options.Quality <> fOptions.Quality) or (Options.EnableDelta <> fOptions.EnableDelta) or
@@ -1100,6 +1278,7 @@ begin
         fRequestedPreview := False;
       end;
     end;
+    if fHasNativeOptions then fNativeOptions.Backend:=Options.Backend;
     fOptions := Options;
     if Changed and (Status <> lssCreated) then
       Invalidate('local video configuration changed');
@@ -2183,6 +2362,7 @@ begin
             Break;
           end;
       if fPreview <> nil then W := Max(W,PreviewRate);
+      if (W>0) and fHasNativeOptions and (fNativeOptions.FPS>0) then W := fNativeOptions.FPS;
       if fDriveRate <> W then
       begin
         fCaptureDrive.SetCaptureRate(W);
@@ -2193,7 +2373,6 @@ begin
       fCaptureRequestEpoch := fEpoch;
       fRequestedVideo := False;
       fRequestedPreview := False;
-      Inc(fMetrics.CapturePolls);
       Pending := True;
     end
     else Pending := (fCapturePending<>nil) and fCapturePending.Pending;
@@ -2245,12 +2424,23 @@ begin
     if VideoDue and not fRequestedVideo then
       AdvanceCaptureDeadline(fNextCapture,NowMs,fEffectiveFPS);
     if (Length(Sample.Layout.Items) = 0) and (fOptions.Monitor = 0) and
+      not (fHasNativeOptions and (fNativeOptions.Region.W>0)) and
       ((fSource.Backend = 'gdi') or (fSource.Backend = 'dxgi') or (fSource.Backend = 'x11')) then Exit(lsUnsupported);
     if (fRevision <> nil) and (Sample.DesktopRevision <> fNativeRevision) then
     begin
       fNativeRevision := Sample.DesktopRevision;
-      Invalidate('native desktop revision changed');
+      Invalidate('native desktop revision changed',False);
     end;
+    if (fLastSourceGeneration <> 0) and (Sample.SourceGeneration <> fLastSourceGeneration) then
+    begin
+      // Source generation may change on a native restart without layout change.
+      // Never reuse the previous source's damage or video references. Keep the
+      // already authorized producer running (avoid pause/reopen feedback loops).
+      fLastSourceGeneration := Sample.SourceGeneration;
+      Invalidate('native source generation changed',False);
+      Exit(lsAgain);
+    end;
+    fLastSourceGeneration := Sample.SourceGeneration;
     if not fOptions.IncludeCursor and (capCursorEmbedded in fSource.Capabilities) then
       Exit(lsUnsupported);
     CursorRect := Default(TLdRect);
@@ -2268,8 +2458,9 @@ begin
     end;
     if ValidDisplayLayout(fSourceLayout) and
        not SameDisplayLayout(fSourceLayout, Sample.Layout) then
-      Invalidate('source display layout changed');
+      Invalidate('source display layout changed',False);
     fSourceLayout := Sample.Layout;
+    fLastCaptureInfo := CaptureMetadata(Sample);
     ReuseSelection := False;
     ReusePixels := ValidFrame(fFrame) and (Sample.Damage.Kind = dkUnchanged) and
       (Sample.Damage.BaseSequence = fLastDamageBase) and ValidDamage(Sample.Damage,Sample.Frame.Info) and

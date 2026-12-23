@@ -84,4 +84,25 @@ static inline int kvm_rgb_bilinear_bgra(const uint8_t *src, size_t src_size, uin
   }
   return 1;
 }
+/* RGB24 input/output, filtered downscaling without a BGRA intermediate. */
+static inline int kvm_rgb_bilinear_rgb24(const uint8_t *src,size_t srcsize,uint32_t sw,uint32_t sh,
+                                        uint8_t *dst,size_t cap,uint32_t dw,uint32_t dh)
+{
+  if (!src || !dst || !kvm_dimensions(sw,sh) || !kvm_dimensions(dw,dh) ||
+      (uint64_t)sw*sh*3>srcsize || (uint64_t)dw*dh*3>cap) return 0;
+  for (uint32_t y=0;y<dh;++y) {
+    uint64_t fy=kvm_rgb_sample_coord(y,sh,dh), wy=fy&65535u;
+    uint32_t y0=fy>>16,y1=y0+1<sh?y0+1:y0;
+    for (uint32_t x=0;x<dw;++x) {
+      uint64_t fx=kvm_rgb_sample_coord(x,sw,dw), wx=fx&65535u;
+      uint32_t x0=fx>>16,x1=x0+1<sw?x0+1:x0;
+      for (unsigned c=0;c<3;++c) {
+        uint64_t a=src[((size_t)y0*sw+x0)*3+c]*(65536u-wx)+src[((size_t)y0*sw+x1)*3+c]*wx;
+        uint64_t b=src[((size_t)y1*sw+x0)*3+c]*(65536u-wx)+src[((size_t)y1*sw+x1)*3+c]*wx;
+        dst[((size_t)y*dw+x)*3+c]=(uint8_t)((a*(65536u-wy)+b*wy+0x80000000ULL)>>32);
+      }
+    }
+  }
+  return 1;
+}
 #endif

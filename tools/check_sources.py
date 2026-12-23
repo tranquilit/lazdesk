@@ -39,6 +39,10 @@ for f in files:
     # Strip Pascal comments and directives. This is not a Pascal grammar or a
     # type checker, and conditional branches are not evaluated by the check.
     s = re.sub(r'\{[^}]*\}|\(\*.*?\*\)|//[^\n]*', ' ', s, flags=re.S)
+    if f.suffix == '.pas':
+        impl = re.search(r'(?im)^\s*implementation\s*$', s)
+        if impl and re.search(r'(?im)^\s*begin\s*$', s[:impl.start()]):
+            errors.append(f'{f.name}: executable body in interface section')
     for block in re.findall(r'(?im)^\s*uses\s+([^;]+);', s):
         for name in re.findall(r'\b(?:lazdesk\.[\w.]+|kvm_\w+|mormot\.[\w.]+)\b', block, re.I):
             name = name.lower()

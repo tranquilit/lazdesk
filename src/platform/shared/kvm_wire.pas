@@ -17,11 +17,11 @@ const
   KVM_WS_ROUTE = 'kvm';
   /// Maximum encoded JPEG payload per dirty rectangle.
   KVM_MAX_JPEG_BYTES = 2 * 1024 * 1024;  // per dirty rectangle
-  /// Native multi-monitor virtual desktops (e.g. 8 x 3840x2160) are accepted.
-  // Safety envelope only: u16 wire coordinates, and bounded RGB/BGRX memory.
+  /// Side limit and pixel limit are independent. Oversized native desktops
+  // require explicit downscaling or separately authorized sources.
   KVM_MAX_FRAME_SIDE = 32768;
   /// Maximum pixel count accepted by the compatibility frame format.
-  KVM_MAX_FRAME_PIXELS = 67108864;  // 64M pixels; 256 MiB per BGRX surface
+  KVM_MAX_FRAME_PIXELS = 16777216;  // match LDMaxPixels: 64 MiB per BGRX surface
   /// Maximum UTF-8 byte length of a compatibility keyboard-text payload.
   KVM_MAX_TEXT_BYTES = 1024;
   /// Maximum number of Unicode scalars in a keyboard-text payload.

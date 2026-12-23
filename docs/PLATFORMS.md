@@ -21,20 +21,24 @@ The latter is **not required for X11**. Other optional native bridges use the
 build scripts in `native/windows`, `native/macos`, `native/codec`. Place the
 correct architecture's shared library beside the executable only when required
 by its adapter. The Wayland bridge
-now also exports `kvm_portal_wheel_axis`; older binaries can only scroll vertically.
+requires ABI 2 and DXGI requires ABI 4. Rebuild the ScreenCaptureKit bridge
+for its new cancellable open/sample API. Rebuild all native bridges and the host
+together; do not mix older bridge binaries with the new Pascal adapters.
 No silent fallback to a different display is allowed. Monitor enumeration and
 selection are backend-dependent; opaque portal sources expose only the authorized
 surface. The macOS reused capture implementation does not provide complete live
 switching between arbitrary physical displays. The native worker uses platform
-APIs on its owning thread on Windows, X11 and Wayland. Portal startup still
-waits for consent. macOS retains its synchronous adapter.
+APIs on its owning thread on Windows, X11, Wayland and macOS. Portal startup
+still waits for consent, with cooperative host cancellation. See
+[Capture engine](CAPTURE_ENGINE.md) for precise support and validation limits.
 
 No unattended service mode, login screen or secure UAC desktop access is supplied.
 A missing native guard is not treated as consent for an ordinary native facade.
 Use `VerifyDesktop` only for an actual host verification of an unsupported guard,
 never `return True` to bypass a check. A denial is not overridable. Forward native
-session notifications to `Sharing.Revocation.Revoke`; automatic registration and
-wake/abort independent of owner Step are not implemented. Do not weaken TLS or
+session notifications to `Sharing.Revocation.Revoke`. The worker now checks
+the same latch independently of owner Step; automatic registration of every
+platform notification and forcible abort of blocked OS calls remain unsupported. Do not weaken TLS or
 OpenDirect authentication for old Windows versions. The target minimum macOS and
 legacy toolchain versions remain to be qualified.
 

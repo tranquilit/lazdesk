@@ -15,6 +15,7 @@ type
   /// Owner of reusable GDI bitmap and device-context resources for screen capture.
   TKvmGdiCapture = class
   private
+    FFastScaling: Boolean;
     ScreenDC, MemDC: HDC;
     DIB: HBITMAP;
     OldObj: HGDIOBJ;
@@ -22,6 +23,7 @@ type
     BufferW, BufferH, BufferStride: Integer;
     function EnsureBuffer(W, H: Integer): Boolean;
   public
+    property FastScaling: Boolean read FFastScaling write FFastScaling;
     /// Release the GDI capture resources.
     destructor Destroy; override;
     /// Capture the selected monitor through GDI within the requested size limits.
@@ -97,7 +99,8 @@ begin
     OldObj := 0;
     Exit;
   end;
-  SetStretchBltMode(MemDC, HALFTONE);
+  if FFastScaling then SetStretchBltMode(MemDC,COLORONCOLOR)
+  else SetStretchBltMode(MemDC,HALFTONE);
   SetBrushOrgEx(MemDC, 0, 0, nil);
   BufferW := W;
   BufferH := H;

@@ -7,48 +7,66 @@ unit kvm_capture_mac;
 interface
 
 uses
-  kvm_frame;
+  ctypes, Dynlibs, kvm_frame, kvm_monitors, lazdesk.core, lazdesk.desktop
+  {$IFDEF KVM_STANDALONE}, kvm_sck_static{$ENDIF};
 
-/// Query the native macOS capture session state.
-function MacSessionState(out Identity: string): Integer;
-/// Acquire a screen frame through the macOS capture backend.
-function CaptureDesktopRgb(MaxW, MaxH: Integer; var Frame: TRgbFrame): Boolean;
-/// Check whether macOS capture can be used and report a reason on failure.
-function CheckMacCapture(out Reason: string): Boolean;
-/// Close the active macOS capture context.
-procedure CloseCapture;
-/// Set the requested native macOS capture cadence.
-procedure SetMacCaptureFPS(FPS: Integer);
-/// Report availability of the macOS capture backend.
-function MacCaptureAvailable: Boolean;
+type
+  {$IFDEF KVM_STANDALONE}
+  TKvmMacCancel = TKvmSckCancel;
+  {$ELSE}
+  TKvmMacCancel = function(Context: Pointer): cint; cdecl;
+  {$ENDIF}
+  TKvmMacCapture = class
+  private
+    Lib: TLibHandle;
+  Handle: Pointer;
+  SavedW, SavedH, SavedSourceW, SavedSourceH, SavedFPS: Integer;
+  SavedDisplay: Cardinal;
+  CaptureFPS: Integer;
+  FRegion: TLdRect;
+  FShowCursor: Boolean;
+  FDamageCount: Integer;
+  DamageCountNative: function(Hnd: Pointer; Seq: QWord): CInt; cdecl;
+  Revocation: ILdDesktopRevocation;
+  OpenStream: function(Display: Cardinal; W, H, FPS: CInt; out Hnd: Pointer; Error: PAnsiChar;
+    Capacity: CInt; Cancel: TKvmMacCancel; Context: Pointer; X,Y,RW,RH,ShowCursor: cint): CInt; cdecl;
+  ReadStream: function(Hnd: Pointer; RGB: Pointer; Capacity: csize_t; W, H: CInt; Error: PAnsiChar;
+    ErrorCapacity: CInt; Seen: QWord; out Seq, TimeNs: QWord): CInt; cdecl;
+  UpdateRate: function(Hnd: Pointer; FPS: CInt): CInt; cdecl;
+  Cached: TRgbFrame;
+  SeenSequence: QWord;
+  CloseStream: procedure(Hnd: Pointer); cdecl;
+  Available: function(Hnd: Pointer): CInt; cdecl;
+  ProbeSession: function(Identity: PAnsiChar; Capacity: CInt): CInt; cdecl;
+  public
+    constructor Create(const Signal: ILdDesktopRevocation);
+    function Cancelled: Boolean;
+    destructor Destroy; override;
+    function MacSessionState(out Identity: string): Integer;
+    function CaptureSample(const M: TKvmMonitor; MaxW, MaxH: Integer; out Frame: TRgbFrame;
+      out Seq, TimeNs: QWord; out Changed: Boolean): TLdStatus;
+    function CheckMacCapture(out Reason: string): Boolean;
+    procedure CloseCapture;
+    procedure SetMacCaptureFPS(FPS: Integer);
+    function MacCaptureState: Integer;
+    function PermissionGranted: Boolean;
+    property LastDamageCount: Integer read FDamageCount;
+    procedure ConfigureSource(const Region: TLdRect; ShowCursor: Boolean);
+  end;
 
 implementation
 
 uses
-  {$IFDEF KVM_STANDALONE}
-  kvm_sck_static,
-  {$ENDIF}
   SysUtils,
-  ctypes,
-  Dynlibs,
-  kvm_quartz_api,
-  kvm_monitors;
+  kvm_quartz_api;
 
+{$IFNDEF KVM_STANDALONE}
 var
-  Lib: TLibHandle = NilHandle;
-  Handle: Pointer = nil;
-  SavedW, SavedH, SavedSourceW, SavedSourceH, SavedFPS: Integer;
-  SavedDisplay: Cardinal;
-  CaptureFPS: Integer = 10;
-  OpenStream: function(Display: Cardinal; W, H, FPS: CInt; out Hnd: Pointer; Error: PAnsiChar;
-    Capacity: CInt): CInt; cdecl;
-  ReadStream: function(Hnd: Pointer; RGB: Pointer; Capacity: csize_t; W, H: CInt; Error: PAnsiChar;
-    ErrorCapacity: CInt): CInt; cdecl;
-  CloseStream: procedure(Hnd: Pointer); cdecl;
-  Available: function(Hnd: Pointer): CInt; cdecl;
-  ProbeSession: function(Identity: PAnsiChar; Capacity: CInt): CInt; cdecl;
+  SckLibrary: TLibHandle;
+  SckLibraryLock: TRTLCriticalSection;
+{$ENDIF}
 
-function MacSessionState(out Identity: string): Integer;
+function TKvmMacCapture.MacSessionState(out Identity: string): Integer;
 var
   B: array[0..255] of AnsiChar;
 begin
@@ -61,31 +79,70 @@ begin
   Identity := string(PAnsiChar(@B[0]));
 end;
 
-function MacCaptureAvailable: Boolean;
+function TKvmMacCapture.Cancelled: Boolean;
+var Reason: string;
 begin
-  Result := True;
-  if Assigned(Available) then
-    Result := Available(Handle) <> 0;
+  Result := (Revocation <> nil) and Revocation.Revoked(Reason);
 end;
 
-procedure SetMacCaptureFPS(FPS: Integer);
+function SckCancelled(Context: Pointer): cint; cdecl;
 begin
+  Result := Ord((Context <> nil) and TKvmMacCapture(Context).Cancelled);
+end;
+
+constructor TKvmMacCapture.Create(const Signal: ILdDesktopRevocation);
+begin
+  inherited Create;
+  Revocation := Signal;
+  CaptureFPS := 15;
+  FShowCursor := True; FDamageCount:=-1;
+end;
+
+procedure TKvmMacCapture.ConfigureSource(const Region: TLdRect; ShowCursor: Boolean);
+begin
+  CloseCapture;
+  FRegion := Region;
+  FShowCursor := ShowCursor;
+end;
+
+function TKvmMacCapture.PermissionGranted: Boolean;
+begin
+  Result := CGPreflightScreenCaptureAccess;
+end;
+
+function TKvmMacCapture.MacCaptureState: Integer;
+begin
+  Result := 1;
+  if Assigned(Available) then
+    Result := Available(Handle);
+end;
+
+procedure TKvmMacCapture.SetMacCaptureFPS(FPS: Integer);
+begin
+  if (FPS < 1) or (FPS > 60) then Exit;
+  if (Handle <> nil) and (SavedFPS <> FPS) then
+  begin
+    if Assigned(UpdateRate) and (UpdateRate(Handle,FPS) = 0) then SavedFPS := FPS
+    else CloseCapture;
+  end;
   CaptureFPS := FPS;
 end;
 
-function CheckMacCapture(out Reason: string): Boolean;
+function TKvmMacCapture.CheckMacCapture(out Reason: string): Boolean;
 begin
   Reason := '';
   Result := CGPreflightScreenCaptureAccess;
   if not Result then
   begin
-    CGRequestScreenCaptureAccess;
+    // Permission prompts must be initiated by the local UI, not a capture worker.
     Reason := 'Allow Screen Recording for LazDeskServer, then restart.';
     Exit;
   end;
   {$IFDEF KVM_STANDALONE}
-  OpenStream := @KvmSckOpen;
-  ReadStream := @KvmSckRead;
+  OpenStream := @KvmSckOpenConfigured;
+  DamageCountNative:=@KvmSckDamageCount;
+  ReadStream := @KvmSckReadSample;
+  UpdateRate := @KvmSckRate;
   CloseStream := @KvmSckClose;
   Available := @KvmSckAvailable;
   ProbeSession := @KvmSckSession;
@@ -94,48 +151,60 @@ begin
   if Lib = NilHandle then
   begin
     // Load only beside the executable, never from the current directory.
-    Lib := LoadLibrary(ExtractFilePath(ExpandFileName(ParamStr(0))) + 'liblazdesk_sck.dylib');
+    EnterCriticalSection(SckLibraryLock);
+    try
+      if SckLibrary = NilHandle then
+        SckLibrary := LoadLibrary(ExtractFilePath(ExpandFileName(ParamStr(0))) + 'liblazdesk_sck.dylib');
+      Lib := SckLibrary;
+    finally
+      LeaveCriticalSection(SckLibraryLock);
+    end;
     if Lib <> NilHandle then
     begin
-      Pointer(OpenStream) := GetProcedureAddress(Lib, 'kvm_sck_open');
-      Pointer(ReadStream) := GetProcedureAddress(Lib, 'kvm_sck_read');
+      Pointer(OpenStream) := GetProcedureAddress(Lib, 'kvm_sck_open_configured');
+      Pointer(DamageCountNative):=GetProcedureAddress(Lib,'kvm_sck_damage_count');
+      Pointer(ReadStream) := GetProcedureAddress(Lib, 'kvm_sck_read_sample');
+      Pointer(UpdateRate) := GetProcedureAddress(Lib, 'kvm_sck_rate');
       Pointer(CloseStream) := GetProcedureAddress(Lib, 'kvm_sck_close');
       Pointer(Available) := GetProcedureAddress(Lib, 'kvm_sck_available');
       Pointer(ProbeSession) := GetProcedureAddress(Lib, 'kvm_sck_session');
     end;
   end;
   Result := (Lib <> NilHandle) and Assigned(OpenStream) and Assigned(ReadStream) and
-    Assigned(CloseStream) and Assigned(Available) and Assigned(ProbeSession);
+    Assigned(CloseStream) and Assigned(Available) and Assigned(ProbeSession) and Assigned(UpdateRate);
   if not Result then
     Reason :=
       'Run native/macos/build.sh (macOS 12.3+, Xcode), then place liblazdesk_sck.dylib next to the server.';
   {$ENDIF}
 end;
 
-procedure CloseCapture;
+procedure TKvmMacCapture.CloseCapture;
 begin
   if (Handle <> nil) and Assigned(CloseStream) then
     CloseStream(Handle);
   Handle := nil;
+  FDamageCount:=-1;
+  Cached := Default(TRgbFrame);
+  SeenSequence := 0;
 end;
 
-function CaptureDesktopRgb(MaxW, MaxH: Integer; var Frame: TRgbFrame): Boolean;
+function TKvmMacCapture.CaptureSample(const M: TKvmMonitor; MaxW, MaxH: Integer; out Frame: TRgbFrame;
+  out Seq, TimeNs: QWord; out Changed: Boolean): TLdStatus;
 var
-  M: TKvmMonitor;
-  W, H, Status: Integer;
+  W, H, Status, SW, SH: Integer;
   Err: array[0..511] of AnsiChar;
 begin
-  Result := False;
-  if not RefreshMonitor then
+  Frame := Default(TRgbFrame);
+  Seq := 0; TimeNs := 0; Changed := False;
+  Result := lsAgain;
+  SW := M.PixelW; SH := M.PixelH;
+  if FRegion.W>0 then
   begin
-    CloseCapture;
-    Exit;
+    if not ValidRect(FRegion,M.Bounds.W,M.Bounds.H) then Exit(lsInvalid);
+    SW := Int64(M.PixelW)*FRegion.W div M.Bounds.W;
+    SH := Int64(M.PixelH)*FRegion.H div M.Bounds.H;
   end;
-  M := CaptureMonitor;
-  if not ScaledSize(M.PixelW, M.PixelH, MaxW, MaxH, W, H) then
-    Exit;
-  if not AllocateFrame(Frame, W, H) then
-    Exit;
+  if not ScaledSize(SW,SH,MaxW,MaxH,W,H) then Exit(lsInvalid);
   if (Handle <> nil) and ((W <> SavedW) or (H <> SavedH) or (CaptureFPS <> SavedFPS) or
     (M.NativeID <> SavedDisplay) or (M.PixelW <> SavedSourceW) or (M.PixelH <> SavedSourceH)) then
     CloseCapture;
@@ -144,8 +213,11 @@ begin
   begin
     if not Assigned(OpenStream) then
       Exit;
-    if OpenStream(M.NativeID, W, H, CaptureFPS, Handle, @Err[0], SizeOf(Err)) <> 0 then
-      raise Exception.Create('ScreenCaptureKit: ' + string(PAnsiChar(@Err[0])));
+    if OpenStream(M.NativeID, W, H, CaptureFPS, Handle, @Err[0], SizeOf(Err), @SckCancelled, Self,FRegion.X,FRegion.Y,FRegion.W,FRegion.H,Ord(FShowCursor)) <> 0 then
+    begin
+      if Cancelled then Exit(lsDenied);
+      Exit(lsFailed);
+    end;
     SavedW := W;
     SavedH := H;
     SavedDisplay := M.NativeID;
@@ -153,19 +225,52 @@ begin
     SavedSourceH := M.PixelH;
     SavedFPS := CaptureFPS;
   end;
-  Status := ReadStream(Handle, @Frame.RGB[1], Length(Frame.RGB), W, H, @Err[0], SizeOf(Err));
+  Status := ReadStream(Handle,nil,0,W,H,@Err[0],SizeOf(Err),SeenSequence,Seq,TimeNs);
+  if Status = 2 then
+  begin
+    if (Cached.Width <> W) or (Cached.Height <> H) then Exit(lsAgain);
+    Frame := Cached;
+    Exit(lsOk);
+  end;
+  if Status = -3 then
+  begin
+    if not AllocateFrame(Frame,W,H) then Exit(lsInvalid);
+    Status := ReadStream(Handle,Pointer(Frame.RGB),Length(Frame.RGB),W,H,
+      @Err[0],SizeOf(Err),0,Seq,TimeNs);
+  end;
   if Status = -2 then
-    Exit(False);  // keep stream alive until local session resumes
+  begin
+    FDamageCount:=-1;
+    Cached := Default(TRgbFrame);
+    SeenSequence := 0;
+    Exit(lsSuspended);
+  end;
   if Status < 0 then
   begin
     CloseCapture;
-    raise Exception.Create('ScreenCaptureKit: ' + string(PAnsiChar(@Err[0])));
+    Exit(lsFailed);
   end;
-  Result := Status = 1;
+  if Status <> 1 then Exit(lsAgain);
+  Changed := True;
+  SeenSequence := Seq;
+  FDamageCount:=-1;
+  if Assigned(DamageCountNative) then FDamageCount:=DamageCountNative(Handle,Seq);
+  Cached := Frame;
+  Result := lsOk;
 end;
 
+destructor TKvmMacCapture.Destroy;
+begin
+  CloseCapture;
+  // The shared bridge is process-lifetime: asynchronous OS completion
+  // handlers must never execute code from an unloaded module.
+  inherited Destroy;
+end;
+
+{$IFNDEF KVM_STANDALONE}
+initialization
+  InitCriticalSection(SckLibraryLock);
 finalization
-  // The capture thread closes its stream before exiting.
-  if Lib <> NilHandle then
-  UnloadLibrary(Lib);
+  DoneCriticalSection(SckLibraryLock);
+{$ENDIF}
 end.

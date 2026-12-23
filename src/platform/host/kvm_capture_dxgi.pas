@@ -11,7 +11,7 @@ uses
   Dynlibs,
   ctypes,
   kvm_monitors,
-  lazdesk.core;
+  lazdesk.core, lazdesk.capture;
 
 type
   /// Native DXGI bridge entry point for opening a capture context.
@@ -43,13 +43,22 @@ type
     Selected: QWord;
     SavedX, SavedY, SavedW, SavedH: Integer;
     RetryAfter: QWord;
-    FLastCaptureFailed: Boolean;
+    FLastCaptureFailed, FFallbackAllowed: Boolean;
+    FLastStatus: Integer;
+    FNativeTimeNs, FContextGeneration: QWord;
+    FProtectedMasked, FChanged: Boolean;
+    FFastScaling: Boolean;
+    StatsNative: function(H,OutData: Pointer; Cap: CInt): CInt; cdecl;
+    ScalingNative: function(H: Pointer; Fast: cint): cint; cdecl;
+    RegionNative: function(H: Pointer; X,Y,W,H: Cardinal): cint; cdecl;
+    MetadataNative: function(H: Pointer; out TimeNs: QWord; out Masked: cint): cint; cdecl;
     FLastError: string;
     OpenNative: TDxgiOpenProc;
     ReadNative: TDxgiReadProc;
     ReadCachedNative: TDxgiReadCachedProc;
     DamageNative: TDxgiDamageProc;
     FDamage: TLdFrameDamage;
+    FRegion: TLdRect;
     FCached: TRgbFrame;
     CloseNative: TDxgiCloseProc;
     CursorEmbeddedNative: TDxgiCursorEmbeddedProc;
@@ -58,6 +67,9 @@ type
     destructor Destroy; override;
     /// Check the bridge ABI and resolve required and optional exports.
     function CheckDxgi(out Reason: string): Boolean;
+    procedure SetRegion(const Region: TLdRect);
+    property FastScaling: Boolean read FFastScaling write FFastScaling;
+    function SourceStats: TLdCaptureSourceMetricsArray;
     /// Capture the selected monitor into a packed frame within the requested size limits.
     function CaptureDxgi(const M: TKvmMonitor; MaxW, MaxH: Integer; var Frame: TRgbFrame): Boolean;
     /// Report whether the active bridge captures the cursor in its pixels.
@@ -69,6 +81,12 @@ type
     /// Whether the previous capture failed rather than simply returning no new pixels.
     property LastError: string read FLastError;
     property LastCaptureFailed: Boolean read FLastCaptureFailed;
+    property FallbackAllowed: Boolean read FFallbackAllowed;
+    property LastStatus: Integer read FLastStatus;
+    property NativeTimeNs: QWord read FNativeTimeNs;
+    property ContextGeneration: QWord read FContextGeneration;
+    property ProtectedMasked: Boolean read FProtectedMasked;
+    property Changed: Boolean read FChanged;
   end;
 
 implementation
@@ -96,9 +114,13 @@ begin
   ReadNative := @KvmDxgiRead;
   ReadCachedNative := @KvmDxgiReadCached;
   DamageNative := @KvmDxgiLastDamage;
+  MetadataNative := @KvmDxgiMetadata;
+  StatsNative:=@KvmDxgiStats;
+  ScalingNative := @KvmDxgiScaling;
+  RegionNative := @KvmDxgiRegion;
   CloseNative := @KvmDxgiClose;
   CursorEmbeddedNative := @KvmDxgiCursorEmbedded;
-  Result := Abi() = 3;
+  Result := Abi() = 5;
   if not Result then
     Reason := 'Incompatible built-in DXGI ABI';
   Exit;
@@ -121,7 +143,7 @@ begin
     Reason := 'DXGI bridge has no ABI version';
     Exit;
   end;
-  if Abi() <> 3 then
+  if Abi() <> 5 then
   begin
     Reason := 'Incompatible DXGI bridge (rebuild lazdesk_dxgi.dll)';
     Exit;
@@ -130,14 +152,28 @@ begin
   Pointer(ReadNative) := GetProcedureAddress(Lib, 'kvm_dxgi_read');
   Pointer(ReadCachedNative) := GetProcedureAddress(Lib, 'kvm_dxgi_read_cached');
   Pointer(DamageNative) := GetProcedureAddress(Lib, 'kvm_dxgi_last_damage');
+  Pointer(MetadataNative) := GetProcedureAddress(Lib, 'kvm_dxgi_metadata');
+  Pointer(StatsNative):=GetProcedureAddress(Lib,'kvm_dxgi_stats');
+  Pointer(ScalingNative) := GetProcedureAddress(Lib,'kvm_dxgi_scaling');
+  Pointer(RegionNative) := GetProcedureAddress(Lib, 'kvm_dxgi_region');
   Pointer(CloseNative) := GetProcedureAddress(Lib, 'kvm_dxgi_close');
   Pointer(CursorEmbeddedNative) := GetProcedureAddress(Lib, 'kvm_dxgi_cursor_embedded');
   Result := Assigned(OpenNative) and Assigned(ReadNative) and Assigned(CloseNative) and
-    Assigned(CursorEmbeddedNative);
+    Assigned(CursorEmbeddedNative) and Assigned(MetadataNative) and Assigned(RegionNative) and Assigned(ScalingNative) and Assigned(StatsNative);
   if not Result then
     Reason := 'Missing DXGI bridge exports';
   {$ENDIF}
   {$ENDIF}
+end;
+
+function TKvmDxgiCapture.SourceStats: TLdCaptureSourceMetricsArray;
+var N: Integer;
+begin
+  Result:=nil;
+  if (Handle=nil) or not Assigned(StatsNative) then Exit;
+  SetLength(Result,LDMaxDisplays);
+  N:=StatsNative(Handle,@Result[0],Length(Result));
+  if (N<1) or (N>Length(Result)) then Result:=nil else SetLength(Result,N);
 end;
 
 function TKvmDxgiCapture.DxgiCursorEmbedded: Boolean;
@@ -145,6 +181,12 @@ begin
   Result := (Handle <> nil) and Assigned(CursorEmbeddedNative);
   if Result then
     Result := CursorEmbeddedNative(Handle) <> 0;
+end;
+
+procedure TKvmDxgiCapture.SetRegion(const Region: TLdRect);
+begin
+  if Handle <> nil then CloseDxgi;
+  FRegion := Region;
 end;
 
 procedure TKvmDxgiCapture.CloseDxgi;
@@ -165,32 +207,58 @@ var
   Pixels: Pointer;
   Bytes: csize_t;
   Areas: array[0..LDMaxPatches - 1] of TLdRect;
-  N, I: Integer;
+  N, I, Masked: Integer;
   HadBase: Boolean;
 begin
   Result := False;
   FLastCaptureFailed := False;
+  FChanged := True;
+  FFallbackAllowed := False;
   FDamage := Default(TLdFrameDamage);
   if not Assigned(OpenNative) or (GetTickCount64 < RetryAfter) then
   begin
     FLastCaptureFailed := True;
     Exit;
   end;
-  if not ScaledSize(M.PixelW, M.PixelH, MaxW, MaxH, W, H) then
+  if FRegion.W>0 then
+  begin
+    if (M.NativeID=0) or not ValidRect(FRegion,M.PixelW,M.PixelH) or
+      not ScaledSize(FRegion.W,FRegion.H,MaxW,MaxH,W,H) then
+    begin
+      FLastStatus := -1;
+      Exit;
+    end;
+  end
+  else if not ScaledSize(M.PixelW, M.PixelH, MaxW, MaxH, W, H) then
+  begin
+    FLastStatus := -1;
     Exit;
+  end;
   if (Handle <> nil) and ((M.NativeID <> Selected) or (M.Bounds.X <> SavedX) or
     (M.Bounds.Y <> SavedY) or (M.PixelW <> SavedW) or (M.PixelH <> SavedH)) then
     CloseDxgi;
   FillChar(Err, SizeOf(Err), 0);
   if Handle = nil then
   begin
-    if OpenNative(PtrUInt(M.NativeID), Handle, @Err[0], SizeOf(Err)) <> 0 then
+    Status := OpenNative(PtrUInt(M.NativeID), Handle, @Err[0], SizeOf(Err));
+    if Status <> 0 then
     begin
       FLastCaptureFailed := True;
+      FFallbackAllowed := Status = -3;
+      FLastStatus := Status;
       RetryAfter := GetTickCount64 + 5000;
       FLastError := string(PAnsiChar(@Err[0]));
       Exit;
     end;
+    if (ScalingNative(Handle,Ord(FFastScaling))<>0) then
+    begin CloseDxgi; FLastStatus:=-1; Exit; end;
+    if (FRegion.W>0) and (RegionNative(Handle,FRegion.X,FRegion.Y,FRegion.W,FRegion.H)<>0) then
+    begin
+      CloseDxgi;
+      FLastStatus := -1;
+      Exit;
+    end;
+    Inc(FContextGeneration);
     Selected := M.NativeID;
     SavedX := M.Bounds.X;
     SavedY := M.Bounds.Y;
@@ -245,6 +313,7 @@ begin
             end;
           end;
         end;
+        FChanged := (Status = 1) or not HadBase;
         Status := 1;
       end;
     end
@@ -257,6 +326,7 @@ begin
       Exit;
     Status := ReadNative(Handle, @Frame.RGB[1], Length(Frame.RGB), W, H, @Err[0], SizeOf(Err));
   end;
+  FLastStatus := Status;
   if Status < 0 then
   begin
     FLastCaptureFailed := True;
@@ -266,6 +336,12 @@ begin
     RetryAfter := GetTickCount64 + 1000;
   end;
   Result := Status = 1;
+  if Result and Assigned(MetadataNative) then
+  begin
+    FNativeTimeNs := 0;
+    Masked := 0;
+    if MetadataNative(Handle,FNativeTimeNs,Masked) = 0 then FProtectedMasked := Masked <> 0;
+  end;
 end;
 
 destructor TKvmDxgiCapture.Destroy;

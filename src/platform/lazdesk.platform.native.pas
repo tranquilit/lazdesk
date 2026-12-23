@@ -15,8 +15,7 @@ uses
   lazdesk.cursor,
   lazdesk.desktop.worker;
 
-// Windows capture handles are instance-owned. Linux/macOS native adapters
-// still use a process-exclusive lease; physical input is exclusive.
+// Native capture buffers and streams are instance-owned. Physical input is exclusive.
 // Capture, input and clipboard must be called/destroyed on their owner thread.
 
 type
@@ -57,11 +56,14 @@ function CreateNativeDesktopWorker(const Options: TLdCaptureOptions;
 function CreateNativeDesktopServices(const Options: TLdCaptureOptions;
   NeedClipboard, Worker, AllowUnverified: Boolean): TLdDesktopServices;
 
+procedure RunNativeCaptureHelper;
+
 implementation
 
 uses
   SysUtils,
   kvm_frame,
+  kvm_capture_isolated,
   kvm_monitors,
   kvm_clipboard_base,
   kvm_clipboard_native,
@@ -92,25 +94,45 @@ uses
   lazdesk.processing;
 
 type
+  ILdNativeCursorPolicy = interface
+    ['{449FBF74-85A9-45FC-AE82-1B4F1EDF73AB}']
+    function CursorHidden: Boolean;
+    function CursorUnverifiedAllowed: Boolean;
+  end;
   ILdNativeMonitor = interface
     ['{46392810-1467-44A3-A3C1-FAD164401205}']
     function SelectedMonitor(out Monitor: TKvmMonitor):
       Boolean;
   end;
   {$IFDEF LINUX}
+  ILdNativePortal = interface
+    ['{3BFF1584-D36E-4DEC-9848-0CA73E7D4451}']
+    function PortalCapture: TKvmWaylandCapture;
+  end;
   TLdSessionPoll = function(Handle: Pointer; Identity: PAnsiChar;
     Capacity: csize_t; Detail: PAnsiChar; DetailCapacity: csize_t): CInt; cdecl;
   TLdSessionClose = procedure(Handle: Pointer); cdecl;
   {$ENDIF}
   TLdNativeCapture = class(TInterfacedObject, ILdCapture, ILdNativeDesktop, ILdDesktopGuard,
-    ILdDesktopGuardDiagnostics, ILdDesktopAccessDetails, ILdDesktopRevision, ILdNativeMonitor, ILdCaptureLayout, ILdCaptureDamage)
+    ILdDesktopGuardDiagnostics, ILdDesktopAccessDetails, ILdDesktopRevision, ILdNativeMonitor, ILdCaptureLayout, ILdCaptureDamage, ILdCaptureSample, ILdCaptureActivity, ILdCaptureSize, ILdNativeCursorPolicy
+    {$IFDEF LINUX}, ILdNativePortal{$ENDIF})
   private
     FName: string;
     FSeq, FRevision, FDamageRevision: QWord;
+    FNativeSequence, FNativeTimeNs, FLastImageMs, FSourceGeneration: QWord;
+    FNewNativeImage, FProtectedMasked: Boolean;
+    FObserved,FConverted:QWord;
+    FDxgiGeneration: QWord;
+    FRevocation: ILdDesktopRevocation;
+    FMaxW, FMaxH, FRate: Integer;
+    FRegion: TLdRect;
+    FCursorMode: TLdNativeCursorMode;
+    FFastScaling: Boolean;
     FDamage: TLdFrameDamage;
+    FPreviousFrame: TLdFrame;
     FDamageChainValid: Boolean;
     FLeased, FClosed, FInput, FStarted, FCanCapture: Boolean;
-    FGuardLost, FDisableSessionGuard: Boolean;
+    FGuardLost, FDisableSessionGuard, FAllowUnverifiedGuard: Boolean;
     FGuardDiagnostic, FFallback: string;
     FGuardChecked, FGuardNativeChecked, FTopologyChecked: QWord;
     FGuardNativeError: Cardinal;
@@ -122,15 +144,24 @@ type
     {$IFDEF WINDOWS}
     FAutoFallback: Boolean;
     FGdi: TKvmGdiCapture;
+    FGdiLast: TRgbFrame;
     FDxgi: TKvmDxgiCapture;
     {$ENDIF}
     {$IFDEF LINUX}
     FX11Guard: TKvmX11SessionGuard;
+    FX11: TKvmX11Capture;
+    FPortal: TKvmWaylandCapture;
+    FX11Leased: Boolean;
     FSessionLib: TLibHandle;
     FSessionHandle: Pointer;
-    FSessionX11Generation: QWord;
+    FSessionX11Generation, FPortalGeometry: QWord;
     FSessionPoll: TLdSessionPoll;
     FSessionClose: TLdSessionClose;
+    {$ENDIF}
+    {$IFDEF DARWIN}
+    FMac: TKvmMacCapture;
+    {$ENDIF}
+    {$IFDEF LINUX}
     procedure InitLoginGuard;
     function LoginGuard: TLdStatus;
     {$ENDIF}
@@ -139,8 +170,16 @@ type
     constructor Create(const O: TLdCaptureOptions; NeedCapture: Boolean);
     destructor Destroy; override;
     function Backend: string;
+    function CursorHidden: Boolean;
+    function CursorUnverifiedAllowed: Boolean;
     function Capabilities: TLdCapabilities;
     function Next(out Frame: TLdFrame): TLdStatus;
+    function NextSample(out Sample: TLdCaptureSample): TLdStatus;
+    function SetActivity(FPS: Integer): TLdStatus;
+    function SetCaptureSize(MaxWidth, MaxHeight: Integer): TLdStatus;
+    {$IFDEF LINUX}
+    function PortalCapture: TKvmWaylandCapture;
+    {$ENDIF}
     procedure Close;
     function CheckAccess: TLdStatus;
     function GuardDiagnostic: string;
@@ -160,6 +199,7 @@ type
     FReleasePending: Boolean;
     {$IFDEF LINUX}
     FAltGr: TLdAltGrState;
+    FPortalContext: ILdNativePortal;
     {$ENDIF}
     FX, FY: Word;
     FLeased: Boolean;
@@ -211,6 +251,7 @@ type
 var
   Guard: TRTLCriticalSection;
   Leased, InputLeased: Boolean;
+  {$IFDEF LINUX}X11LeaseCount: Integer;{$ENDIF}
   {$IFDEF WINDOWS}
   // Old Win32 APIs available on Windows 7; distinct Pascal names avoid collisions
   // with declarations that vary between FPC Windows units.
@@ -585,13 +626,15 @@ begin
      (A[SelectedIndex].Bounds.H < 1) or (A[SelectedIndex].PixelW < 1) or
      (A[SelectedIndex].PixelH < 1) then
     Exit(False);
+  if (FRegion.W <> 0) and not ValidRect(FRegion,A[SelectedIndex].Bounds.W,A[SelectedIndex].Bounds.H) then
+    Exit(False);
   {$IFDEF DARWIN}
   // The ScreenCaptureKit bridge may recreate an asynchronous stream. Keep
   // the existing conservative topology policy until that path is tested.
   Exit(not Changed);
   {$ENDIF}
   {$IFDEF LINUX}
-  if not SameMonitor(CaptureMonitor, A[SelectedIndex]) then
+  if FInput and not SameMonitor(CaptureMonitor, A[SelectedIndex]) then
   begin
     if not Changed or not ConfigureMonitor(SelectedIndex, Reason) or
        not SameMonitor(CaptureMonitor, A[SelectedIndex]) then
@@ -605,16 +648,19 @@ begin
     {$IFDEF WINDOWS}
     if FDxgi <> nil then
       FDxgi.CloseDxgi;
+    FDxgiGeneration := 0;
     if FGdi <> nil then
       FGdi.CloseCapture;
+    FGdiLast := Default(TRgbFrame);
     {$ENDIF}
     {$IFDEF LINUX}
-    if FName = 'x11' then
-      kvm_capture_x11.CloseCapture;
+    if (FName = 'x11') and (FX11 <> nil) then
+      FX11.CloseCapture;
     {$ENDIF}
     FTopology := A;
     FSelectedMonitor := A[SelectedIndex];
     Inc(FRevision);
+    Inc(FSourceGeneration);
   end;
   Result := True;
 end;
@@ -644,7 +690,9 @@ end;
 function TLdNativeCapture.CheckAccess: TLdStatus;
 var
   NowMs: QWord;
+  Reason: string;
   {$IFDEF WINDOWS}Temporary: Boolean;{$ENDIF}
+  {$IFDEF LINUX}Geometry: QWord;{$ENDIF}
   {$IFDEF DARWIN}
   Id: string;
   State: Integer;
@@ -654,6 +702,28 @@ begin
     Exit(lsClosed);
   if FGuardLost then
     Exit(lsDenied);
+  if (FRevocation <> nil) and FRevocation.Revoked(Reason) then
+  begin
+    FGuardStatus := lsDenied;
+    FGuardDiagnostic := Reason;
+    FGuardLost := True;
+    Exit(lsDenied);
+  end;
+  {$IFDEF LINUX}
+  if (FX11 <> nil) and FX11.TopologyChanged then
+  begin
+    FGuardChecked := 0;
+    FTopologyChecked := 0;
+  end;
+  if FName = 'wayland' then
+  begin
+    if (FPortal = nil) or not FPortal.WaylandAlive then FGuardChecked := 0
+    else if FPortal.WaylandGeometry <> FPortalGeometry then FGuardChecked := 0;
+  end;
+  {$ENDIF}
+  {$IFDEF DARWIN}
+  if (FMac <> nil) and (FMac.MacCaptureState <> 1) then FGuardChecked := 0;
+  {$ENDIF}
   NowMs := GetTickCount64;
   if (FGuardChecked <> 0) and (NowMs - FGuardChecked < 100) then
     Exit(FGuardStatus);
@@ -672,26 +742,44 @@ begin
     {$ENDIF}
     {$IFDEF LINUX}
     Result := LoginGuard;
-    if (FName = 'wayland') and not WaylandAlive then
-      Result := lsDenied;
+    if FName = 'wayland' then
+    begin
+      if (FPortal = nil) or not FPortal.WaylandAlive then Result := lsDenied
+      else
+      begin
+        Geometry := FPortal.WaylandGeometry;
+        if Geometry = 0 then Result := lsDenied
+        else if FPortalGeometry <> Geometry then
+        begin
+          FPortalGeometry := Geometry;
+          Inc(FRevision);
+          Inc(FSourceGeneration);
+          FDamageChainValid := False;
+        end;
+      end;
+    end;
     {$ENDIF}
     {$IFDEF DARWIN}
     // Upstream probe detects console/user transitions but does not prove that
     // the screen is unlocked. Report that limitation to the remote host.
-    State := MacSessionState(Id);
+    State := FMac.MacSessionState(Id);
     if (State in [2, 3, 4]) or ((Id <> '') and (FSessionIdentity <> '') and
       (Id <> FSessionIdentity)) then
       Result := lsDenied;
     if (Id <> '') and (FSessionIdentity = '') then
       FSessionIdentity := Id;
+    if (FMac.MacCaptureState = 2) or (FCanCapture and not FMac.PermissionGranted) then Result := lsDenied
+    else if (Result <> lsDenied) and (FMac.MacCaptureState = 0) then Result := lsSuspended;
     {$ENDIF}
-    if (Result = lsOk) and (FGuardStatus = lsSuspended) then
+    if (Result in [lsOk, lsUnsupported]) and (FGuardStatus = lsSuspended) then
     begin
       FTopologyChecked := 0;
       FDamageChainValid := False;
       Inc(FRevision);
+      Inc(FSourceGeneration);
       {$IFDEF WINDOWS}
       if FDxgi <> nil then FDxgi.CloseDxgi;
+      FDxgiGeneration := 0;
       {$ENDIF}
     end;
     if (Result = lsOk) and not FDisableSessionGuard then
@@ -732,16 +820,34 @@ constructor TLdNativeCapture.Create(const O: TLdCaptureOptions; NeedCapture: Boo
 var
   Reason: string;
   Ok: Boolean;
+  PortalCursorMode: Integer;
 begin
   inherited Create;
+  if not ValidCaptureOptions(O) then raise ELazDesk.Create('Invalid capture configuration');
+  if O.Isolated then raise ELazDesk.Create('Isolated helper must be opened through the worker');
   FName := LowerCase(O.Backend);
   FRevision := 1;
+  FSourceGeneration := 1;
+  FRevocation := O.Revocation;
+  FRate := O.FPS;
+  if (O.MaxWidth < 0) or (O.MaxWidth > LDMaxSide) or
+     (O.MaxHeight < 0) or (O.MaxHeight > LDMaxSide) then
+    raise ELazDesk.Create('Invalid native output size');
+  FMaxW := O.MaxWidth;
+  FMaxH := O.MaxHeight;
+  if FMaxW = 0 then FMaxW := LDMaxSide;
+  if FMaxH = 0 then FMaxH := LDMaxSide;
+  FRegion := O.Region;
+  FCursorMode := O.CursorMode; FFastScaling:=O.FastScaling;
+  if (FRevocation <> nil) and FRevocation.Revoked(Reason) then
+    raise ELazDesk.Create('Desktop access revoked before startup');
   {$IFDEF WINDOWS}
   FAutoFallback := FName = 'auto';
   {$ENDIF}
   FInput := O.AllowInput;
   FCanCapture := NeedCapture;
   FDisableSessionGuard := O.DisableSessionGuard;
+  FAllowUnverifiedGuard := O.AllowUnverifiedGuard;
   {$IFNDEF LINUX}
   if FDisableSessionGuard then
     raise ELazDesk.Create('Disabling the OS session guard is supported only on Linux');
@@ -749,21 +855,33 @@ begin
   if (O.FPS < 1) or (O.FPS > 60) or (O.Monitor < 0) then
     raise ELazDesk.Create('Invalid native options');
   {$IFNDEF WINDOWS}
-  EnterCriticalSection(Guard);
-  try
-    if Leased then
-      raise ELazDesk.Create('Legacy native capture already leased');
-    Leased := True;
-    FLeased := True;
-  finally
-    LeaveCriticalSection(Guard);
+  // Only global input selection remains exclusive. View-only capture contexts
+  // own their buffers and can coexist without changing another source.
+  if O.AllowInput then
+  begin
+    EnterCriticalSection(Guard);
+    try
+      if Leased then raise ELazDesk.Create('Native interactive desktop already leased');
+      Leased := True;
+      FLeased := True;
+    finally
+      LeaveCriticalSection(Guard);
+    end;
   end;
   {$ENDIF}
+  if (FRegion.X <> 0) or (FRegion.Y <> 0) or (FRegion.W <> 0) or (FRegion.H <> 0) then
+  begin
+    if (FRegion.X < 0) or (FRegion.Y < 0) or (FRegion.W <= 0) or (FRegion.H <= 0) then
+      raise ELazDesk.Create('Invalid native region');
+    if O.AllowInput then
+      raise ELazDesk.Create('Native region capture is viewing-only');
+  end;
   Reason := 'Unsupported native backend';
   Ok := False;
   {$IFDEF WINDOWS}
   // Each capture has its own handles and monitor geometry. Native input is
   // still exclusive because every context shares the physical desktop.
+  if (FName = 'auto') and (FRegion.W <> 0) and (O.Monitor=0) then FName := 'gdi';
   if FName = 'auto' then
   begin
     if NeedCapture then
@@ -782,8 +900,7 @@ begin
   end;
   if FName = 'gdi' then
   begin
-    if NeedCapture then
-      FGdi := TKvmGdiCapture.Create;
+    if NeedCapture then begin FGdi := TKvmGdiCapture.Create; FGdi.FastScaling:=FFastScaling; end;
     Ok := True;
   end
   else if FName = 'dxgi' then
@@ -791,6 +908,7 @@ begin
     if FDxgi = nil then
       FDxgi := TKvmDxgiCapture.Create;
     Ok := FDxgi.CheckDxgi(Reason);
+    if Ok then begin FDxgi.SetRegion(FRegion); FDxgi.FastScaling:=FFastScaling; end;
   end;
   {$ENDIF}
   {$IFDEF LINUX}
@@ -803,16 +921,32 @@ begin
   end;
   if FName = 'x11' then
   begin
+    EnterCriticalSection(Guard);
+    try
+      Inc(X11LeaseCount);
+      FX11Leased := True;
+    finally
+      LeaveCriticalSection(Guard);
+    end;
     FStarted := True;
+    FX11 := TKvmX11Capture.Create; FX11.FastScaling:=FFastScaling;
     Ok := CheckX11Display(Reason);
-    SetSeparateCursor(O.SeparateCursor);
+    FX11.SetSeparateCursor((FCursorMode in [ncmHidden,ncmSeparate]) or
+      ((FCursorMode=ncmAuto) and O.SeparateCursor));
   end
   else if FName = 'wayland' then
   begin
-    if O.Monitor <> 0 then
+    if (O.Monitor <> 0) or (O.ExpectedNativeID <> 0) then
       raise ELazDesk.Create('Wayland monitor selection belongs to the portal');
     FStarted := True;
-    Ok := OpenWayland(O.AllowInput, O.FPS, Reason);
+    FPortal := TKvmWaylandCapture.Create;
+    PortalCursorMode:=2;
+    if FCursorMode=ncmHidden then PortalCursorMode:=1
+    else if FCursorMode=ncmSeparate then PortalCursorMode:=4;
+    if O.PortalMultiple and (PortalCursorMode=4) then
+      raise ELazDesk.Create('Multiple portal streams require hidden or embedded cursor');
+    Ok := FPortal.OpenWayland(O.AllowInput, O.FPS, Reason, O.Revocation,
+      O.PortalMultiple,PortalCursorMode,FRegion,FFastScaling);
   end;
   if Ok and FInput and (FName = 'x11') then
     FInput := CheckX11Control(Reason);
@@ -822,10 +956,14 @@ begin
     FName := 'sck';
   if FName = 'sck' then
   begin
+    if FFastScaling then raise ELazDesk.Create('ScreenCaptureKit controls its native scaling filter');
     FStarted := True;
-    SetMacCaptureFPS(O.FPS);
+    FMac := TKvmMacCapture.Create(O.Revocation);
+    FMac.SetMacCaptureFPS(O.FPS);
+    if FCursorMode=ncmSeparate then raise ELazDesk.Create('ScreenCaptureKit does not expose a public separate cursor shape');
+    FMac.ConfigureSource(FRegion,FCursorMode<>ncmHidden);
     if NeedCapture then
-      Ok := CheckMacCapture(Reason)
+      Ok := FMac.CheckMacCapture(Reason)
     else
       Ok := True;
   end;
@@ -834,6 +972,12 @@ begin
   {$ENDIF}
   if not Ok then
     raise ELazDesk.Create(Reason);
+  if O.PortalMultiple and (FName<>'wayland') then
+    raise ELazDesk.Create('PortalMultiple is only supported by Wayland');
+  if (FCursorMode=ncmEmbedded) and ((FName='gdi') or (FName='dxgi')) then
+    raise ELazDesk.Create('This Windows backend cannot guarantee a natively embedded cursor; use auto or separate');
+  if (FRegion.W<>0) and (FName='dxgi') and (O.Monitor=0) then
+    raise ELazDesk.Create('DXGI ROI requires one physical monitor');
   FStarted := True;
   if FName <> 'wayland' then
   begin
@@ -842,11 +986,17 @@ begin
       (FTopology[O.Monitor].Bounds.H < 1) then
       raise ELazDesk.Create('Monitor not found or invalid');
     FSelectedMonitor := FTopology[O.Monitor];
+    if (O.ExpectedNativeID <> 0) and (O.ExpectedNativeID <> QWord(FSelectedMonitor.NativeID)) then
+      raise ELazDesk.Create('Selected display identity does not match configuration');
+    if (FRegion.W <> 0) and not ValidRect(FRegion,FSelectedMonitor.Bounds.W,FSelectedMonitor.Bounds.H) then
+      raise ELazDesk.Create('Native region outside authorized source');
     {$IFNDEF WINDOWS}
-    if not ConfigureMonitor(O.Monitor, Reason) then
-      raise ELazDesk.Create(Reason);
-    if not SameMonitor(FSelectedMonitor, CaptureMonitor) then
-      raise ELazDesk.Create('Monitor changed during initialization');
+    if FInput then
+    begin
+      if not ConfigureMonitor(O.Monitor, Reason) then raise ELazDesk.Create(Reason);
+      if not SameMonitor(FSelectedMonitor, CaptureMonitor) then
+        raise ELazDesk.Create('Monitor changed during initialization');
+    end;
     {$ENDIF}
   end;
   {$IFDEF LINUX}
@@ -865,6 +1015,16 @@ begin
   inherited Destroy;
 end;
 
+function TLdNativeCapture.CursorHidden: Boolean;
+begin
+  Result := FCursorMode=ncmHidden;
+end;
+
+function TLdNativeCapture.CursorUnverifiedAllowed: Boolean;
+begin
+  Result:=FAllowUnverifiedGuard;
+end;
+
 function TLdNativeCapture.Backend: string;
 begin
   Result := FName;
@@ -873,6 +1033,15 @@ end;
 function TLdNativeCapture.SelectedMonitor(out Monitor: TKvmMonitor): Boolean;
 begin
   Monitor := FSelectedMonitor;
+  if FRegion.W <> 0 then
+  begin
+    Inc(Monitor.Bounds.X,FRegion.X);
+    Inc(Monitor.Bounds.Y,FRegion.Y);
+    Monitor.Bounds.W := FRegion.W;
+    Monitor.Bounds.H := FRegion.H;
+    Monitor.PixelW := FRegion.W;
+    Monitor.PixelH := FRegion.H;
+  end;
   Result := not FClosed and FStarted and (FName <> 'wayland');
 end;
 
@@ -890,14 +1059,24 @@ begin
   // The portal only authorizes its own surface. Never enumerate or advertise
   // other screens from an unrelated X11 connection under Wayland.
   if FName = 'wayland' then
+  begin
+    {$IFDEF LINUX}
+    Layout := FPortal.Layout;
+    Layout.Items := Copy(Layout.Items);
+    if not ValidDisplayLayout(Layout) or (Layout.Width<>Info.Width) or
+      (Layout.Height<>Info.Height) then Exit(lsAgain);
+    {$ENDIF}
     Exit(lsOk);
+  end;
   if Length(FTopology) = 0 then
     Exit(lsUnsupported);
-  M := FSelectedMonitor;
+  if not SelectedMonitor(M) then Exit(lsDenied);
   Layout.Bounds.X := M.Bounds.X;
   Layout.Bounds.Y := M.Bounds.Y;
   Layout.Bounds.W := M.Bounds.W;
   Layout.Bounds.H := M.Bounds.H;
+  if FRegion.W <> 0 then
+    Exit(lsOk);  // isolated region, not a physical monitor layout
   if (M.NativeID = 0) and (FName <> 'sck') then
   begin
     // Windows/X11 index zero is the virtual desktop, not a physical screen.
@@ -950,15 +1129,16 @@ begin
   if FClosed or not FStarted or FGuardLost then
     Exit;
   if FCanCapture then
-    Include(Result, capCapture);
+    Result := Result + [capCapture, capMultiInstance];
   if FName <> 'wayland' then
     Include(Result, capMonitorSelection);
   if (FName = 'wayland') or (FName = 'sck') then
     Include(Result, capPermissionPrompt);
-  if FInput then
+  if FInput and ((FGuardStatus = lsOk) or (FAllowUnverifiedGuard and (FGuardStatus = lsUnsupported))) then
     Result := Result + [capMouse, capKeyboard];
   {$IFDEF LINUX}
-  if (FName = 'wayland') or ((FName = 'x11') and CursorEmbedded) then
+  if ((FName = 'wayland') and (FCursorMode in [ncmAuto,ncmEmbedded])) or
+    ((FX11 <> nil) and FX11.CursorEmbedded and (FCursorMode<>ncmHidden)) then
     Include(Result, capCursorEmbedded);
   {$ENDIF}
   {$IFDEF WINDOWS}
@@ -968,7 +1148,7 @@ begin
     Include(Result, capCursorEmbedded);
   {$ENDIF}
   {$IFDEF DARWIN}
-  if FName = 'sck' then
+  if (FName = 'sck') and (FCursorMode<>ncmHidden) then
     Include(Result, capCursorEmbedded);
   {$ENDIF}
 end;
@@ -979,6 +1159,10 @@ var
   Ok: Boolean;
   CaptureRevision: QWord;
   PreviousValid: Boolean;
+  M: TKvmMonitor;
+  NativeStatus: TLdStatus;
+  {$IFDEF LINUX}NativeSeq, Geometry: QWord;{$ENDIF}
+  {$IFDEF DARWIN}NativeSeq: QWord;{$ENDIF}
 begin
   Frame := Default(TLdFrame);
   if FClosed then
@@ -986,7 +1170,8 @@ begin
   if not FCanCapture then
     Exit(lsUnsupported);
   case CheckAccess of
-    lsOk, lsUnsupported: ;
+    lsOk: ;
+    lsUnsupported: if not FAllowUnverifiedGuard then Exit(lsUnsupported);
     lsSuspended: Exit(lsSuspended);
   else Exit(lsDenied);
   end;
@@ -995,12 +1180,43 @@ begin
   FDamageChainValid := False;  // failure or a discarded acquisition breaks the chain
   FDamage := Default(TLdFrameDamage);
   Ok := False;
+  NativeStatus := lsAgain;
+  FNewNativeImage := True;
+  FProtectedMasked := False;
+  FNativeTimeNs := 0;
+  M := FSelectedMonitor;
+  if (FRegion.W<>0) and (FName<>'wayland') then
+  begin
+    if not ValidRect(FRegion,M.Bounds.W,M.Bounds.H) then Exit(lsDenied);
+    Inc(M.Bounds.X,FRegion.X);
+    Inc(M.Bounds.Y,FRegion.Y);
+    M.Bounds.W := FRegion.W;
+    M.Bounds.H := FRegion.H;
+    M.PixelW := FRegion.W;
+    M.PixelH := FRegion.H;
+  end;
   try
     {$IFDEF WINDOWS}
     if FDxgi <> nil then
     begin
-      Ok := FDxgi.CaptureDxgi(FSelectedMonitor, LDMaxSide, LDMaxSide, R);
-      if not Ok and FAutoFallback and FDxgi.LastCaptureFailed then
+      Ok := FDxgi.CaptureDxgi(FSelectedMonitor, FMaxW, FMaxH, R);
+      if FDxgi.ContextGeneration <> FDxgiGeneration then
+      begin
+        if FDxgiGeneration <> 0 then
+        begin
+          Inc(FSourceGeneration);
+          Inc(FRevision);
+          PreviousValid := False;
+        end;
+        FDxgiGeneration := FDxgi.ContextGeneration;
+      end;
+      if Ok then
+      begin
+        FNativeTimeNs := FDxgi.NativeTimeNs;
+        FProtectedMasked := FDxgi.ProtectedMasked;
+        FNewNativeImage := FDxgi.Changed;
+      end;
+      if not Ok and FAutoFallback and FDxgi.FallbackAllowed then
       begin
         // The automatic backend may fall back within the SAME authorized
         // desktop. An explicitly requested DXGI backend is never replaced.
@@ -1013,28 +1229,76 @@ begin
         end;
         FFallback := 'DXGI capture failed: ' + FDxgi.LastError;
         FreeAndNil(FDxgi);
-        FGdi := TKvmGdiCapture.Create;
+        FGdi := TKvmGdiCapture.Create; FGdi.FastScaling:=FFastScaling;
         FName := 'gdi';
         Inc(FRevision);
+        Inc(FSourceGeneration);
         Exit(lsAgain);  // discard failed capture; next request uses GDI
+      end;
+      if not Ok then
+      begin
+        case FDxgi.LastStatus of
+          -4: NativeStatus := lsDenied;
+          -3: NativeStatus := lsUnsupported;
+          -1: NativeStatus := lsFailed;
+          -2: begin
+            NativeStatus := lsAgain;
+            FDamageChainValid := False;
+          end;
+        end;
       end;
     end
     else if FGdi <> nil then
-      Ok := FGdi.CaptureDesktopRgb(FSelectedMonitor, LDMaxSide, LDMaxSide, R);
+    begin
+      Ok := FGdi.CaptureDesktopRgb(M, FMaxW, FMaxH, R);
+      if Ok then
+      begin
+        FNewNativeImage := (FGdiLast.Width <> R.Width) or (FGdiLast.Height <> R.Height) or
+          (FGdiLast.RGB <> R.RGB);
+        if not FNewNativeImage then R := FGdiLast;
+        FGdiLast := R;
+      end
+      else
+      begin
+        FGdiLast := Default(TRgbFrame);
+        NativeStatus := lsFailed;
+      end;
+    end;
     {$ENDIF}
     {$IFDEF LINUX}
     if FName = 'wayland' then
     begin
-      if not WaylandAlive then
+      if (FPortal = nil) or not FPortal.WaylandAlive then
         Exit(lsDenied);
-      Ok := CaptureWayland(LDMaxSide, LDMaxSide, R);
+      NativeStatus := FPortal.CaptureWaylandSample(FMaxW,FMaxH,R,NativeSeq,Geometry,
+        FNativeTimeNs,FNewNativeImage);
+      Ok := NativeStatus = lsOk;
+      if Ok and (Geometry <> FPortalGeometry) then
+      begin
+        FGuardChecked := 0;
+        CheckAccess;
+        Exit(lsAgain);
+      end;
+      if NativeStatus = lsSuspended then
+      begin
+        // Portal stream pause is independent from logind authorization.
+        FDamageChainValid := False;
+        Exit(lsSuspended);
+      end;
     end
     else if FName = 'x11' then
-      Ok := kvm_capture_x11.CaptureDesktopRgb(LDMaxSide, LDMaxSide, R);
+    begin
+      Ok := FX11.CaptureRegionRgb(M, FMaxW, FMaxH, R);
+      if Ok then FNewNativeImage := FX11.LastChanged
+      else NativeStatus := lsFailed;
+    end;
     {$ENDIF}
     {$IFDEF DARWIN}
     if FName = 'sck' then
-      Ok := kvm_capture_mac.CaptureDesktopRgb(LDMaxSide, LDMaxSide, R);
+    begin
+      NativeStatus := FMac.CaptureSample(FSelectedMonitor,FMaxW,FMaxH,R,NativeSeq,FNativeTimeNs,FNewNativeImage);
+      Ok := NativeStatus = lsOk;
+    end;
     {$ENDIF}
     {$IFDEF WINDOWS}
     FGuardChecked := 0;
@@ -1042,29 +1306,41 @@ begin
     {$IFDEF LINUX}
     // The inherited X11 capture can refresh the selected monitor itself.
     // Reconcile it with the guarded topology before publishing any pixels.
-    if (FName = 'x11') and not SameMonitor(CaptureMonitor, FSelectedMonitor) then
+    if (FName = 'x11') and FInput and not SameMonitor(CaptureMonitor, FSelectedMonitor) then
     begin
       FGuardChecked := 0;
       FTopologyChecked := 0;
     end;
     {$ENDIF}
+    {$IFDEF LINUX}
+    if (FName = 'wayland') and (FPortal.WaylandGeometry <> FPortalGeometry) then FGuardChecked := 0;
+    {$ENDIF}
     case CheckAccess of
-      lsOk, lsUnsupported: ;
+      lsOk: ;
+      lsUnsupported: if not FAllowUnverifiedGuard then Exit(lsUnsupported);
       lsSuspended: Exit(lsSuspended);
     else Exit(lsDenied);
     end;
     if CaptureRevision <> FRevision then
       Exit(lsAgain);  // geometry/backend changed while the frame was acquired
     if not Ok then
-      Exit(lsAgain);
+      Exit(NativeStatus);
+    if (FCursorMode in [ncmHidden,ncmSeparate]) and (capCursorEmbedded in Capabilities) then
+      Exit(lsUnsupported);
     {$IFDEF WINDOWS}
     if PreviousValid and (FDxgi <> nil) and (FSeq <> 0) then
     begin
       FDamage := FDxgi.LastDamage;
+      FNewNativeImage := FDamage.Kind <> dkUnchanged;
       if FDamage.Kind in [dkRegions, dkUnchanged] then
         FDamage.BaseSequence := FSeq;
     end;
     {$ENDIF}
+    if PreviousValid and not FNewNativeImage and (FSeq <> 0) then
+    begin
+      FDamage.Kind := dkUnchanged;
+      FDamage.BaseSequence := FSeq;
+    end;
     Inc(FSeq);
     Frame.Info.Width := R.Width;
     Frame.Info.Height := R.Height;
@@ -1073,13 +1349,32 @@ begin
     if R.Order = kpoBGR then
       Frame.Info.Format := pfBGR24;
     Frame.Info.Sequence := FSeq;
-    Frame.Info.TimeMs := GetTickCount64;
+    Frame.Pixels:=R.RGB;
+    if PreviousValid and (FDamage.Kind=dkUnknown) then
+      FDamage:=CompareCaptureDamage(FPreviousFrame,Frame);
+    if PreviousValid and (FDamage.Kind=dkUnchanged) then FNewNativeImage:=False;
+    if FNewNativeImage or (FNativeSequence = 0) then
+    begin
+      Inc(FNativeSequence);
+      FLastImageMs := GetTickCount64;
+    end;
+    {$IFDEF LINUX}
+    if FName = 'wayland' then FNativeSequence := NativeSeq;
+    {$ENDIF}
+    {$IFDEF DARWIN}
+    if FName = 'sck' then FNativeSequence := NativeSeq;
+    {$ENDIF}
+    Frame.Info.TimeMs := FLastImageMs;
     Frame.Pixels := R.RGB;
     if not ValidFrame(Frame) then
     begin
       Frame := Default(TLdFrame);
       Exit(lsInvalid);
     end;
+    // Native DXGI metadata is exact only on an uninterrupted producer chain.
+    // Other CPU paths compare immutable output pixels instead of trusting
+    // advisory compositor damage which may omit skipped intermediate frames.
+    FPreviousFrame:=Frame;
     FDamageRevision := FRevision;
     FDamageChainValid := True;
     Result := lsOk;
@@ -1087,6 +1382,122 @@ begin
     Frame := Default(TLdFrame);
     Result := lsFailed;
   end;
+end;
+
+function TLdNativeCapture.NextSample(out Sample: TLdCaptureSample): TLdStatus;
+begin
+  Sample := Default(TLdCaptureSample);
+  Result := Next(Sample.Frame);
+  if Result <> lsOk then Exit;
+  Result := DescribeLayout(Sample.Frame.Info, Sample.Layout);
+  if Result <> lsOk then
+  begin
+    Sample := Default(TLdCaptureSample);
+    Exit;
+  end;
+  Sample.DesktopRevision := FRevision;
+  Sample.SourceGeneration := FSourceGeneration;
+  Sample.NativeSequence := FNativeSequence;
+  Sample.NativeTimeNs := FNativeTimeNs;
+  Sample.NewNativeImage := FNewNativeImage;
+  Sample.ProtectedMasked := FProtectedMasked;
+  Inc(FObserved); if FNewNativeImage then Inc(FConverted);
+  // A virtual GDI/X11 desktop is one capture surface; do not manufacture
+  // per-monitor measurements from the combined image.
+  SetLength(Sample.Sources,1);
+  Sample.Sources[0].DisplayId:=FSelectedMonitor.NativeID;
+  Sample.Sources[0].Width:=Sample.Frame.Info.Width;
+  Sample.Sources[0].Height:=Sample.Frame.Info.Height;
+  Sample.Sources[0].Observations:=FObserved;
+  Sample.Sources[0].Converted:=FConverted;
+  Sample.Sources[0].NativeTimeNs:=FNativeTimeNs;
+  {$IFDEF WINDOWS}
+  if FDxgi<>nil then Sample.Sources:=FDxgi.SourceStats;
+  {$ENDIF}
+  Sample.PublishedAtMs := GetTickCount64;
+  DescribeDamage(Sample.Frame.Info,Sample.Damage);
+  {$IFDEF LINUX}
+  if FPortal<>nil then
+  begin
+    Sample.Sources:=FPortal.SourceStats;
+    Sample.NativeDamageCount:=FPortal.LastDamageCount;
+    Sample.NativeDamageKnown:=Sample.NativeDamageCount>=0;
+    if FCursorMode=ncmSeparate then
+    begin
+      Sample.CursorSampled:=True;
+      Sample.Cursor:=FPortal.LastCursor;
+    end;
+  end;
+  {$ENDIF}
+  {$IFDEF DARWIN}
+  if FMac<>nil then
+  begin
+    Sample.NativeDamageCount:=FMac.LastDamageCount;
+    Sample.NativeDamageKnown:=Sample.NativeDamageCount>=0;
+  end;
+  {$ENDIF}
+end;
+
+function TLdNativeCapture.SetActivity(FPS: Integer): TLdStatus;
+begin
+  if FClosed then Exit(lsClosed);
+  if not (FPS in [0..60]) then Exit(lsInvalid);
+  if FPS = FRate then Exit(lsOk);
+  FRate := FPS;
+  if FPS = 0 then
+  begin
+    FPreviousFrame:=Default(TLdFrame);
+    FDamageChainValid := False;
+    Inc(FSourceGeneration);
+    {$IFDEF WINDOWS}
+    if FDxgi <> nil then FDxgi.CloseDxgi;
+      FDxgiGeneration := 0;
+    if FGdi <> nil then FGdi.CloseCapture;
+    FGdiLast := Default(TRgbFrame);
+    {$ENDIF}
+    {$IFDEF LINUX}
+    if FX11 <> nil then FX11.CloseCapture;
+    if FPortal <> nil then FPortal.PauseWayland;
+    {$ENDIF}
+    {$IFDEF DARWIN}
+    if FMac <> nil then FMac.CloseCapture;
+    {$ENDIF}
+  end
+  else
+  begin
+    {$IFDEF LINUX}
+    if FPortal <> nil then FPortal.SetWaylandRate(FPS);
+    {$ENDIF}
+    {$IFDEF DARWIN}
+    if FMac <> nil then
+    begin
+      FMac.SetMacCaptureFPS(FPS);
+      Inc(FSourceGeneration);
+      FDamageChainValid := False;
+    end;
+    {$ENDIF}
+  end;
+  Result := lsOk;
+end;
+
+function TLdNativeCapture.SetCaptureSize(MaxWidth, MaxHeight: Integer): TLdStatus;
+begin
+  if FClosed then Exit(lsClosed);
+  if (MaxWidth < 0) or (MaxWidth > LDMaxSide) or
+     (MaxHeight < 0) or (MaxHeight > LDMaxSide) then Exit(lsInvalid);
+  if MaxWidth = 0 then MaxWidth := LDMaxSide;
+  if MaxHeight = 0 then MaxHeight := LDMaxSide;
+  if (MaxWidth = FMaxW) and (MaxHeight = FMaxH) then Exit(lsOk);
+  FMaxW := MaxWidth;
+  FMaxH := MaxHeight;
+  FPreviousFrame:=Default(TLdFrame);
+  FDamageChainValid := False;
+  {$IFDEF WINDOWS}
+  FGdiLast := Default(TRgbFrame);
+  {$ENDIF}
+  Inc(FRevision);
+  Inc(FSourceGeneration);
+  Result := lsOk;
 end;
 
 function TLdNativeCapture.DescribeDamage(const Info: TLdFrameInfo; out Damage: TLdFrameDamage): TLdStatus;
@@ -1108,27 +1519,31 @@ begin
   if FClosed then
     Exit;
   FClosed := True;
+  FPreviousFrame:=Default(TLdFrame);
   try
     {$IFDEF WINDOWS}
     FreeAndNil(FDxgi);
     FreeAndNil(FGdi);
+    FGdiLast := Default(TRgbFrame);
     {$ENDIF}
-    if FStarted and FLeased then
+    {$IFDEF LINUX}
+    FreeAndNil(FPortal);
+    FreeAndNil(FX11);
+    if FX11Leased then
     begin
-      {$IFDEF LINUX}
-      if FName = 'wayland' then
-        CloseWayland
-      else if FName = 'x11' then
-      begin
-        kvm_capture_x11.CloseCapture;
-        CloseX11Session;
+      EnterCriticalSection(Guard);
+      try
+        FX11Leased := False;
+        Dec(X11LeaseCount);
+        if X11LeaseCount = 0 then CloseX11Session;
+      finally
+        LeaveCriticalSection(Guard);
       end;
-      {$ENDIF}
-      {$IFDEF DARWIN}
-      if FName = 'sck' then
-        kvm_capture_mac.CloseCapture;
-      {$ENDIF}
     end;
+    {$ENDIF}
+    {$IFDEF DARWIN}
+    FreeAndNil(FMac);
+    {$ENDIF}
   finally
     {$IFDEF LINUX}
     FreeAndNil(FX11Guard);
@@ -1152,6 +1567,13 @@ begin
   end;
 end;
 
+{$IFDEF LINUX}
+function TLdNativeCapture.PortalCapture: TKvmWaylandCapture;
+begin
+  Result := FPortal;
+end;
+{$ENDIF}
+
 constructor TLdNativeInput.Create(const C: ILdNativeDesktop);
 begin
   inherited Create;
@@ -1173,6 +1595,9 @@ begin
   FDesktop := C;
   {$IFDEF LINUX}
   FAltGr := TLdAltGrState.Create;
+  if C.Backend = 'wayland' then
+    if not Supports(C, ILdNativePortal, FPortalContext) then
+      raise ELazDesk.Create('Missing portal context');
   {$ENDIF}
 end;
 
@@ -1181,6 +1606,7 @@ begin
   ReleaseAll;
   {$IFDEF LINUX}
   FAltGr.Free;
+  FPortalContext := nil;
   {$ENDIF}
   FDesktop := nil;
   if FLeased then
@@ -1223,13 +1649,13 @@ begin
   begin
     case E.Kind of
       ikMove, ikButton:
-        WaylandMouse(A, Byte(E.Code), E.X, E.Y);
+        FPortalContext.PortalCapture.WaylandMouse(A, Byte(E.Code), E.X, E.Y);
       ikKey:
-        WaylandKey(E.Down, Word(E.Code));
+        FPortalContext.PortalCapture.WaylandKey(E.Down, Word(E.Code));
       ikText:
-        WaylandText(E.Code);
+        FPortalContext.PortalCapture.WaylandText(E.Code);
       ikWheel:
-        WaylandWheel(E.Wheel, E.Code = 1);
+        FPortalContext.PortalCapture.WaylandWheel(E.Wheel, E.Code = 1);
     end;
     Exit;
   end;
@@ -1509,26 +1935,41 @@ end;
 function TLdNativeCursor.ReadCursor(out Cursor: TLdCursor): TLdStatus;
 var
   G: ILdDesktopGuard;
+  Policy: ILdNativeCursorPolicy;
   {$IF DEFINED(WINDOWS) OR DEFINED(LINUX)}
   M: TKvmMonitor;
   Shape: TKvmCursorShape;
   {$ENDIF}
   {$IFDEF LINUX}
   D: Pointer;
+  Portal: ILdNativePortal;
   {$ENDIF}
 begin
   Cursor := Default(TLdCursor);
-  if Supports(FDesktop, ILdDesktopGuard, G) and not DesktopAccessAllowed(G, True) then
+  Supports(FDesktop,ILdNativeCursorPolicy,Policy);
+  if Supports(FDesktop, ILdDesktopGuard, G) and
+    not DesktopAccessAllowed(G,(Policy<>nil) and Policy.CursorUnverifiedAllowed) then
     Exit(lsDenied);
   if FDesktop.Capabilities = [] then
     Exit(lsClosed);
+  if Supports(FDesktop,ILdNativeCursorPolicy,Policy) and Policy.CursorHidden then
+  begin
+    Cursor.VisibilityKnown := True;
+    Exit(lsOk);
+  end;
   if capCursorEmbedded in FDesktop.Capabilities then
   begin
     Cursor.VisibilityKnown := True;
     Exit(lsOk);
   end;
   if FDesktop.Backend = 'wayland' then
+  begin
+    {$IFDEF LINUX}
+    if Supports(FDesktop,ILdNativePortal,Portal) and Portal.PortalCapture.WaylandAlive then
+    begin Cursor:=Portal.PortalCapture.LastCursor; Exit(lsOk); end;
+    {$ENDIF}
     Exit(lsUnsupported);
+  end;
   {$IF DEFINED(WINDOWS) OR DEFINED(LINUX)}
   if (FMonitor = nil) or not FMonitor.SelectedMonitor(M) then
     Exit(lsUnsupported);
@@ -1572,7 +2013,10 @@ end;
 
 function CreateNativeCapture(const Options: TLdCaptureOptions): ILdCapture;
 begin
-  Result := TLdNativeCapture.Create(Options, True);
+  if Options.Isolated then
+    Result:=CreateNativeDesktopWorker(Options,False,Options.AllowUnverifiedGuard)
+  else
+    Result := TLdNativeCapture.Create(Options, True);
 end;
 
 function CreateNativeCapture(const Desktop: ILdNativeDesktop): ILdCapture;
@@ -1612,6 +2056,13 @@ var
   Desktop: ILdNativeDesktop;
 begin
   Services := Default(TLdDesktopServices);
+  if Options.Isolated then
+  begin
+    if NeedClipboard or Options.AllowInput then raise ELazDesk.Create('Isolated capture is view-only');
+    Services.Capture:=CreateIsolatedCapture(Options);
+    Supports(Services.Capture,ILdCursorProvider,Services.Cursor);
+    Exit;
+  end;
   Desktop := CreateNativeDesktop(Options);
   Services.Capture := CreateNativeCapture(Desktop);
   Services.Cursor := CreateNativeCursor(Desktop);
@@ -1621,10 +2072,16 @@ begin
     Services.Clipboard := CreateNativeClipboard;
 end;
 
+procedure RunNativeCaptureHelper;
+begin
+  RunIsolatedHelper(@NativeWorkerFactory);
+end;
+
 function CreateNativeDesktopWorker(const Options: TLdCaptureOptions;
   NeedClipboard, AllowUnverified: Boolean): ILdCapture;
 var
   Name: string;
+  O: TLdCaptureOptions;
 begin
   Name := LowerCase(Options.Backend);
   {$IFDEF WINDOWS}
@@ -1635,10 +2092,17 @@ begin
     if (Name <> 'auto') and (Name <> 'x11') and (Name <> 'wayland') then
       raise ELazDesk.Create('Native desktop worker requires X11 or Wayland');
     {$ELSE}
+    {$IFDEF DARWIN}
+    if (Name <> 'auto') and (Name <> 'sck') then
+      raise ELazDesk.Create('Native desktop worker requires ScreenCaptureKit');
+    {$ELSE}
     raise ELazDesk.Create('Native desktop worker is not available on this platform');
     {$ENDIF}
+    {$ENDIF}
   {$ENDIF}
-  Result := CreateDesktopWorker(Options, @NativeWorkerFactory,
+  O := Options;
+  O.AllowUnverifiedGuard := AllowUnverified;
+  Result := CreateDesktopWorker(O, @NativeWorkerFactory,
     NeedClipboard, AllowUnverified, True);
 end;
 
@@ -1688,7 +2152,10 @@ begin
   // shutdown and logind checks, on the same thread.
   Worker := True;
   {$ENDIF}
-  Services := CreateNativeDesktopServices(Options, NeedClipboard, Worker, False);
+  {$IFDEF DARWIN}
+  Worker := True;
+  {$ENDIF}
+  Services := CreateNativeDesktopServices(Options, NeedClipboard, Worker, Options.AllowUnverifiedGuard);
 end;
 
 function NativeFactory(const O: TLdCaptureOptions): ILdCapture;

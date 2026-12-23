@@ -8,7 +8,7 @@ uses cthreads, SysUtils, kvm_portal_static, lazdesk.platform.native;
 function SessionVersion: Cardinal; cdecl; external name 'lazdesk_session_abi';
 
 begin
-  if (KvmPortalAbi <> 1) or (SessionVersion <> $00090001) then
+  if (KvmPortalAbi <> 3) or (SessionVersion <> $00090001) then
     raise Exception.Create('Incompatible portal or session ABI');
   WriteLn('PASS: static portal and session ABIs');
 end.

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — capture P0/P1 implementation candidate
+
+- Autonomous capture workers on Windows, X11, Wayland and ScreenCaptureKit.
+- Shared revocation, guarded sample metadata, source/geometry generations,
+  bounded mailboxes, independent source engine and native output controls.
+- Native ROI on all five backends; filtered/fast CPU scaling; Wayland multi-stream
+  consent and separate cursor metadata; SCK sourceRect and dirty-rectangle counts.
+- Metadata-only sharing diagnostics, per-native-output/stream counters,
+  optional view-only isolated helper and independent native/sharing rate controls.
+- DXGI ABI 5, portal ABI 3 and new ScreenCaptureKit bridge entry points.
+- Native qualification remains outstanding; see [capture engine](docs/CAPTURE_ENGINE.md).
+
 ## Unreleased
 
 Protocol 15: estimated delta/full selection by default (exact and full-only

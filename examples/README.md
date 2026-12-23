@@ -70,3 +70,10 @@ no native injection or network connection. Select First display, Open second
 window, or Entire desktop. Close the secondary window to leave the root session
 active. See [Multiple interactive windows](../docs/QUICKSTART.md#multiple-interactive-windows)
 for the same integration with any established transport.
+
+### Autonomous capture engine
+
+`capture_engine.lpr` opens independent view-only source workers and reports
+sample metadata without saving pixels or creating a network connection. Example:
+`capture_engine x11 1 2` (adjust indices to the actual authorized desktop).
+See [Capture engine](../docs/CAPTURE_ENGINE.md).

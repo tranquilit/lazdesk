@@ -14,6 +14,7 @@
 #include "../common/kvm_pixels.h"
 #include "../common/kvm_desktop_merge.h"
 #include "../common/kvm_rgb_scale.h"
+#include "../common/kvm_capture_stats.h"
 using Microsoft::WRL::ComPtr;
 #ifdef KVM_STATIC_BUILD
 #define API extern "C"
@@ -49,7 +50,7 @@ struct Capture
   DxgiBuffer<RECT> dirty, damage, assembled_damage;
   DxgiBuffer<DXGI_OUTDUPL_MOVE_RECT> moved;
   bool valid = false, rgb_valid = false, separate_cursor = true;
-  bool rgb_changed = false, rgb_partial = false;
+  bool rgb_changed = false, rgb_partial = false, fast_scaling = false;
   bool virtual_desktop = false, assembled_complete = false;
   KvmDesktopRect desktop{};
   DxgiOutputs<std::unique_ptr<Capture>> outputs;
@@ -58,6 +59,11 @@ struct Capture
   int assembled_w = 0, assembled_h = 0;
   int rgb_w = 0, rgb_h = 0;
   unsigned rgb_rotation = 0;
+  uint64_t native_time_ns = 0,observations=0,converted=0,skipped=0;
+  bool protected_masked = false;
+  uint32_t roi_x=0, roi_y=0, roi_w=0, roi_h=0;
+  ComPtr<ID3D11Texture2D> roi_staging;
+  uint32_t roi_stage_w=0, roi_stage_h=0;
 };
 static void message(char *out, int cap, const char *text, HRESULT hr = S_OK)
 {
@@ -88,7 +94,7 @@ API int kvm_dxgi_desktop_available()
 }
 API int kvm_dxgi_abi()
 {
-  return 3;
+  return 5;
 }
 API void kvm_dxgi_close(void *handle)
 {
@@ -170,7 +176,7 @@ static int open_output(uintptr_t monitor, void **out, char *error, int cap)
   {
     message(error, cap, "Desktop duplication unavailable for selected monitor", hr);
     delete c;
-    return -1;
+    return hr == E_ACCESSDENIED ? -4 : (hr == E_NOINTERFACE || hr == DXGI_ERROR_UNSUPPORTED) ? -3 : -1;
   }
   const auto &d = c->description;
   if (!kvm_dimensions(d.ModeDesc.Width, d.ModeDesc.Height) ||
@@ -279,6 +285,112 @@ static int allocation_failed(Capture *c, char *error, int cap)
   message(error, cap, "DXGI buffer allocation failed");
   return -1;
 }
+static unsigned output_rotation(const Capture *c)
+{
+  switch (c->description.Rotation) {
+    case DXGI_MODE_ROTATION_ROTATE90: return 1;
+    case DXGI_MODE_ROTATION_ROTATE180: return 2;
+    case DXGI_MODE_ROTATION_ROTATE270: return 3;
+    default: return 0;
+  }
+}
+// ROI keeps only the requested rectangle in the CPU-visible staging texture.
+// Duplication still authorizes/acquires the whole physical DXGI output.
+static void set_fast_scaling(Capture *c,bool fast) {
+  c->fast_scaling=fast; c->rgb_valid=false;
+  for (auto &out:c->outputs) if (out) set_fast_scaling(out.get(),fast);
+}
+API int kvm_dxgi_scaling(void *handle,int fast) {
+  Capture *c=static_cast<Capture*>(handle);
+  if (!c || (fast!=0 && fast!=1)) return -1;
+  set_fast_scaling(c,fast!=0); return 0;
+}
+API int kvm_dxgi_region(void *handle, uint32_t x, uint32_t y, uint32_t w, uint32_t h)
+{
+  auto *c=static_cast<Capture *>(handle);
+  if (!c || c->virtual_desktop || c->valid) return -1;
+  const RECT &bounds=c->output.DesktopCoordinates;
+  const int64_t dw=(int64_t)bounds.right-bounds.left,dh=(int64_t)bounds.bottom-bounds.top;
+  if (dw<1 || dh<1 || !w || !h || (uint64_t)x+w>(uint64_t)dw ||
+      (uint64_t)y+h>(uint64_t)dh) return -1;
+  c->roi_x=x; c->roi_y=y; c->roi_w=w; c->roi_h=h;
+  c->staging.Reset(); // do not retain the full-size CPU staging resource
+  return 0;
+}
+
+static int read_roi(Capture *c,int w,int h,char *error,int cap)
+{
+  c->rgb_partial=false;
+  c->rgb_changed=false;
+  const unsigned rot=output_rotation(c);
+  DXGI_OUTDUPL_FRAME_INFO info{};
+  ComPtr<IDXGIResource> resource;
+  FrameLease lease(c->duplication.Get());
+  HRESULT hr=c->duplication->AcquireNextFrame(0,&info,&resource);
+  if (hr==E_ACCESSDENIED) return -4;
+  if (hr==DXGI_ERROR_ACCESS_LOST || hr==DXGI_ERROR_DEVICE_REMOVED) return -2;
+  if (hr!=DXGI_ERROR_WAIT_TIMEOUT && FAILED(hr)) return -1;
+  if (SUCCEEDED(hr)) {
+    lease.held=true;
+    if (info.LastPresentTime.QuadPart && info.AccumulatedFrames>1)
+      c->skipped+=info.AccumulatedFrames-1;
+    if (info.LastMouseUpdateTime.QuadPart) c->separate_cursor=info.PointerPosition.Visible!=FALSE;
+    if (!c->valid || info.LastPresentTime.QuadPart) {
+      ComPtr<ID3D11Texture2D> texture;
+      if (FAILED(resource.As(&texture))) return -1;
+      D3D11_TEXTURE2D_DESC td{};
+      texture->GetDesc(&td);
+      uint32_t cx,cy,cw,ch;
+      const RECT &bounds=c->output.DesktopCoordinates;
+      if (td.Format!=DXGI_FORMAT_B8G8R8A8_UNORM ||
+          !kvm_dimensions(td.Width,td.Height) ||
+          ((rot&1)?td.Height:td.Width)!=(uint64_t)((int64_t)bounds.right-bounds.left) ||
+          ((rot&1)?td.Width:td.Height)!=(uint64_t)((int64_t)bounds.bottom-bounds.top) ||
+          !kvm_rotated_roi(td.Width,td.Height,rot,c->roi_x,c->roi_y,c->roi_w,c->roi_h,
+                           &cx,&cy,&cw,&ch)) return -2;
+      if (!c->roi_staging || c->roi_stage_w!=cw || c->roi_stage_h!=ch) {
+        td.Width=cw; td.Height=ch; td.Usage=D3D11_USAGE_STAGING; td.BindFlags=0;
+        td.CPUAccessFlags=D3D11_CPU_ACCESS_READ; td.MiscFlags=0;
+        if (FAILED(c->device->CreateTexture2D(&td,nullptr,&c->roi_staging))) return -1;
+        c->roi_stage_w=cw; c->roi_stage_h=ch;
+      }
+      D3D11_BOX box{cx,cy,0,cx+cw,cy+ch,1};
+      c->context->CopySubresourceRegion(c->roi_staging.Get(),0,0,0,0,texture.Get(),0,&box);
+      D3D11_MAPPED_SUBRESOURCE map{};
+      MapLease mapping(c->context.Get(),c->roi_staging.Get());
+      if (FAILED(c->context->Map(c->roi_staging.Get(),0,D3D11_MAP_READ,0,&map))) return -1;
+      mapping.held=true;
+      if (!map.pData || map.RowPitch<cw*4 || !c->pixels.resize((size_t)cw*ch*4))
+        return allocation_failed(c,error,cap);
+      for (uint32_t row=0;row<ch;++row)
+        std::memcpy(c->pixels.data()+(size_t)row*cw*4,
+                    (const uint8_t *)map.pData+(size_t)row*map.RowPitch,(size_t)cw*4);
+      c->valid=true;
+      c->rgb_valid=false;
+      c->protected_masked=info.ProtectedContentMaskedOut!=FALSE;
+      LARGE_INTEGER freq{};
+      if (info.LastPresentTime.QuadPart>0 && QueryPerformanceFrequency(&freq) && freq.QuadPart>0) {
+        uint64_t value=(uint64_t)info.LastPresentTime.QuadPart, rate=(uint64_t)freq.QuadPart;
+        c->native_time_ns=(value/rate)*1000000000ULL+(value%rate)*1000000000ULL/rate;
+      }
+    }
+  }
+  if (!c->valid) return 0;
+  if (!c->rgb_valid || c->rgb_w!=w || c->rgb_h!=h) {
+    if (!c->rgb_pixels.resize((size_t)w*h*3)) return allocation_failed(c,error,cap);
+    uint32_t sw=c->roi_stage_w, sh=c->roi_stage_h;
+    bool scaled=(uint32_t)w!=((rot&1)?sh:sw) || (uint32_t)h!=((rot&1)?sw:sh);
+    if (!(scaled && !c->fast_scaling ?
+      kvm_rgb_bilinear_bgra(c->pixels.data(),c->pixels.size(),sw*4,sw,sh,rot,
+        c->rgb_pixels.data(),c->rgb_pixels.size(),w,h) :
+      kvm_pixels_rgb(c->pixels.data(),c->pixels.size(),0,(int32_t)sw*4,sw,sh,
+        0,0,sw,sh,rot,0,c->rgb_pixels.data(),c->rgb_pixels.size(),w,h)))
+      return -1;
+    c->rgb_w=w; c->rgb_h=h; c->rgb_valid=true; c->rgb_changed=true;
+  }
+  return 1;
+}
+
 // -2 = desktop/access lost (caller must close/reopen), -1 = other failure.
 static int read_output(void *handle, uint8_t *rgb, size_t capacity, int w, int h, char *error,
                        int cap, bool copy_result)
@@ -289,6 +401,14 @@ static int read_output(void *handle, uint8_t *rgb, size_t capacity, int w, int h
     return -1;
   if (!kvm_dxgi_desktop_available())
     return -2;
+  if (c->roi_w) {
+    int r=read_roi(c,w,h,error,cap);
+    if (r==1) {
+      ++c->observations; if (c->rgb_changed) ++c->converted;
+      if (copy_result) std::memcpy(rgb,c->rgb_pixels.data(),c->rgb_pixels.size());
+    }
+    return r;
+  }
   {
     c->rgb_changed = false;
     c->rgb_partial = false;
@@ -297,7 +417,8 @@ static int read_output(void *handle, uint8_t *rgb, size_t capacity, int w, int h
     ComPtr<IDXGIResource> resource;
     FrameLease lease(c->duplication.Get());
     HRESULT hr = c->duplication->AcquireNextFrame(0, &info, &resource);
-    if (hr == DXGI_ERROR_ACCESS_LOST || hr == DXGI_ERROR_DEVICE_REMOVED || hr == E_ACCESSDENIED)
+    if (hr == E_ACCESSDENIED) return -4;
+    if (hr == DXGI_ERROR_ACCESS_LOST || hr == DXGI_ERROR_DEVICE_REMOVED)
       return -2;
     if (hr != DXGI_ERROR_WAIT_TIMEOUT && FAILED(hr))
     {
@@ -307,6 +428,19 @@ static int read_output(void *handle, uint8_t *rgb, size_t capacity, int w, int h
     if (SUCCEEDED(hr))
     {
       lease.held = true;
+      if (info.LastPresentTime.QuadPart > 0)
+      {
+        if (info.AccumulatedFrames>1) c->skipped+=info.AccumulatedFrames-1;
+        LARGE_INTEGER freq{};
+        if (QueryPerformanceFrequency(&freq) && freq.QuadPart > 0)
+        {
+          uint64_t value = (uint64_t)info.LastPresentTime.QuadPart;
+          uint64_t rate = (uint64_t)freq.QuadPart;
+          c->native_time_ns = (value / rate) * 1000000000ULL +
+              ((value % rate) * 1000000000ULL) / rate;
+        }
+        c->protected_masked = info.ProtectedContentMaskedOut != FALSE;
+      }
       if (info.LastMouseUpdateTime.QuadPart)
         c->separate_cursor = info.PointerPosition.Visible != FALSE;
       if (!c->valid || info.LastPresentTime.QuadPart)
@@ -414,7 +548,7 @@ static int read_output(void *handle, uint8_t *rgb, size_t capacity, int w, int h
       // Native resolution: exact BGRA->RGB conversion. At reduced sizes,
       // use smooth bilinear filtering.
       const bool scaled = (UINT)w != ((rot & 1) ? sh : sw) || (UINT)h != ((rot & 1) ? sw : sh);
-      const bool ok = scaled
+      const bool ok = scaled && !c->fast_scaling
                         ? kvm_rgb_bilinear_bgra(c->pixels.data(), c->pixels.size(), sw * 4, sw, sh,
                                                 rot, c->rgb_pixels.data(), c->rgb_pixels.size(),
                                                 (uint32_t)w, (uint32_t)h) != 0
@@ -437,6 +571,7 @@ static int read_output(void *handle, uint8_t *rgb, size_t capacity, int w, int h
     // needs reconversion and cannot leave a trail at the old cursor position.
     if (copy_result)
       std::memcpy(rgb, c->rgb_pixels.data(), c->rgb_pixels.size());
+    ++c->observations; if (c->rgb_changed) ++c->converted;
     return 1;
   }
 }
@@ -488,8 +623,9 @@ API int kvm_dxgi_open(uintptr_t monitor, void **out, char *error, int cap)
     for (HMONITOR monitor_id : monitors)
     {
       void *output = nullptr;
-      if (open_output(reinterpret_cast<uintptr_t>(monitor_id), &output, error, cap) != 0)
-        return -1; // strict: no silently missing monitor (auto can fall back to GDI)
+      const int status = open_output(reinterpret_cast<uintptr_t>(monitor_id), &output, error, cap);
+      if (status != 0)
+        return status; // strict: no silently missing monitor (auto can fall back to GDI)
       auto child = std::unique_ptr<Capture>(static_cast<Capture *>(output));
       const RECT &r = child->output.DesktopCoordinates;
       KvmDesktopRect projected{};
@@ -686,7 +822,37 @@ API int kvm_dxgi_last_damage(void *handle, int32_t *rects, int capacity)
   return (int)areas.size();
 }
 
-// Keep the original ABI and return semantics for older clients.
+// Source-local monotonic QPC timestamp and OS protected-content mask status.
+API int kvm_dxgi_stats(void *handle,KvmCaptureSourceMetrics *out,int cap) {
+  auto *c=static_cast<Capture*>(handle);
+  if (!c || !out || cap<1) return -1;
+  auto write=[&](const Capture *q,int i) {
+    out[i]={static_cast<uint64_t>(reinterpret_cast<uintptr_t>(q->output.Monitor)),
+      static_cast<uint32_t>(q->rgb_w),static_cast<uint32_t>(q->rgb_h),
+      q->observations,q->converted,q->skipped,q->native_time_ns,1};
+  };
+  if (!c->virtual_desktop) { write(c,0); return 1; }
+  if (c->outputs.size()>(size_t)cap) return -1;
+  int i=0; for (const auto &q:c->outputs) write(q.get(),i++);
+  return i;
+}
+
+API int kvm_dxgi_metadata(void *handle, uint64_t *time_ns, int *masked)
+{
+  const auto *c = static_cast<Capture *>(handle);
+  if (!c || !time_ns || !masked) return -1;
+  *time_ns = c->native_time_ns;
+  *masked = c->protected_masked;
+  if (c->virtual_desktop)
+    for (const auto &out : c->outputs)
+    {
+      if (out->native_time_ns > *time_ns) *time_ns = out->native_time_ns;
+      if (out->protected_masked) *masked = 1;
+    }
+  return 0;
+}
+
+// Keep the original entry point for callers that do not need cached reads.
 API int kvm_dxgi_read(void *handle, uint8_t *rgb, size_t capacity, int w, int h,
                       char *error, int cap)
 {
