@@ -10,7 +10,7 @@ jobs:
           repository: synopse/mORMot2
           ref: 883701d6ac32a7d4394298538bcc5638abc50e49
           path: .dependencies/mormot2
-      - run: sudo apt-get update && sudo apt-get install -y fp-compiler fp-units-fcl fp-units-net fp-units-misc lazarus libgtk2.0-dev libx11-dev libturbojpeg0-dev libssl-dev libglib2.0-dev libpipewire-0.3-dev libspa-0.2-dev
+      - run: sudo apt-get update && sudo apt-get install -y fp-compiler fp-units-fcl fp-units-net fp-units-misc lazarus libgtk2.0-dev libx11-dev libturbojpeg0-dev libssl-dev libglib2.0-dev libpipewire-0.3-dev libspa-0.2-dev libxtst6 xvfb
       - run: python3 tools/check_sources.py --mormot .dependencies/mormot2
       - run: python3 -m unittest discover -s tests -p 'test_*.py'
       - run: python3 tools/build.py session
@@ -19,6 +19,7 @@ jobs:
       - run: g++ -std=c++17 -O2 -Wall -Wextra -Werror tests/test_dxgi_status.cpp -o build/test_dxgi_status && build/test_dxgi_status
       - run: sh native/linux/build.sh build/portal
       - run: python3 tools/build.py portal
+      - run: python3 tools/build.py native-x11
       - run: python3 tools/build.py capture-helper
       - run: python3 tools/build.py session-x11
       - run: python3 tools/build_turbojpeg.py --turbojpeg-archive /usr/lib/x86_64-linux-gnu/libturbojpeg.a

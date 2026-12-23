@@ -60,6 +60,28 @@ def test_portal():
     run([out])
 
 
+def test_native_x11():
+    if sys.platform != 'linux':
+        raise SystemExit('Linux only')
+    xvfb=executable('Xvfb')
+    exe=compile_program(ROOT/'tests/test_native_x11.lpr')
+    # A private server: never draw on, or inject into, the developer's desktop.
+    read,write=os.pipe()
+    server=subprocess.Popen([xvfb,'-displayfd',str(write),'-screen','0','1920x1080x24',
+                             '-nolisten','tcp'],pass_fds=[write],stderr=subprocess.DEVNULL)
+    try:
+        os.close(write)
+        with os.fdopen(read) as f: number=f.readline().strip()
+        if not number: raise RuntimeError('Xvfb did not start')
+        env=os.environ.copy()
+        env['DISPLAY']=':'+number
+        for name in ('XDG_SESSION_TYPE','WAYLAND_DISPLAY','XAUTHORITY'): env.pop(name,None)
+        run([exe],env=env)
+    finally:
+        server.terminate()
+        server.wait()
+
+
 def test():
     native()
     run([compile_program(ROOT/'tests/test_bgrx_convert.lpr')])
@@ -157,13 +179,14 @@ def ide(mormot, target):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('target',choices=['test','examples-smoke','apps','examples-ide','network','network-smoke','session','session-x11','capture-helper','native','portal'])
+    ap.add_argument('target',choices=['test','examples-smoke','apps','examples-ide','network','network-smoke','session','session-x11','capture-helper','native','portal','native-x11'])
     ap.add_argument('--mormot',type=lambda x:Path(x).resolve())
     args=ap.parse_args()
     if args.target=='capture-helper':
         compile_program(ROOT/'applications/capturehelper/LazDeskCaptureHelper.lpr')
     elif args.target=='native': native()
     elif args.target=='portal': test_portal()
+    elif args.target=='native-x11': test_native_x11()
     elif args.target=='test': test()
     elif args.target=='examples-smoke':
         with tempfile.TemporaryDirectory() as d:
