@@ -1,8 +1,8 @@
 # Streaming and diagnostics
 
-Build the host and viewer together. The envelope is version **15** and the
-WebSocket subprotocol is `lazdesk-15`. Version 14 is incompatible: it used
-presentation ACKs and a shorter stream-state body. Use `cthreads` first on Unix.
+Build the host and viewer together. The envelope is version **16** and the
+WebSocket subprotocol is `lazdesk-16`. Version 15 is incompatible: it has no
+update moving pixels already shown. Use `cthreads` first on Unix.
 
 ## Minimal setup
 
@@ -18,6 +18,7 @@ O.JpegThreads := 3;
 O.MaxFramesInFlight := 8;
 O.DeltaPolicy := ldpEstimated;
 O.DeltaEstimatePercent := 80;
+O.ScrollCopy := True;        // default: copy scrolled pixels in the viewer
 O.MaxVideoAgeMs := 250;
 // O.VideoKbps := 12000;       // optional per-peer 12 Mbit/s payload cap
 Sharing := TLdSharing.Create(O);
@@ -220,6 +221,15 @@ for P in Peers do
     ' B, awaiting progress ', P.InFlightBytes, ' B');
 ```
 
+The window is a ceiling. Each peer also has a queue limit in time: once a
+first large image has been acknowledged, the host knows the rate at which this
+viewer absorbs video, and admits the next image only when the bodies ahead of
+it need less than 40 ms to leave. Three large images no longer wait one behind
+the other on a slow link, small updates still use the whole window, and a long
+round trip alone does not reduce it. `P.DeliveryKbps` is the measured rate (0:
+not yet known), `P.QueueDelayMs` the estimated wait and `P.EffectiveWindow` the
+number of bodies currently allowed.
+
 Declare `O: TLdOptions`, `Peers: TLdPeers` and `P: TLdPeerInfo`. Lowering the
 limit stops new admission until prior work drains. The viewer reports the
 effective window in `Viewer.StreamInfo.MaxFramesInFlight`. During a shrink
@@ -294,14 +304,19 @@ replace black regions with previous desktop contents.
   They must exactly cover the surface with no overlap. If the set exceeds
   its serialized bound or cannot encode, the planner falls back to one JPEG.
   This changes the complete-frame representation, not the renderer geometry.
-- The display-aligned tile strategy from protocol 14 remains the default.
-  Dense adjacent changes are coalesced within disjoint display/gap partitions,
-  and sparse tiles are combined within 128 patches and the byte limit.
+- One or several displays follow the same tile strategy. The surface is split
+  into disjoint display and gap areas (a single one for one display, an opaque
+  or an overlapping layout). Dense adjacent changes are coalesced within each
+  area, sparse tiles are combined within 128 patches and the byte limit. Only
+  what a viewer lacks is encoded, when it needs it, then shared with others.
+- With `ldpEstimated`, changes covering `DeltaEstimatePercent` of the surface go
+  directly to a complete image. So does, for eight images, an area which has
+  just proved as large as the complete image, as when a page scrolls.
   `ldpEstimated` uses the last real serialized complete image size,
   multiplied by `DeltaEstimatePercent` (default 80%). A delta below that
   threshold avoids producing a full image just for comparison. A forced
-  baseline, missing estimate or rejected candidate encodes the complete image
-  and recalibrates the estimate. If the full image is already available for
+  baseline, missing estimate or larger candidate encodes the complete image,
+  recalibrates the estimate and keeps the smaller of the two. If the full image is already available for
   another peer, use the exact comparison at no additional cost. Setting
   `ldpExact` always compares the two actual serialized bodies;
   `ldpFullOnly` (or `EnableDelta=False`) disables tile deltas.
@@ -310,7 +325,14 @@ replace black regions with previous desktop contents.
   be wrong on rapidly changing content. Use the exact policy for validation.
 - DXGI damage and move destinations constrain comparisons only when their
   base matches the last processed sample. Dropped samples safely fall back
-  to pixel comparison. There is no remote copy or scroll command yet.
+  to pixel comparison.
+- With `ScrollCopy` (the default), a vertical scroll is found by comparing
+  pixels, whatever the capture backend. The viewer copies the rows it already
+  shows and receives only what appeared or did not follow, such as a scroll
+  bar or an embedded cursor. Copied rows are verified byte by byte. One
+  distance is searched per image; horizontal scrolling, dragged windows and
+  resampled content use ordinary regions. The copy starts from the image just
+  before the scroll: a viewer showing an older one gets an ordinary update.
 
 ### Per-peer pacing and freshness
 
@@ -326,10 +348,8 @@ make progress. Never discard arbitrary deltas with a wire dependency or
 partly transmitted TCP data. A very low cap may need reduced resolution or
 JPEG quality to fit the existing 15-second transfer/assembly timeouts.
 
-`Adaptive=True` keeps the common FPS regulation and can reduce a particular
-peer's effective frame window when its ACK delay grows substantially above
-its measured RTT. A fast peer remains independent. This is a conservative
-queue-delay heuristic, not a bandwidth estimator or an automatic quality/
+`Adaptive=True` adds the common FPS regulation. The queue limit described above
+applies to each peer with or without it. Neither is an automatic quality or
 resolution controller. The underlying WebSocket is ordered reliable TCP:
 head-of-line blocking, native capture limits, JPEG CPU and network capacity
 still prevent a guaranteed 60 FPS.
@@ -443,9 +463,9 @@ See [memory_session](../examples/memory_session.lpr) for a runnable example.
 | `Sharing.CaptureBackend`, `Sharing.DesktopAccess.BackendFallback` | Actual capture engine and reason for fallback. In auto mode a missing bridge, unavailable API or failed duplication can select GDI. Force `dxgi` to investigate without fallback |
 | `Sharing.DesktopAccess`, `Sharing.WorkerMetrics` | Last decision, native timestamp and diagnostics, pending capture, guard polls, `CaptureInterval`, `SupersededCaptures` and worker-side timings |
 | `Sharing.Options`, `Sharing.StreamInfo`, `Viewer.StreamInfo` | Requested settings and effective stream settings. Check `Available` first. `EffectiveFPS` is a limit, not measured output |
-| `Sharing.Peers`, `Sharing.ControllerID` | Peer ID, permissions, consent, epoch, last activity, acknowledged and presented sequences, `EffectiveWindow`, subscription mask, retained bytes, `RateLimited`, `StaleDrops`, transfer and ACK timings |
+| `Sharing.Peers`, `Sharing.ControllerID` | Peer ID, permissions, consent, epoch, last activity, acknowledged and presented sequences, `EffectiveWindow`, `QueueDelayMs`, `DeliveryKbps`, subscription mask, retained bytes, `RateLimited`, `StaleDrops`, transfer and ACK timings |
 | `Sharing.Metrics` | Capture/request/poll intervals; `EncoderQueueTime`, `EncoderWorkTime`, `EncodingJobs`, `SupersededEncodingJobs`, `CancelledEncodingJobs`, `DeltaPlanTime`, `EncodeTime`, `FullSizeEstimate`, `AvoidedFullEncodes`, actual `DeltaBytesSaved` vs `EstimatedDeltaBytesSaved`, `StaleVideoDrops`, `ParallelFullFrames`, `DisplayFrames` |
-| `Sharing.TileMetrics` | `PartitionGroups` (includes uncovered regions; 0 = legacy grid), `GridTiles`, `GroupedRegionsEncoded`, `GroupedRegionsReused`, `MultiScreenDeltaCandidates`, `MultiScreenFullFallbacks`, encoded/skipped tiles and retained bytes |
+| `Sharing.TileMetrics` | `PartitionGroups` (includes uncovered regions; 1 = single area), `GridTiles`, `GroupedRegionsEncoded`, `GroupedRegionsReused`, `DeltaCandidates`, `DenseFallbacks` (area too large), `FullFallbacks` (too many bytes), `ScrolledImages`, encoded/skipped tiles and retained bytes |
 | `Viewer.Metrics`, `Viewer.DecodePending`, `Viewer.DisplayedSequence` | `AppliedFrames` (composition), `CoalescedFrames` (worker presentation skips), `SubmittedFrames` (sink handoff), `PresentedFrames` (renderer acceptance), `PresentationLagTime` (composition ACK to confirmation on viewer), `FeedbackRetries`, assembly/decode times and sequence |
 
 Subtract two snapshots of `Viewer.Metrics.PresentedFrames` and divide by

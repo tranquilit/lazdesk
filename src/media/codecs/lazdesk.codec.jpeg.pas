@@ -36,6 +36,7 @@ implementation
 
 uses
   SysUtils,
+  Math,
   Classes,
   SyncObjs,
   FPImage,
@@ -47,6 +48,10 @@ uses
   kvm_turbojpeg,
   kvm_turbojpeg_decode,
   kvm_jpeg_guard;
+
+const
+  /// About 200 us of encoding, several times the cost of waking a thread.
+  MinWorkerPixels = 32768;
 
 type
   // One workspace per encoder/worker. Never share mutable FCL state.
@@ -452,12 +457,12 @@ begin
   N := Length(Regions);
   if N = 0 then
     Exit(lsOk);
-  Workers := fThreads - 1;
-  // Only dispatch when each thread has at least two rectangles to process.
-  if Workers > N div 2 - 1 then
-    Workers := N div 2 - 1;
-  if Workers < 0 then
-    Workers := 0;
+  // One worker per extra region, unless the work is too small to be worth
+  // waking a thread. Two or three large regions must be shared too: they are
+  // the strips of a parallel full image and the screens of a batch.
+  Workers := Min(fThreads - 1, N - 1);
+  if Workers > TotalArea div MinWorkerPixels then
+    Workers := TotalArea div MinWorkerPixels;
   while Length(fWorkers) < Workers do
   begin
     I := Length(fWorkers);

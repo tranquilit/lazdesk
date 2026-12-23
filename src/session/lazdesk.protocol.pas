@@ -17,7 +17,8 @@ type
     mkClipboardRead, mkClipboardWrite, mkClipboardReply, mkFrameAck, mkClose, mkDelta, mkCursor,
     mkTextRequest, mkTextReceipt, mkFrameNack, mkVideoFragment, mkVideoProgress,
     mkDesktopEpoch, mkDisplayLayout, mkControlRequest, mkControlState,
-    mkShortcutRequest, mkShortcutReceipt, mkStreamState, mkPing, mkPong, mkFramePresented, mkFrameSet, mkDisplayFrame, mkDisplaySubscription);
+    mkShortcutRequest, mkShortcutReceipt, mkStreamState, mkPing, mkPong, mkFramePresented, mkFrameSet, mkDisplayFrame, mkDisplaySubscription,
+    mkMoveDelta);
 
   /// Public stream settings only. No desktop identifiers, credentials or other peers.
   TLdStreamInfo = record

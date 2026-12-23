@@ -45,7 +45,7 @@ within one logical ordered connection. The CPU path still captures one
 authorized desktop and crops it; there is no GPU encoder. Subscriptions are
 delivery preferences, not authorization.
 
-The wire envelope is version **15**, WebSocket subprotocol `lazdesk-15`,
+The wire envelope is version **16**, WebSocket subprotocol `lazdesk-16`,
 route `/lazdesk`. Rebuild both endpoints. In addition to protocol 14 messages,
 `mkFramePresented` confirms renderer acceptance, `mkFrameSet` represents a
 complete partition of JPEG regions, `mkDisplayFrame` carries absolute
@@ -53,7 +53,11 @@ display rectangles, and `mkDisplaySubscription` selects delivery IDs for an
 epoch. For the two absolute body types, the delta-shaped serialization has a
 zero base; ordinary deltas still strictly require a nonzero base. Complete
 sets must cover the entire surface exactly and display patches must match
-distinct authorized display bounds. The stream state has a 22-byte body:
+distinct authorized display bounds. `mkMoveDelta` is a delta body, possibly
+without patches, followed by 1–128 ordered moves (count, then target x, y, w, h
+and source x, y, all u32). The viewer copies those rectangles inside its base
+image before applying the patches; both rectangles must fit the surface and
+their total area cannot exceed it. The stream state has a 22-byte body:
 status, flags, FPS, effective FPS, quality, threads, tile size (u32), window,
 delta policy, estimate percentage, video kbps (u32), max age (u32), reserved
 byte. Window limits are 1–16 logical bodies, 16 MiB retained compressed bytes

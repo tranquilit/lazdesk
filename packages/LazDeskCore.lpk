@@ -93,6 +93,10 @@
         <UnitName Value="lazdesk.renderer.ppm" />
       </Item>
       <Item>
+        <Filename Value="../src/media/processing/lazdesk.scroll.pas" />
+        <UnitName Value="lazdesk.scroll" />
+      </Item>
+      <Item>
         <Filename Value="../src/core/lazdesk.security.pas" />
         <UnitName Value="lazdesk.security" />
       </Item>

@@ -46,6 +46,8 @@ type
     ID, LastSeen, LastAckSequence, LastPresentedSequence, Epoch: QWord;
     InFlightBytes: Integer; // payload awaiting fragment progress
     FramesInFlight, BufferedVideoBytes, EffectiveWindow: Integer;
+    /// Estimated wait of the next image, and measured rate (0: not yet known).
+    QueueDelayMs, DeliveryKbps: QWord;
     LastScheduledSequence, SubscriptionMask: QWord;
     SubscribedDisplays: Boolean;
     Metrics: TLdPeerMetrics;
@@ -129,7 +131,6 @@ type
     procedure Invalidate(const Reason: string; StopCapture: Boolean = True);
     procedure Handle(P: TLdSharePeer; const Msg: TLdMessage);
     procedure ReadPeer(P: TLdSharePeer; AllowOperations: Boolean = True);
-    function PeerWindow(P: TLdSharePeer): Integer;
     procedure ProbePeer(P: TLdSharePeer);
     procedure FlushPeer(P: TLdSharePeer);
     procedure PlanVideo(NowMs: QWord);
@@ -474,22 +475,6 @@ begin
   Inc(fMetrics.Suspensions);
   Invalidate('temporary desktop interruption');
   fSourceLayout := Default(TLdDisplayLayout);
-end;
-
-function TLdSharing.PeerWindow(P: TLdSharePeer): Integer;
-var
-  N: TLdNetworkMetrics;
-  Rtt: QWord;
-begin
-  Result := fOptions.MaxFramesInFlight;
-  if not fOptions.Adaptive then Exit;
-  N := P.Network.Snapshot(GetTickCount64,Ord(P.Probe.Pending),True);
-  if N.RoundTripTime.Count = 0 then Exit;
-  Rtt := N.RoundTripTime.LastMs;
-  if (P.FeedbackMs > Rtt+80) then
-    // Keep approximately a bandwidth-delay product of frames, not a long
-    // queue of stale desktop states. A fast peer remains independent.
-    Result := Min(Result,Max(1,Integer(((Min(Rtt,QWord(1000))+40)*fEffectiveFPS+999) div 1000)+1));
 end;
 
 procedure TLdSharing.AdjustRate(NowMs: QWord);
@@ -1171,7 +1156,9 @@ begin
     Result[I].SubscribedDisplays := fPeers[I].SubscribedDisplays;
     Result[I].SubscriptionMask := fPeers[I].SubscriptionMask;
     Result[I].BufferedVideoBytes := fPeers[I].BufferedBytes;
-    Result[I].EffectiveWindow := PeerWindow(fPeers[I]);
+    Result[I].EffectiveWindow := fPeers[I].Window(fOptions.MaxFramesInFlight,NowMs);
+    Result[I].QueueDelayMs := fPeers[I].QueueDelay(NowMs);
+    Result[I].DeliveryKbps := Round(fPeers[I].Delivery.BytesPerMs*8);
     Result[I].WaitingAck := fPeers[I].FlightCount > 0;
     Result[I].Identity := fPeers[I].Identity;
     Result[I].AuditFile := fPeers[I].Audit.FileName;
@@ -1327,6 +1314,7 @@ begin
           begin
             P.Network.Reply(ReceivedAt, RttMs);
             fNetwork.Reply(ReceivedAt, RttMs);
+            P.Delivery.Probed(RttMs, P.ProbeIdle);
           end;
         end;
       end;
@@ -1366,7 +1354,7 @@ begin
           if (P.FlightCount = 0) or (Seq <> P.Flights[0].Transfer.Sequence) or
              not VideoTransferComplete(P.Flights[0].Transfer) or
              (P.Recovering and (Msg.Kind = mkFrameAck) and
-              (P.Flights[0].Transfer.Kind = mkDelta)) then
+              (P.Flights[0].Transfer.Kind in [mkDelta,mkMoveDelta])) then
             P.Dead := True
           else
           begin
@@ -1399,7 +1387,7 @@ begin
             // Drain the broken dependency chain. A full frame already in the
             // queue can repair it. Otherwise the next schedule starts with JPEG.
             P.Recovering := Msg.Kind = mkFrameNack;
-            P.RetireFirst;
+            P.AcknowledgeFirst(P.FeedbackAt);
           end;
       end;
     mkDisplaySubscription:
@@ -1589,6 +1577,7 @@ begin
   if S = lsOk then
   begin
     P.Probe.Sent(NowMs);
+    P.ProbeIdle := P.FlightCount = 0;
     P.Network.PingSent;
     fNetwork.PingSent;
   end
@@ -1752,8 +1741,9 @@ begin
   else
   begin
     Inc(fMetrics.DeltaFrames);
-    if fPlanStats.PartitionGroups>0 then Inc(fMetrics.MultiScreenDeltaFrames);
+    if fPlanStats.PartitionGroups>1 then Inc(fMetrics.MultiScreenDeltaFrames);
     Inc(P.Metrics.DeltaFrames);
+    if Kind=mkMoveDelta then Inc(fMetrics.MoveFrames);
   end;
   P.LastScheduled := Seq;
   P.Flights[P.FlightCount].StartedAt := GetTickCount64;
@@ -1798,11 +1788,11 @@ var
       I := IndexOf(C.Target.ID);
       if I < 0 then Continue;
       P := fPeers[I];
-      if not P.CanSchedule(PeerWindow(P)) or (P.Epoch <> fEpoch) or
+      if not P.CanSchedule(fOptions.MaxFramesInFlight,NowMs) or (P.Epoch <> fEpoch) or
         (P.LayoutEpoch <> fEpoch) or (P.LastScheduled >= R.Seq) then Continue;
       Reference := P.Base;
       if P.FlightCount > 0 then Reference := P.LastScheduled;
-      if (C.Kind = mkDelta) and (Reference <> C.Target.Reference) then Continue;
+      if (C.Kind in [mkDelta,mkMoveDelta]) and (Reference <> C.Target.Reference) then Continue;
       if (C.Kind = mkDisplayFrame) and
         ((C.Target.SubscriptionRevision <> P.SubscriptionRevision) or
          (Reference <> C.Target.Reference)) then Continue;
@@ -1849,7 +1839,7 @@ begin
     J.Options := fOptions;
     Independent := fOptions.IndependentDisplays and IndependentLayout(fLayout);
     for P in fPeers do
-      if P.CanSchedule(PeerWindow(P)) and (P.Epoch = fEpoch) and
+      if P.CanSchedule(fOptions.MaxFramesInFlight,NowMs) and (P.Epoch = fEpoch) and
         (P.LayoutEpoch = fEpoch) and (P.LastScheduled < J.Frame.Info.Sequence) then
       begin
         Mask := 0;
@@ -2217,16 +2207,16 @@ begin
         for P in fPeers do ReadPeer(P);
         for I := High(fPeers) downto 0 do
           if fPeers[I].Dead then RemoveAt(I,'connection or policy failure');
+        NowMs := GetTickCount64;
         NeedVideo := False;
         for P in fPeers do
-          if P.CanSchedule(PeerWindow(P)) and
+          if P.CanSchedule(fOptions.MaxFramesInFlight,NowMs) and
             (not P.SubscribedDisplays or (P.SubscriptionMask<>0)) then
           begin
             NeedVideo := True;
             Break;
           end;
         NeedVideo := NeedVideo and (Status = lssRunning);
-        NowMs := GetTickCount64;
         AdjustRate(NowMs);
         Result := lsAgain;
         if AccessAllowed then Result := Acquire(NowMs,NeedVideo);

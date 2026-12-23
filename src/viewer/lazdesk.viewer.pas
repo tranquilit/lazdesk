@@ -24,7 +24,7 @@ type
   TLdViewerMetrics = record
     StepTime, StepInterval, SendTime, VideoTime, DecodeTime, CompositionTime,
       DeltaTime, PresentTime, AssemblyTime, PresentationLagTime: TLdTiming;
-    CursorMessages, DecodeJobs, AppliedFrames, CoalescedFrames, SubmittedFrames, ParallelFullFrames, DisplayFrames, FeedbackRetries: QWord;
+    CursorMessages, DecodeJobs, AppliedFrames, CoalescedFrames, SubmittedFrames, ParallelFullFrames, DisplayFrames, MoveFrames, FeedbackRetries: QWord;
     ReceivedBytes, SentBytes, FragmentsReceived, FullFrames, DeltaFrames,
       PresentedFrames, AckedFrames, NackedFrames: QWord;
   end;
@@ -448,12 +448,16 @@ begin
     Output.DecodeMs := GetTickCount64-StageAt;
     if Msg.Kind = mkFrameSet then Areas := nil;
   end
-  else if Msg.Kind = mkDelta then
+  else if Msg.Kind in [mkDelta,mkMoveDelta] then
   begin
-    if not UnpackDelta(Msg.Data,U) or (U.Sequence <= Job.LastSeq) then Exit;
+    if Msg.Kind = mkDelta then Found := UnpackDelta(Msg.Data,U)
+    else Found := UnpackMoveDelta(Msg.Data,U);
+    if not Found or (U.Sequence <= Job.LastSeq) then Exit;
     Seq := U.Sequence;
     Base := U.BaseSequence;
-    SetLength(Areas, Length(U.Patches));
+    SetLength(Areas, Length(U.Patches)+Length(U.Moves));
+    for I := 0 to High(U.Moves) do
+      Areas[Length(U.Patches)+I] := U.Moves[I].Area;
     for I := 0 to High(U.Patches) do
     begin
       if (U.Patches[I].Encoded.Codec <> lcJpeg) or not U.Patches[I].Encoded.KeyFrame then Exit;
@@ -465,6 +469,7 @@ begin
     finally
       Output.DecodeMs := GetTickCount64 - StageAt;
     end;
+    if Length(Areas) > LDMaxPatches then Areas := nil; // present the whole surface
   end
   else Exit;
   Output.Kind := Msg.Kind;
@@ -776,6 +781,7 @@ begin
         mkFrameSet: begin Inc(fMetrics.FullFrames); Inc(fMetrics.ParallelFullFrames); end;
         mkDisplayFrame: Inc(fMetrics.DisplayFrames);
         mkDelta: Inc(fMetrics.DeltaFrames);
+        mkMoveDelta: begin Inc(fMetrics.DeltaFrames); Inc(fMetrics.MoveFrames); end;
       end;
       if I < High(Batch) then Inc(fMetrics.CoalescedFrames);
     end

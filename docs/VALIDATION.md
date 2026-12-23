@@ -243,10 +243,9 @@ intervals of active calls; `CaptureTime` measures acquisition calls including
 is start-to-start for physical requests; `CaptureWaitTime` includes worker
 duration and polling latency until a successful result (manual request mode). Native continuous cadence is measured in `WorkerMetrics.CaptureInterval`; `VideoCaptureInterval`
 is start-to-start for the Steps accepting a video sample (not network FPS).
-`TileTime` includes cache comparison and any eager tile encoding.
-`DeltaPlanTime` records per-peer delta planning, including lazy region
-encoding on multi-display layouts. `EncodeTime` measures complete JPEG (or parallel complete set) and absolute display batch encoding; `EncoderWorkTime` and `EncoderQueueTime` measure actual planner work/queue delay including superseded jobs. `MultiScreenDeltaFrames` counts scheduled peer transfers, whereas
-`TileMetrics.MultiScreenDeltaCandidates` counts legal candidates before the
+`TileTime` is the comparison with the previous image.
+`DeltaPlanTime` records per-peer delta planning, including region encoding. `EncodeTime` measures complete JPEG (or parallel complete set) and absolute display batch encoding; `EncoderWorkTime` and `EncoderQueueTime` measure actual planner work/queue delay including superseded jobs. `MultiScreenDeltaFrames` counts scheduled peer transfers, whereas
+`TileMetrics.DeltaCandidates` counts legal candidates before the
 size decision (estimated or exact).
 `SelectionTime` covers shared selection; `PreviewTime` covers sink consumption.
 `AckTime` measures scheduled transfer to validated ACK or NACK, not network RTT.

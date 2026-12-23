@@ -22,7 +22,7 @@ const
   /// Maximum byte length of a text payload.
   LDMaxText = 65536;
   /// Current LazDesk wire protocol version; peers must agree on this value.
-  LDVersion = 15;
+  LDVersion = 16;
   /// Bound both sender and receiver queues, independently of fragment credits.
   LDMaxFramesInFlight = 16;
   LDPresentationHistory = 256;
@@ -99,9 +99,20 @@ type
   /// Collection of encoded regions in a frame update.
   TLdEncodedPatches = array of TLdEncodedPatch;
 
-  /// Incremental video update relative to a specific base sequence.
+  /// Pixels already shown by the viewer, copied to Area from another position.
+  TLdMove = record
+    Area: TLdRect;
+    SourceX, SourceY: Integer;
+  end;
+
+  /// Ordered copies: each one reads the result of those before it.
+  TLdMoves = array of TLdMove;
+
+  /// Incremental video update relative to a specific base sequence. Moves are
+  // applied to the base before the patches.
   TLdEncodedUpdate = record
     BaseSequence, Sequence, TimeMs: QWord;
+    Moves: TLdMoves;
     Patches: TLdEncodedPatches;
   end;
 
@@ -160,12 +171,16 @@ function BytesPerPixel(F: TLdPixelFormat): Integer;
 function ValidDamage(const D: TLdFrameDamage; const Info: TLdFrameInfo): Boolean;
 /// Test whether the supplied damage can affect Area; unknown/full is conservative.
 function DamageTouches(const D: TLdFrameDamage; const Area: TLdRect): Boolean;
+/// Compare two pixel runs of the same length; the addresses need no alignment.
+function SamePixels(A, B: Pointer; Bytes: SizeInt): Boolean;
 /// Compute the checked buffer size from dimensions, stride and format; zero if invalid.
 function FrameSize(const I: TLdFrameInfo): SizeInt;
 /// Check frame metadata and the associated pixel buffer size.
 function ValidFrame(const F: TLdFrame): Boolean;
 /// Check that a non-empty rectangle fits inside the given pixel dimensions.
 function ValidRect(const R: TLdRect; W, H: Integer): Boolean;
+/// Check that both rectangles of a move fit inside the given pixel dimensions.
+function ValidMove(const M: TLdMove; W, H: Integer): Boolean;
 /// Allocate a frame with checked geometry and initialize its sequence and timestamp.
 function NewFrame(W, H: Integer; Fmt: TLdPixelFormat; Seq, TimeMs: QWord): TLdFrame;
 /// Return the diagnostic text for a LazDesk status value.
@@ -366,6 +381,36 @@ begin
   Result := False;
 end;
 
+function SamePixels(A, B: Pointer; Bytes: SizeInt): Boolean;
+var
+  P, Q: PByte;
+  Last: SizeInt;
+  I: SizeInt;
+begin
+  P := A;
+  Q := B;
+  // CompareMem of FPC compares byte by byte. A row spans hundreds of bytes:
+  // compare 32 at a time; rows of packed 24-bit pixels are not aligned.
+  Last := Bytes - 32;
+  I := 0;
+  while I <= Last do
+  begin
+    if ((Unaligned(PQWord(P + I)^) xor Unaligned(PQWord(Q + I)^)) or
+        (Unaligned(PQWord(P + I + 8)^) xor Unaligned(PQWord(Q + I + 8)^)) or
+        (Unaligned(PQWord(P + I + 16)^) xor Unaligned(PQWord(Q + I + 16)^)) or
+        (Unaligned(PQWord(P + I + 24)^) xor Unaligned(PQWord(Q + I + 24)^))) <> 0 then
+      Exit(False);
+    Inc(I, 32);
+  end;
+  while I < Bytes do
+  begin
+    if P[I] <> Q[I] then
+      Exit(False);
+    Inc(I);
+  end;
+  Result := True;
+end;
+
 function FrameSize(const I: TLdFrameInfo): SizeInt;
 var
   N: Int64;
@@ -391,6 +436,17 @@ function ValidRect(const R: TLdRect; W, H: Integer): Boolean;
 begin
   Result := (R.X >= 0) and (R.Y >= 0) and (R.W > 0) and (R.H > 0) and (Int64(R.X) + R.W <= W) and
     (Int64(R.Y) + R.H <= H);
+end;
+
+function ValidMove(const M: TLdMove; W, H: Integer): Boolean;
+var
+  Source: TLdRect;
+begin
+  Source := M.Area;
+  Source.X := M.SourceX;
+  Source.Y := M.SourceY;
+  Result := ValidRect(M.Area, W, H) and ValidRect(Source, W, H) and
+    ((M.SourceX <> M.Area.X) or (M.SourceY <> M.Area.Y));
 end;
 
 function NewFrame(W, H: Integer; Fmt: TLdPixelFormat; Seq, TimeMs: QWord): TLdFrame;

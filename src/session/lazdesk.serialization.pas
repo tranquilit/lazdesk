@@ -31,6 +31,10 @@ function PackDelta(const U: TLdEncodedUpdate; Absolute: Boolean = False): RawByt
 /// Parse and validate the regions and metadata of a differential update.
 function UnpackDelta(const S: RawByteString; out U: TLdEncodedUpdate;
   Absolute: Boolean = False): Boolean;
+/// Serialize a differential update whose moves precede its regions, if any.
+function PackMoveDelta(const U: TLdEncodedUpdate): RawByteString;
+/// Parse and validate an update with moves; there is at least one.
+function UnpackMoveDelta(const S: RawByteString; out U: TLdEncodedUpdate): Boolean;
 /// Serialize a validated cursor state and optional shape.
 function PackCursor(const C: TLdCursor): RawByteString;
 /// Parse and validate serialized cursor metadata and shape bytes.
@@ -165,13 +169,15 @@ begin
 end;
 // Body: base/new/time u64, count u32, then x/y/w/h/length u32 and encoded frame.
 
-function PackDelta(const U: TLdEncodedUpdate; Absolute: Boolean): RawByteString;
+function PackPatches(const U: TLdEncodedUpdate; Absolute: Boolean; MinPatches: Integer):
+  RawByteString;
 var
   I, P, N: Integer;
   Total, TotalArea: Int64;
 begin
   Result := '';
-  if ((U.BaseSequence = 0) <> Absolute) or (U.Sequence <= U.BaseSequence) or (Length(U.Patches) < 1) or
+  if ((U.BaseSequence = 0) <> Absolute) or (U.Sequence <= U.BaseSequence) or
+    (Length(U.Patches) < MinPatches) or
     (Length(U.Patches) > LDMaxPatches) then
     Exit;
   Total := 28;
@@ -215,7 +221,15 @@ begin
     end;
 end;
 
-function UnpackDelta(const S: RawByteString; out U: TLdEncodedUpdate; Absolute: Boolean): Boolean;
+function PackDelta(const U: TLdEncodedUpdate; Absolute: Boolean): RawByteString;
+begin
+  Result := '';
+  if Length(U.Moves) = 0 then
+    Result := PackPatches(U, Absolute, 1);
+end;
+
+function UnpackPatches(const S: RawByteString; Absolute: Boolean; MinPatches: Cardinal;
+  out U: TLdEncodedUpdate; out Next: Integer): Boolean;
 var
   Work: TLdEncodedUpdate;
   Count, X, Y, W, H, N: Cardinal;
@@ -223,6 +237,7 @@ var
   TotalArea: Int64;
 begin
   U := Default(TLdEncodedUpdate);
+  Next := 0;
   Result := False;
   if (Length(S) < 28) or (Length(S) > LDMaxPayload - 8) then
     Exit;
@@ -230,7 +245,8 @@ begin
   Work.Sequence := Get64(S, 9);
   Work.TimeMs := Get64(S, 17);
   Count := Get32(S, 25);
-  if ((Work.BaseSequence = 0) <> Absolute) or (Work.Sequence <= Work.BaseSequence) or (Count < 1) or
+  if ((Work.BaseSequence = 0) <> Absolute) or (Work.Sequence <= Work.BaseSequence) or
+    (Count < MinPatches) or
     (Count > LDMaxPatches) then
     Exit;
   SetLength(Work.Patches, Count);
@@ -266,8 +282,98 @@ begin
         Exit;
     Inc(P, N);
   end;
-  if P <> Length(S) + 1 then
+  U := Work;
+  Next := P;
+  Result := True;
+end;
+
+function UnpackDelta(const S: RawByteString; out U: TLdEncodedUpdate; Absolute: Boolean): Boolean;
+var
+  Next: Integer;
+begin
+  Result := UnpackPatches(S, Absolute, 1, U, Next) and (Next = Length(S) + 1);
+  if not Result then
+    U := Default(TLdEncodedUpdate);
+end;
+
+// Body: a delta body, possibly without patches, then the moves: count u32 and
+// x/y/w/h/source x/source y u32.
+const
+  MoveBytes = 24;
+
+function PackMoveDelta(const U: TLdEncodedUpdate): RawByteString;
+var
+  I, P: Integer;
+  M: TLdMove;
+  Body: RawByteString;
+begin
+  Result := '';
+  if (Length(U.Moves) < 1) or (Length(U.Moves) > LDMaxPatches) then
     Exit;
+  for M in U.Moves do
+    if not ValidMove(M, LDMaxSide, LDMaxSide) then
+      Exit;
+  Body := PackPatches(U, False, 0);
+  P := Length(Body) + 1;
+  if (P = 1) or (P + 3 + Length(U.Moves) * MoveBytes > LDMaxPayload - 8) then
+    Exit;
+  SetLength(Body, P + 3 + Length(U.Moves) * MoveBytes);
+  Put32(Body, P, Length(U.Moves));
+  Inc(P, 4);
+  for I := 0 to High(U.Moves) do
+  begin
+    M := U.Moves[I];
+    Put32(Body, P, M.Area.X);
+    Put32(Body, P + 4, M.Area.Y);
+    Put32(Body, P + 8, M.Area.W);
+    Put32(Body, P + 12, M.Area.H);
+    Put32(Body, P + 16, M.SourceX);
+    Put32(Body, P + 20, M.SourceY);
+    Inc(P, MoveBytes);
+  end;
+  Result := Body;
+end;
+
+function UnpackMoveDelta(const S: RawByteString; out U: TLdEncodedUpdate): Boolean;
+var
+  Work: TLdEncodedUpdate;
+  Values: array[0..5] of Cardinal;
+  Count: Cardinal;
+  I, J, P: Integer;
+  TotalArea: Int64;
+begin
+  U := Default(TLdEncodedUpdate);
+  Result := False;
+  if not UnpackPatches(S, False, 0, Work, P) or (Length(S) - P + 1 < 4) then
+    Exit;
+  Count := Get32(S, P);
+  Inc(P, 4);
+  if (Count < 1) or (Count > LDMaxPatches) or
+    (Length(S) - P + 1 <> Integer(Count) * MoveBytes) then
+    Exit;
+  SetLength(Work.Moves, Count);
+  TotalArea := 0;
+  for I := 0 to High(Work.Moves) do
+  begin
+    for J := 0 to 5 do
+    begin
+      Values[J] := Get32(S, P + 4 * J);
+      if Values[J] > LDMaxSide then
+        Exit;
+    end;
+    Inc(P, MoveBytes);
+    Work.Moves[I].Area.X := Values[0];
+    Work.Moves[I].Area.Y := Values[1];
+    Work.Moves[I].Area.W := Values[2];
+    Work.Moves[I].Area.H := Values[3];
+    Work.Moves[I].SourceX := Values[4];
+    Work.Moves[I].SourceY := Values[5];
+    if not ValidMove(Work.Moves[I], LDMaxSide, LDMaxSide) then
+      Exit;
+    Inc(TotalArea, Int64(Values[2]) * Values[3]);
+    if TotalArea > LDMaxPixels then
+      Exit;
+  end;
   U := Work;
   Result := True;
 end;

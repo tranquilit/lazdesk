@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased — video preparation
+
+Protocol 16: rebuild both endpoints.
+
+- A video update can move pixels already shown by the viewer (`mkMoveDelta`).
+- Vertical scrolling is detected and sent as such (`ScrollCopy`, on by default).
+- Pixel comparison 32 bytes at a time instead of FPC's `CompareMem`.
+- Two or three JPEG regions are encoded in parallel: `ParallelFullFrames` and
+  `IndependentDisplays` were sequential with the default three threads.
+- Images waiting on a slow link are limited in time, not only in number: about
+  half the delay at the same frame rate.
+- One tile path for one or several displays. Changed regions are encoded only
+  when a viewer needs them, and no longer encoded before a complete image which
+  replaces them. `TLdTileCache.UpdateLayout` becomes `Update`; the snapshot API
+  (`TLdTileSnapshot`, `TileDelta`) is removed. `MultiScreenDeltaCandidates` and
+  `MultiScreenFullFallbacks` become `DeltaCandidates` and `FullFallbacks`.
+
 ## Unreleased — capture P0/P1 implementation candidate
 
 - Input and clipboard no longer wait for a capture on GDI, DXGI and X11.

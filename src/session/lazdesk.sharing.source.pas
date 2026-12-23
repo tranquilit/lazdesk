@@ -32,7 +32,7 @@ type
     CapturedFrames, VideoFrames, FullFrames, DeltaFrames, AckedFrames,
       NackedFrames, FragmentsSent, SentBytes, SendRetries, CaptureAgain: QWord;
     CaptureRequests, CapturePolls, DiscardedCaptures, MultiScreenDeltaFrames,
-      DisplayFrames, ParallelFullFrames: QWord;
+      DisplayFrames, ParallelFullFrames, MoveFrames: QWord;
   end;
   PLdSharingMetrics = ^TLdSharingMetrics;
 

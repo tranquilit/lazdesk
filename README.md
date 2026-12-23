@@ -6,7 +6,7 @@ layer is required. The original MIT licence is retained.
 
 ## Start here
 
-**Rebuild the host and viewer together for protocol 15.** Keep calling
+**Rebuild the host and viewer together for protocol 16.** Keep calling
 `Step` during temporary suspension. On Unix load `cthreads` first in the program.
 
 * [Independent session loops](docs/STREAMING.md#independent-sessions-with-a-gui) — remove network/codec work from a GUI timer.

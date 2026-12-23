@@ -93,7 +93,7 @@ begin
     Paint(A,L.Items[1].Bounds,57);
     Paint(A,L.Items[2].Bounds,89);
     Hint := Default(TLdFrameDamage);
-    Require(Cache.UpdateLayout(A,Encoder,Hint,L),'Initial layout');
+    Require(Cache.Update(A,Encoder,Hint,L),'Initial layout');
     Check((Cache.Stats.GridTiles=405) and (Cache.Stats.PartitionGroups=3),
       'Three monitor-aligned grids expected');
     B := A;
@@ -104,7 +104,7 @@ begin
     Hint.BaseSequence := 1;
     SetLength(Hint.Areas,1);
     Hint.Areas[0] := L.Items[1].Bounds;
-    Require(Cache.UpdateLayout(B,Encoder,Hint,L),'135 dirty tiles');
+    Require(Cache.Update(B,Encoder,Hint,L),'135 dirty tiles');
     Require(Cache.BuildDelta(Encoder,1,LDMaxPayload-8,U),'Dense monitor delta');
     Check((Length(U.Patches)=1) and (U.Patches[0].Area.X=1920) and
       (U.Patches[0].Area.W=1920) and (U.Patches[0].Area.H=1080),
@@ -117,7 +117,7 @@ begin
     C.Info.TimeMs := 3;
     Paint(C,Rect(20,20,1,1),77);
     // Deliberately stale hint: exact pixels still have to be compared.
-    Require(Cache.UpdateLayout(C,Encoder,Hint,L),'Sparse after dense');
+    Require(Cache.Update(C,Encoder,Hint,L),'Sparse after dense');
     Require(Cache.BuildDelta(Encoder,2,LDMaxPayload-8,U),'Fast peer');
     Check((Length(U.Patches)=1) and (U.Patches[0].Area.W=128),'Sparse tile');
     VerifyDelta(U,B,C,Decoder);
@@ -137,7 +137,7 @@ begin
       for I := 0 to 49 do
         Paint(D,Rect(G*1920+((I*7 mod 135) mod 15)*128,((I*7 mod 135) div 15)*128,1,1),199);
     Hint := Default(TLdFrameDamage);
-    Require(Cache.UpdateLayout(D,Encoder,Hint,L),'Sparse patch pressure');
+    Require(Cache.Update(D,Encoder,Hint,L),'Sparse patch pressure');
     Require(Cache.BuildDelta(Encoder,3,LDMaxPayload-8,U),'Compact to wire bound');
     Check((Length(U.Patches)<=128) and (Length(U.Patches)>1),'Patch coalescing');
     VerifyDelta(U,C,D,Decoder);
@@ -146,13 +146,13 @@ begin
     E.Info.Sequence := 5;
     E.Info.TimeMs := 5;
     Paint(E,Rect(0,0,L.Width,L.Height),33);
-    Require(Cache.UpdateLayout(E,Encoder,Hint,L),'All displays changed');
+    Require(Cache.Update(E,Encoder,Hint,L),'All displays changed');
     Check(Cache.BuildDelta(Encoder,4,LDMaxPayload-8,U)=lsFull,'Full extent fallback');
     B := E;
     B.Info.Sequence := 6;
     B.Info.TimeMs := 6;
     Paint(B,Rect(5000,100,1,1),41);
-    Require(Cache.UpdateLayout(B,Encoder,Hint,L),'Recovery after full');
+    Require(Cache.Update(B,Encoder,Hint,L),'Recovery after full');
     Require(Cache.BuildDelta(Encoder,5,LDMaxPayload-8,U),'Sparse after full');
     VerifyDelta(U,E,B,Decoder);
     Check(Cache.BuildDelta(Encoder,5,64,U)=lsFull,'Byte bound');
@@ -185,14 +185,14 @@ begin
     SetDisplay(L,1,Rect(130,64,190,128));
     A := NewFrame(L.Width,L.Height,pfRGB24,1,1);
     Hint := Default(TLdFrameDamage);
-    Require(Cache.UpdateLayout(A,Encoder,Hint,L),'Staggered layout');
+    Require(Cache.Update(A,Encoder,Hint,L),'Staggered layout');
     Check(Cache.Stats.PartitionGroups=3,'Uncovered area not tracked');
     B := A;
     B.Info.Sequence := 2;
     B.Info.TimeMs := 2;
     Paint(B,Rect(129,70,2,1),55); // crosses a non-tile-aligned display seam
     Paint(B,Rect(150,10,1,1),66); // gap pixels must also be compared
-    Require(Cache.UpdateLayout(B,Encoder,Hint,L),'Seam and gap change');
+    Require(Cache.Update(B,Encoder,Hint,L),'Seam and gap change');
     Require(Cache.BuildDelta(Encoder,1,LDMaxPayload-8,U),'Seam/gap delta');
     VerifyDelta(U,A,B,Decoder);
     // An adjacent pair of tiles in one display becomes one rectangle;
@@ -200,7 +200,7 @@ begin
     A := B;
     A.Info.Sequence := 3;
     Paint(A,Rect(135,80,65,1),88);
-    Require(Cache.UpdateLayout(A,Encoder,Hint,L),'Adjacent tile changes');
+    Require(Cache.Update(A,Encoder,Hint,L),'Adjacent tile changes');
     Require(Cache.BuildDelta(Encoder,2,LDMaxPayload-8,U),'Merged window');
     Check((Length(U.Patches)=1) and (U.Patches[0].Area.W=128),
       'Adjacent tiles were not merged');
@@ -208,7 +208,7 @@ begin
     C := A;
     C.Info.Sequence := 4;
     Paint(C,Rect(200,80,65,1),123);
-    Require(Cache.UpdateLayout(C,Encoder,Hint,L),'Different bounding region');
+    Require(Cache.Update(C,Encoder,Hint,L),'Different bounding region');
     Require(Cache.BuildDelta(Encoder,3,LDMaxPayload-8,U),'Recent peer bounding region');
     VerifyDelta(U,A,C,Decoder);
     Bytes := Cache.Stats.RetainedBytes;
@@ -217,18 +217,18 @@ begin
     Require(Cache.BuildDelta(Encoder,3,LDMaxPayload-8,U),'Recent peer again');
     VerifyDelta(U,A,C,Decoder);
     Check(Cache.Stats.RetainedBytes=Bytes,'Replacing a grouped patch leaked cache bytes');
-    // A mirrored/overlapping layout must use the safe global path.
+    // A mirrored/overlapping layout must be one single area.
     L.Items[1].Bounds := Rect(100,64,190,128);
     A := C;
     A.Info.Sequence := 5;
-    Require(Cache.UpdateLayout(A,Encoder,Hint,L),'Overlapping topology');
-    Check((Cache.Stats.PartitionGroups=0) and
+    Require(Cache.Update(A,Encoder,Hint,L),'Overlapping topology');
+    Check((Cache.Stats.PartitionGroups=1) and
       (Cache.BuildDelta(Encoder,4,LDMaxPayload-8,U)=lsFull),'Topology baseline');
     B := A;
     B.Info.Sequence := 6;
     Paint(B,Rect(5,5,1,1),27);
-    Require(Cache.UpdateLayout(B,Encoder,Hint,L),'Global fallback update');
-    Require(Cache.BuildDelta(Encoder,5,LDMaxPayload-8,U),'Global fallback delta');
+    Require(Cache.Update(B,Encoder,Hint,L),'Single area update');
+    Require(Cache.BuildDelta(Encoder,5,LDMaxPayload-8,U),'Single area delta');
     VerifyDelta(U,A,B,Decoder);
   finally
     Cache.Free;
@@ -254,11 +254,11 @@ begin
   Cache := TLdTileCache.Create(64,Budget);
   try
     Hint := Default(TLdFrameDamage);
-    Require(Cache.UpdateLayout(A,Encoder,Hint,L),'Budgeted base');
+    Require(Cache.Update(A,Encoder,Hint,L),'Budgeted base');
     B := A;
     B.Info.Sequence := 2;
     Paint(B,L.Items[1].Bounds,50);
-    Require(Cache.UpdateLayout(B,Encoder,Hint,L),'Budgeted change');
+    Require(Cache.Update(B,Encoder,Hint,L),'Budgeted change');
     Require(Cache.BuildDelta(Encoder,1,LDMaxPayload-8,U),'Uncached candidate');
     VerifyDelta(U,A,B,Decoder);
     Check((Cache.Stats.BudgetDrops>0) and (Budget.Stats.Used=QWord(Length(B.Pixels))),

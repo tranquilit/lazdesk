@@ -77,6 +77,23 @@ begin
         raise ELazDesk.Create('parallel region geometry');
     end;
   end;
+  // Full-size strips: two or three regions are shared between the threads.
+  for Iteration := 2 to 5 do
+  begin
+    SetLength(Regions, Iteration);
+    for I := 0 to High(Regions) do
+    begin
+      Regions[I].X := 0;
+      Regions[I].Y := I * 80;
+      Regions[I].W := A.Info.Width;
+      Regions[I].H := 80;
+    end;
+    Require(EncodeFrameRegions(Serial, A, Regions, SP), 'serial strips');
+    Require(EncodeFrameRegions(Parallel, A, Regions, PP), 'parallel strips');
+    for I := 0 to High(Regions) do
+      if (SP[I].Encoded.Data <> PP[I].Encoded.Data) or (PP[I].Area.Y <> I * 80) then
+        raise ELazDesk.Create('parallel strips differ from serial');
+  end;
   Regions[0].W := A.Info.Width + 1;
   if (EncodeFrameRegions(Parallel, A, Regions, PP) <> lsInvalid) or (Length(PP) <> 0) then
     raise ELazDesk.Create('invalid region accepted or partial output');

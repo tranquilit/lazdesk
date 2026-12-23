@@ -31,6 +31,14 @@ type
     function Snapshot(out Frame: TLdFrame): Boolean;
   end;
 
+  /// Optional updates which first move pixels already present in the base.
+  ILdMoveCompositor = interface
+    ['{949097CF-688A-437A-AE61-40636387EA70}']
+    /// Apply ordered moves, then validated patches, to the supplied base.
+    function ApplyMoved(BaseSequence, NewSequence: QWord; const Moves: TLdMoves;
+      const Patches: TLdPatches): TLdStatus;
+  end;
+
   /// Metadata without taking an immutable pixel snapshot.
   ILdCompositorInfo = interface
     ['{0E243E41-1269-47B2-8A25-4EC9E5E98911}']
@@ -58,15 +66,20 @@ uses
   lazdesk.surface.pool;
 
 type
-  TLdCompositor = class(TInterfacedObject, ILdCompositor, ILdEncodedCompositor, ILdCompositorInfo)
+  TLdCompositor = class(TInterfacedObject, ILdCompositor, ILdMoveCompositor,
+    ILdEncodedCompositor, ILdCompositorInfo)
   private
     FFrame: TLdFrame;
     FPool: TLdSurfacePool;
+    function ValidMoves(const Moves: TLdMoves): Boolean;
+    function MovePixels(var Frame: TLdFrame; const Moves: TLdMoves): TLdStatus;
   public
     constructor Create(Pooled: Boolean);
     destructor Destroy; override;
     function Reset(const Frame: TLdFrame): TLdStatus;
     function Apply(BaseSequence, NewSequence: QWord; const Patches: TLdPatches): TLdStatus;
+    function ApplyMoved(BaseSequence, NewSequence: QWord; const Moves: TLdMoves;
+      const Patches: TLdPatches): TLdStatus;
     function CurrentInfo(out Info: TLdFrameInfo): Boolean;
     function Snapshot(out Frame: TLdFrame): Boolean;
     function ApplyEncoded(const Update: TLdEncodedUpdate;
@@ -102,15 +115,52 @@ begin
   Result := lsOk;
 end;
 
+function TLdCompositor.ValidMoves(const Moves: TLdMoves): Boolean;
+var
+  M: TLdMove;
+  Total: Int64;
+begin
+  Total := 0;
+  for M in Moves do
+  begin
+    if not ValidMove(M, FFrame.Info.Width, FFrame.Info.Height) then
+      Exit(False);
+    Inc(Total, Int64(M.Area.W) * M.Area.H);
+  end;
+  Result := Total <= Int64(FFrame.Info.Width) * FFrame.Info.Height;
+end;
+
+function TLdCompositor.MovePixels(var Frame: TLdFrame; const Moves: TLdMoves): TLdStatus;
+var
+  M: TLdMove;
+begin
+  Result := lsOk;
+  for M in Moves do
+  begin
+    Result := ApplyMove(Frame, M);
+    if Result <> lsOk then
+      Exit;
+    if FPool <> nil then
+      FPool.MarkDirty(M.Area);
+  end;
+end;
+
 function TLdCompositor.Apply(BaseSequence, NewSequence: QWord; const Patches: TLdPatches):
   TLdStatus;
+begin
+  Result := ApplyMoved(BaseSequence, NewSequence, nil, Patches);
+end;
+
+function TLdCompositor.ApplyMoved(BaseSequence, NewSequence: QWord; const Moves: TLdMoves;
+  const Patches: TLdPatches): TLdStatus;
 var
   I: Integer;
   Work: TLdFrame;
   S: TLdStatus;
 begin
   if not ValidFrame(FFrame) or (FFrame.Info.Sequence <> BaseSequence) or
-    (NewSequence <= BaseSequence) or (Length(Patches) < 1) or (Length(Patches) > 4096) then
+    (NewSequence <= BaseSequence) or (Length(Patches) + Length(Moves) < 1) or
+    (Length(Patches) > 4096) or not ValidMoves(Moves) then
     Exit(lsInvalid);
   // Validate the entire batch before modifying the canonical pixels.
   for I := 0 to High(Patches) do
@@ -122,6 +172,9 @@ begin
         Exit(lsInvalid);
   if FPool <> nil then
   begin
+    S := MovePixels(FFrame, Moves);
+    if S <> lsOk then
+      Exit(S);
     for I := 0 to High(Patches) do
     begin
       S := ApplyPatch(FFrame, Patches[I].Area, Patches[I].Frame);
@@ -133,6 +186,9 @@ begin
   else
   begin
     Work := FFrame;
+    S := MovePixels(Work, Moves);
+    if S <> lsOk then
+      Exit(S);
     for I := 0 to High(Patches) do
     begin
       S := ApplyPatch(Work, Patches[I].Area, Patches[I].Frame);
@@ -153,9 +209,12 @@ var
 begin
   if (Decoder = nil) or not Decoder.CanDecodeRegions or not ValidFrame(FFrame) or
     (FFrame.Info.Format <> pfBGR24) or (FFrame.Info.Sequence <> Update.BaseSequence) or
-    (Update.Sequence <= Update.BaseSequence) or (Length(Update.Patches) < 1) or
+    (Update.Sequence <= Update.BaseSequence) or
+    (Length(Update.Patches) + Length(Update.Moves) < 1) or
     (Length(Update.Patches) > LDMaxPatches) then
       Exit(lsUnsupported);
+  if not ValidMoves(Update.Moves) then
+    Exit(lsInvalid);
   Total := 0;
   for I := 0 to High(Update.Patches) do
     with Update.Patches[I] do
@@ -183,6 +242,9 @@ begin
   // pool is invalidated and no new snapshot is available. Nonpooled keeps
   // the old base, using copy-on-write in the region decoder.
   try
+    Result := MovePixels(Work, Update.Moves);
+    if Result <> lsOk then
+      Exit;
     for I := 0 to High(Update.Patches) do
     begin
       Result := Decoder.DecodeRegion(Update.Patches[I].Encoded, Update.Patches[I].Area, Work);

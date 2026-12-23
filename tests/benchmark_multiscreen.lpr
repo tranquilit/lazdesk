@@ -57,7 +57,6 @@ var
   Encoder: ILdEncoder;
   Info: ILdJpegEncoderInfo;
   OldCache, NewCache: TLdTileCache;
-  T: TLdTileSnapshot;
   U, OldU: TLdEncodedUpdate;
   E: TLdEncoded;
   D: TLdFrameDamage;
@@ -87,8 +86,8 @@ begin
     F := NewFrame(L.Width,L.Height,pfBGR24,1,1);
     for I := 0 to 2 do DrawScreen(F,I,0);
     D := Default(TLdFrameDamage);
-    Require(OldCache.Update(F,Encoder,D,T),'Legacy base');
-    Require(NewCache.UpdateLayout(F,Encoder,D,L),'Monitor base');
+    Require(OldCache.Update(F,Encoder,D,SurfaceLayout(F.Info.Width,F.Info.Height)),'Single area base');
+    Require(NewCache.Update(F,Encoder,D,L),'Monitor base');
     FullMs := 0; OldMs := 0; NewMs := 0; OldBytes := 0; NewBytes := 0;
     for I := 1 to Iterations do
     begin
@@ -104,18 +103,18 @@ begin
       FullSize := Length(PackEncoded(E));
       Inc(FullMs,GetTickCount64-At);
       At := GetTickCount64;
-      Require(OldCache.Update(F,Encoder,D,T),'Legacy update');
-      OldStatus := TileDelta(T,D.BaseSequence,LDMaxPayload-8,OldU);
+      Require(OldCache.Update(F,Encoder,D,SurfaceLayout(F.Info.Width,F.Info.Height)),'Single area update');
+      OldStatus := OldCache.BuildDelta(Encoder,D.BaseSequence,LDMaxPayload-8,OldU);
       OldSize := SelectedBytes(OldStatus,OldU,FullSize);
       Inc(OldMs,GetTickCount64-At);
       At := GetTickCount64;
-      Require(NewCache.UpdateLayout(F,Encoder,D,L),'Monitor update');
+      Require(NewCache.Update(F,Encoder,D,L),'Monitor update');
       NewStatus := NewCache.BuildDelta(Encoder,D.BaseSequence,LDMaxPayload-8,U);
       NewSize := SelectedBytes(NewStatus,U,FullSize);
       Inc(NewMs,GetTickCount64-At);
       Inc(OldBytes,OldSize);
       Inc(NewBytes,NewSize);
-      WriteLn('frame ',I,': legacy ',OldSize,' B, monitor-aware ',NewSize,
+      WriteLn('frame ',I,': single area ',OldSize,' B, monitor-aware ',NewSize,
         ' B, candidate patches ',Length(U.Patches));
     end;
     WriteLn('Mean bytes/frame: ',OldBytes/Iterations:0:1,' -> ',NewBytes/Iterations:0:1);

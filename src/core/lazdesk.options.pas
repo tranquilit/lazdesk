@@ -23,6 +23,8 @@ type
     DeltaPolicy: TLdDeltaPolicy;
     /// Estimated candidates must fit this percentage of the last real JPEG.
     DeltaEstimatePercent: Integer;
+    /// Send a scrolled area as a copy of the viewer's image and what it reveals.
+    ScrollCopy: Boolean;
     /// Per-peer video payload limit, in decimal kbit/s; zero is unlimited.
     VideoKbps: Integer;
     /// Maximum age of an unsent update (ms); repair frames may take longer.
@@ -63,6 +65,7 @@ begin
   Result.TileSize := 128;
   Result.DeltaPolicy := ldpEstimated;
   Result.DeltaEstimatePercent := 80;
+  Result.ScrollCopy := True;
   Result.MaxVideoAgeMs := 250;
   Result.AsyncCapture := True;
   Result.AsyncEncoding := True;

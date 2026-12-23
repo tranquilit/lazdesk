@@ -127,6 +127,9 @@ def test():
     run([compile_program(ROOT/'tests/test_capture_cadence.lpr')])
     with tempfile.TemporaryDirectory() as d:
         run([compile_program(ROOT/'tests/test_multiscreen_delta.lpr'),Path(d)])
+    run([compile_program(ROOT/'tests/test_tiles.lpr')])
+    run([compile_program(ROOT/'tests/test_moves.lpr')])
+    run([compile_program(ROOT/'tests/test_scroll.lpr')])
     run([compile_program(ROOT/'tests/test_fragments.lpr')])
     run([compile_program(ROOT/'tests/test_sharing_status.lpr')])
     run([compile_program(ROOT/'tests/test_keyboard_state.lpr')])

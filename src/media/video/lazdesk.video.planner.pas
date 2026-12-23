@@ -51,6 +51,11 @@ type
     Cache: TLdTileCache;
     ActiveGeneration, FullEstimate: QWord;
     Quality, Threads: Integer;
+    // Area (percent) of the last delta as large as a full image, and number of
+    // images for which such an area goes directly to a full image.
+    HeavyArea, HeavyLeft: Integer;
+    function DeltaAreaLimit(const O: TLdOptions): Integer;
+    procedure NoteHeavy(const F: TLdFrameInfo; const D: TLdEncodedUpdate);
   public
     constructor Create(const O: TLdOptions);
     destructor Destroy; override;
@@ -88,6 +93,10 @@ implementation
 
 uses
   Math, lazdesk.codec.jpeg, lazdesk.serialization, lazdesk.video.fragments;
+
+const
+  HeavyMinArea = 25; // percent; smaller regions are cheap to encode
+  HeavyImages = 8;
 
 // Mirrored/overlapping outputs are not independent pixel surfaces.
 function IndependentLayout(const Layout: TLdDisplayLayout): Boolean;
@@ -134,14 +143,40 @@ begin
   if Encoder<>nil then Encoder.Reset;
   FullEstimate := 0;
   ActiveGeneration := 0;
+  HeavyLeft := 0;
+end;
+
+function TLdPlanEngine.DeltaAreaLimit(const O: TLdOptions): Integer;
+begin
+  Result := 100;
+  if O.DeltaPolicy = ldpEstimated then Result := O.DeltaEstimatePercent;
+  if HeavyLeft = 0 then Exit;
+  Dec(HeavyLeft);
+  Result := Min(Result,HeavyArea);
+end;
+
+// Scrolling a page changes three quarters of the surface but nearly all of its
+// content. Encoding that region first, then the full image, doubles the work
+// of every image: remember such an area for a while, then try again.
+procedure TLdPlanEngine.NoteHeavy(const F: TLdFrameInfo; const D: TLdEncodedUpdate);
+var
+  P: TLdEncodedPatch;
+  Area: Int64;
+begin
+  Area := 0;
+  for P in D.Patches do Inc(Area,Int64(P.Area.W)*P.Area.H);
+  Area := Area*100 div (Int64(F.Width)*F.Height);
+  if Area < HeavyMinArea then Exit;
+  HeavyArea := Area*9 div 10;
+  HeavyLeft := HeavyImages;
 end;
 
 procedure TLdPlanEngine.Run(const J: TLdPlanJob; out R: TLdPlanResult);
 var
-  I, K, N, Rows, Y, NextY, Offset, Chosen: Integer;
+  I, K, N, Rows, Y, NextY, Offset, Chosen, MaxArea: Integer;
   T, Estimate, Mask, Bit: QWord;
   S: TLdStatus;
-  FullKind: TLdMessageKind;
+  FullKind, DeltaKind: TLdMessageKind;
   Regions: TLdRects;
   RegionIndex: array of Integer;
   EncodedRegions: TLdEncodedPatches;
@@ -280,7 +315,8 @@ begin
   if HasDelta then
   begin
     T := GetTickCount64;
-    Require(Cache.UpdateLayout(J.Frame,Encoder,J.Damage,J.Layout),'tile cache');
+    Cache.Scrolling := J.Options.ScrollCopy;
+    Require(Cache.Update(J.Frame,Encoder,J.Damage,J.Layout),'tile cache');
     R.TileMs := GetTickCount64-T;
     R.UpdatedTiles := True;
   end;
@@ -291,6 +327,7 @@ begin
   for I := 0 to High(J.Targets) do
     if J.Targets[I].ForceFull or not HasDelta then EnsureFull;
   Estimate := FullEstimate;
+  MaxArea := DeltaAreaLimit(J.Options);
   for I := 0 to High(J.Targets) do
     with R.Candidates[I] do
     begin
@@ -298,33 +335,35 @@ begin
       Kind := mkFrame;
       S := lsFull;
       if HasDelta and not Target.ForceFull and (Target.Reference <> 0) then
-        S := Cache.BuildDelta(Encoder,Target.Reference,LDMaxPayload-8,D);
+        S := Cache.BuildDelta(Encoder,Target.Reference,LDMaxPayload-8,D,MaxArea);
       if S = lsAgain then Continue;
       if S = lsOk then
       begin
-        Data := PackDelta(D);
+        DeltaKind := mkDelta;
+        if Length(D.Moves) > 0 then DeltaKind := mkMoveDelta;
+        if DeltaKind = mkDelta then Data := PackDelta(D) else Data := PackMoveDelta(D);
         Estimated := (Full = '') and (J.Options.DeltaPolicy = ldpEstimated) and (Estimate <> 0);
-        if Estimated then
+        if Estimated and (Data <> '') and
+          (QWord(Length(Data))*100 < Estimate*QWord(J.Options.DeltaEstimatePercent)) then
         begin
-          if (Data <> '') and (QWord(Length(Data))*100 < Estimate*QWord(J.Options.DeltaEstimatePercent)) then
-          begin
-            Saved := Estimate-Length(Data);
-            Kind := mkDelta;
-            Continue;
-          end;
-        end
-        else
+          Saved := Estimate-Length(Data);
+          Kind := DeltaKind;
+          Continue;
+        end;
+        // Not clearly smaller than the last full image: encode this one. The
+        // content may have changed, so compare again with its actual size.
+        Estimated := False;
+        EnsureFull;
+        if (J.Options.DeltaPolicy = ldpEstimated) and
+          (QWord(Length(Data))*100 >= QWord(Length(Full))*QWord(J.Options.DeltaEstimatePercent)) then
+          NoteHeavy(J.Frame.Info,D);
+        if (Data <> '') and (Length(Data) < Length(Full)) then
         begin
-          EnsureFull;
-          if (Data <> '') and (Length(Data) < Length(Full)) then
-          begin
-            Saved := Length(Full)-Length(Data);
-            Kind := mkDelta;
-            Continue;
-          end;
+          Saved := Length(Full)-Length(Data);
+          Kind := DeltaKind;
+          Continue;
         end;
         Rejected := True;
-        Estimated := False;
       end;
       EnsureFull;
       Data := Full;
@@ -336,7 +375,7 @@ begin
   R.FullEstimate := FullEstimate;
   if not R.EncodedFull then
     for I := 0 to High(R.Candidates) do
-      if (R.Candidates[I].Kind = mkDelta) and (R.Candidates[I].Data <> '') then
+      if (R.Candidates[I].Kind in [mkDelta,mkMoveDelta]) and (R.Candidates[I].Data <> '') then
         R.AvoidedFull := True;
   R.TileStats := Cache.Stats;
 end;

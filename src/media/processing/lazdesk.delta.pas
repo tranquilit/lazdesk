@@ -83,6 +83,7 @@ var
   Metadata: ILdCompositorInfo;
   Direct: ILdRegionDecoder;
   Target: ILdEncodedCompositor;
+  Mover: ILdMoveCompositor;
   Patches: TLdPatches;
   I: Integer;
   TotalArea: Int64;
@@ -99,8 +100,9 @@ begin
     Info := Base.Info;
   end;
   if (Update.BaseSequence <> Info.Sequence) or (Update.Sequence <= Update.BaseSequence) or
-    (Length(Update.Patches) < 1) or (Length(Update.Patches) > LDMaxPatches) or
-    (Decoder.Codec = lcH264) then
+    (Length(Update.Patches) + Length(Update.Moves) < 1) or
+    (Length(Update.Patches) > LDMaxPatches) or
+    (Length(Update.Moves) > LDMaxPatches) or (Decoder.Codec = lcH264) then
     Exit(lsInvalid);
   TotalArea := 0;
   // Bound decoded area before allocating any decoded patches.
@@ -132,7 +134,12 @@ begin
     if S <> lsOk then
       Exit(S);
   end;
-  Result := Compositor.Apply(Update.BaseSequence, Update.Sequence, Patches);
+  if Length(Update.Moves) = 0 then
+    Result := Compositor.Apply(Update.BaseSequence, Update.Sequence, Patches)
+  else if Supports(Compositor, ILdMoveCompositor, Mover) then
+    Result := Mover.ApplyMoved(Update.BaseSequence, Update.Sequence, Update.Moves, Patches)
+  else
+    Result := lsUnsupported;
 end;
 
 end.

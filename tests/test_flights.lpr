@@ -5,7 +5,7 @@ program test_flights;
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   SysUtils, lazdesk.core, lazdesk.options, lazdesk.capture, lazdesk.render,
-  lazdesk.transport, lazdesk.transport.memory, lazdesk.sharing, lazdesk.viewer,
+  lazdesk.transport, lazdesk.transport.memory, lazdesk.sharing, lazdesk.sharing.peer, lazdesk.viewer,
   lazdesk.protocol, lazdesk.serialization, lazdesk.video.fragments;
 
 const
@@ -276,6 +276,54 @@ begin
   end;
 end;
 
+// 100 KB images on a 1 MB/s link with a 30 ms round trip; injected clock.
+procedure TestQueueLimit;
+var
+  P: TLdSharePeer;
+
+  procedure Admit(At: QWord; Bytes: Integer);
+  begin
+    P.Flights[P.FlightCount].Transfer.Data := StringOfChar('x',Bytes);
+    P.Flights[P.FlightCount].Transfer.Sent := Bytes;
+    P.Flights[P.FlightCount].StartedAt := At;
+    Inc(P.BufferedBytes,Bytes);
+    Inc(P.FlightCount);
+  end;
+
+begin
+  P := TLdSharePeer.Create;
+  try
+    P.Accepted := True;
+    P.Delivery.Probed(30,True);
+    Admit(1000,100000);
+    Check(P.CanSchedule(3,1000),'Unknown rate must keep the frame window');
+    P.AcknowledgeFirst(1130);
+    Check((Abs(P.Delivery.BytesPerMs-1000)<1) and (P.FlightCount=0),'Delivery rate');
+    Admit(2000,100000);
+    Check((P.QueueDelay(2000)=100) and not P.CanSchedule(3,2000) and
+      (P.Window(3,2000)=1),'Second large image queued behind the first');
+    Check(P.CanSchedule(3,2060),'Link left idle at the end of a transfer');
+    Admit(2060,100000);
+    Check((P.QueueDelay(2060)=140) and not P.CanSchedule(3,2060),'Queued tail');
+    P.AcknowledgeFirst(2130);
+    Check((P.QueueDelay(2130)=70) and (P.QueueDelay(2300)=0),'Queue after an ACK');
+    P.AcknowledgeFirst(2230);
+    // Small updates never fill the link: the frame window alone applies.
+    Admit(3000,1000);
+    Admit(3010,1000);
+    Check(P.CanSchedule(3,3010) and not P.CanSchedule(2,3010),'Small updates');
+    // A probe behind an image measures the queue, not the path.
+    P.Delivery.Probed(400,False);
+    Check(P.Delivery.Rtt=30,'Loaded probe raised the round trip');
+    P.Delivery.Probed(20,False);
+    Check(P.Delivery.Rtt=20,'Lower round trip');
+    P.Delivery.Probed(50,True);
+    Check(P.Delivery.Rtt=50,'Changed route');
+  finally
+    P.Free;
+  end;
+end;
+
 var
   Opt: TLdOptions;
 begin
@@ -291,5 +339,6 @@ begin
   Run(4,True,False);
   Run(3,False,True);
   TestSlowPeer;
+  TestQueueLimit;
   WriteLn('PASS: bounded frame windows, delta chain, NACK repair, ACK order, cancellation and resize');
 end.

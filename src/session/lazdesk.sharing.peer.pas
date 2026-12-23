@@ -1,6 +1,7 @@
 unit lazdesk.sharing.peer;
 
 {$mode objfpc}{$H+}{$B-}
+{$modeswitch advancedrecords}
 
 // Internal state of one attached viewer: identity, video flights and feedback.
 
@@ -25,12 +26,25 @@ type
       SentBytes, SendRetries, RateLimited, StaleDrops: QWord;
   end;
 
+  /// Service rate of one viewer, measured from its frame acknowledgements.
+  // The slowest stage of the path (link or decoder) sets it. Times are injected
+  // monotonic milliseconds. Unknown until a large enough body is acknowledged.
+  TLdDelivery = record
+    BytesPerMs: Double;   // zero: unknown
+    Rtt: QWord;           // round trip without video ahead of the probe
+    LastAckAt: QWord;
+    procedure Acknowledged(NowMs, StartedAt: QWord; Bytes: Integer);
+    procedure Probed(ElapsedMs: QWord; Idle: Boolean);
+  end;
+
   /// Owned and driven by TLdSharing on its owner thread.
   TLdSharePeer = class
     ID, Base, Presented, Cancelled, Epoch, LayoutEpoch, LastSeen, Started, LastFull: QWord;
     Metrics: TLdPeerMetrics;
     Network: TLdNetworkMeter;
     Probe: TLdRttProbe;
+    ProbeIdle: Boolean; // no video was in flight when the probe left
+    Delivery: TLdDelivery;
     StateEpoch, CursorSerial, LastScheduled: QWord;
     LastCursor: TLdCursor;
     LastState: RawByteString;
@@ -62,7 +76,12 @@ type
     procedure RecordApplied(Seq: QWord);
     procedure ClearApplied;
     function OutstandingBytes: Integer;
-    function CanSchedule(Limit: Integer): Boolean;
+    /// Time the admitted bodies still need to leave the link, estimated.
+    function QueueDelay(NowMs: QWord): QWord;
+    /// Largest number of bodies this peer may hold now.
+    function Window(Limit: Integer; NowMs: QWord): Integer;
+    function CanSchedule(Limit: Integer; NowMs: QWord): Boolean;
+    procedure AcknowledgeFirst(NowMs: QWord);
     function AcceptProgress(const Body: RawByteString): Boolean;
     procedure RetireFirst;
     procedure CancelVideo;
@@ -70,6 +89,45 @@ type
   end;
 
 implementation
+
+uses
+  Math;
+
+const
+  /// Next image admitted when the queue ahead of it is shorter than this. It
+  // covers its preparation, so the link does not become idle meanwhile.
+  QueueTargetMs = 40;
+  /// Smaller and quicker bodies mostly measure scheduling, not the link.
+  MeterBytes = 16384;
+  MeterMs = 20;
+
+procedure TLdDelivery.Acknowledged(NowMs, StartedAt: QWord; Bytes: Integer);
+var
+  From, Elapsed: QWord;
+  Sample: Double;
+begin
+  // Either the link was idle when this body started, or it was busy with the
+  // previous one until that one's acknowledgement left.
+  From := Max(StartedAt + Rtt, LastAckAt);
+  LastAckAt := NowMs;
+  Elapsed := 1;
+  if NowMs > From then
+    Elapsed := NowMs - From;
+  if (Bytes < MeterBytes) and (Elapsed < MeterMs) then
+    Exit;
+  Sample := Bytes / Elapsed;
+  if BytesPerMs = 0 then
+    BytesPerMs := Sample
+  else
+    BytesPerMs := (BytesPerMs + Sample) / 2;
+end;
+
+procedure TLdDelivery.Probed(ElapsedMs: QWord; Idle: Boolean);
+begin
+  // A probe behind an image waits for it. Only a lower value is certain then.
+  if Idle or (Rtt = 0) or (ElapsedMs < Rtt) then
+    Rtt := ElapsedMs;
+end;
 
 function TLdSharePeer.WasApplied(Seq: QWord): Boolean;
 var V: QWord;
@@ -100,9 +158,34 @@ begin
     with Flights[I].Transfer do Inc(Result, Sent-Acked);
 end;
 
-function TLdSharePeer.CanSchedule(Limit: Integer): Boolean;
+function TLdSharePeer.QueueDelay(NowMs: QWord): QWord;
+var
+  I: Integer;
+  EndsAt: Double;
 begin
-  Result := Accepted and not Dead and (FlightCount < Limit);
+  Result := 0;
+  if (FlightCount = 0) or (Delivery.BytesPerMs = 0) then Exit;
+  EndsAt := 0;
+  if Delivery.LastAckAt > Delivery.Rtt then
+    EndsAt := Delivery.LastAckAt - Delivery.Rtt;
+  for I := 0 to FlightCount-1 do
+    with Flights[I] do
+      EndsAt := Max(EndsAt,Double(StartedAt)) + Length(Transfer.Data)/Delivery.BytesPerMs;
+  if EndsAt > NowMs then Result := Round(EndsAt-NowMs);
+end;
+
+function TLdSharePeer.Window(Limit: Integer; NowMs: QWord): Integer;
+begin
+  Result := Limit;
+  // The count alone let three large images wait on a slow link, each one
+  // adding its whole transfer time to the delay seen by the viewer.
+  if (FlightCount > 0) and (QueueDelay(NowMs) > QueueTargetMs) then
+    Result := Min(Limit,FlightCount);
+end;
+
+function TLdSharePeer.CanSchedule(Limit: Integer; NowMs: QWord): Boolean;
+begin
+  Result := Accepted and not Dead and (FlightCount < Window(Limit,NowMs));
   if not Result or (FlightCount = 0) then Exit;
   // A single assembly per viewer. Only the tail may still be sending.
   with Flights[FlightCount-1].Transfer do
@@ -118,6 +201,12 @@ begin
     if not VideoTransferComplete(Flights[I].Transfer) then
       Exit(AcceptVideoProgress(Flights[I].Transfer, Body));
   Result := False;
+end;
+
+procedure TLdSharePeer.AcknowledgeFirst(NowMs: QWord);
+begin
+  Delivery.Acknowledged(NowMs,Flights[0].StartedAt,Length(Flights[0].Transfer.Data));
+  RetireFirst;
 end;
 
 procedure TLdSharePeer.RetireFirst;

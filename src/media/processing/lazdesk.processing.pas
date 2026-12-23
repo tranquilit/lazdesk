@@ -45,6 +45,8 @@ function CreateResize(W, H: Integer): ILdProcessor;
 function CreateDamageDetector(TileSize: Integer = 128): ILdDamageDetector;
 /// Transactional application of a patch. Base is unchanged on validation failure.
 function ApplyPatch(var Base: TLdFrame; const R: TLdRect; const Patch: TLdFrame): TLdStatus;
+/// Copy a rectangle inside a frame; both may overlap. Copy-on-write if shared.
+function ApplyMove(var Base: TLdFrame; const M: TLdMove): TLdStatus;
 
 implementation
 
@@ -357,7 +359,7 @@ begin
       begin
         Off := 1 + (Y + K) * Current.Info.Stride + X * B;
         PrevOff := 1 + (Y + K) * Previous.Info.Stride + X * B;
-        if not CompareMem(@Current.Pixels[Off], @Previous.Pixels[PrevOff], R.W * B) then
+        if not SamePixels(@Current.Pixels[Off], @Previous.Pixels[PrevOff], R.W * B) then
         begin
           Changed := True;
           Break;
@@ -381,6 +383,28 @@ begin
     Inc(Y, FTile);
   end;
   SetLength(Regions, N);
+  Result := lsOk;
+end;
+
+function ApplyMove(var Base: TLdFrame; const M: TLdMove): TLdStatus;
+var
+  B, Y, Row: Integer;
+  P: PByte;
+begin
+  if not ValidFrame(Base) or not ValidMove(M, Base.Info.Width, Base.Info.Height) then
+    Exit(lsInvalid);
+  UniqueString(Base.Pixels);
+  P := Pointer(Base.Pixels);
+  B := BytesPerPixel(Base.Info.Format);
+  for Y := 0 to M.Area.H - 1 do
+  begin
+    // Downward moves start from the last row, not to read copied ones.
+    Row := Y;
+    if M.SourceY < M.Area.Y then
+      Row := M.Area.H - 1 - Y;
+    Move(P[(M.SourceY + Row) * Base.Info.Stride + M.SourceX * B],
+      P[(M.Area.Y + Row) * Base.Info.Stride + M.Area.X * B], M.Area.W * B);
+  end;
   Result := lsOk;
 end;
 

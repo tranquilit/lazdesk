@@ -16,52 +16,58 @@ type
   TLdTileCacheStats = record
     RetainedBytes, PeakBytes, BudgetDrops: QWord;
     ScannedTiles, SkippedByDamage, EncodedTiles, DenseFallbacks: QWord;
-    GroupedRegionsEncoded, GroupedRegionsReused, MultiScreenDeltaCandidates,
-      MultiScreenFullFallbacks: QWord;
+    GroupedRegionsEncoded, GroupedRegionsReused, DeltaCandidates,
+      FullFallbacks, ScrolledImages: QWord;
     PartitionGroups, GridTiles: Integer; // current gauges; groups include gaps
   end;
 
-  /// Encoded patch together with the sequence at which its pixels last changed.
+  /// One tile of the grid and the sequence at which its pixels last changed.
   TLdVersionedTile = record
+    Area: TLdRect;
     Version: QWord;
-    Patch: TLdEncodedPatch;
+    Encoded: TLdEncodedPatch; // empty until a viewer needs it
   end;
 
-  /// Collection of versioned tile encodings.
-  TLdVersionedTiles = array of TLdVersionedTile;
-
-  /// Immutable snapshot. Baseline is the first sequence in this generation.
-  // A consumer acknowledges a complete image, not individual tiles.
-  TLdTileSnapshot = record
-    Baseline, Sequence, TimeMs: QWord;
-    Tiles: TLdVersionedTiles;
-  end;
-
+  /// Disjoint part of the surface: a display, or an area outside all of them.
   TLdTileGroup = record
     Area: TLdRect;
     First, Count: Integer;
     Encoded: TLdEncodedPatch;
   end;
 
+  /// The latest change, when most of it is a copy of the image before it.
+  TLdTileScroll = record
+    Since, Sequence: QWord; // usable from any image in [Since, Sequence)
+    Moves: TLdMoves;
+    Rest: TLdRects;
+    Encoded: TLdEncodedPatches; // empty until a viewer needs it
+    Bytes: QWord;
+  end;
+
   /// Owner-thread only, one cache per source/codec/quality. Call Reset after
   // changing encoder parameters. No transport, client or protocol dependency.
+  // Update only records what changed; BuildDelta encodes what a viewer lacks.
   TLdTileCache = class
   private
     fTileSize, fRequestedSize: Integer;
     fPrevious: TLdFrame;
     fCodec: TLdCodec;
-    fRects: TLdRects;
-    fSnapshot: TLdTileSnapshot;
+    fBaseline: QWord; // first sequence of this generation
+    fTiles: array of TLdVersionedTile;
+    fGroups: array of TLdTileGroup;
+    fLayout: TLdDisplayLayout;
+    fChangedAt: QWord; // last image different from the one before it
+    fScroll: TLdTileScroll;
+    fScrolling: Boolean;
+    fScrollFailures: Integer; // in a row
     fBudget: ILdQueueBudget;
     fStats: TLdTileCacheStats;
-    fGroups: array of TLdTileGroup;
-    fMultiLayout: TLdDisplayLayout;
-    function BeginMulti(const Frame: TLdFrame; const Layout: TLdDisplayLayout): Boolean;
-    function UpdateMulti(const Frame: TLdFrame; const Damage: TLdFrameDamage): TLdStatus;
-    function MultiDelta(const Encoder: ILdEncoder; BaseSequence: QWord;
-      MaxBytes: Integer; out Delta: TLdEncodedUpdate): TLdStatus;
+    procedure Rebase(const Frame: TLdFrame; const Layout: TLdDisplayLayout);
+    procedure Compare(const Frame: TLdFrame; const Damage: TLdFrameDamage);
+    procedure DetectScroll(const Frame: TLdFrame; Since: QWord);
+    function ScrollDelta(const Encoder: ILdEncoder; MaxBytes: Integer;
+      out Delta: TLdEncodedUpdate): TLdStatus;
     function Retain(Bytes: QWord): Boolean;
-    procedure NewBaseline(const Frame: TLdFrame);
   public
     /// Create a tile cache with a requested 64..1024 pixel tile size and optional budget.
     constructor Create(TileSize: Integer = 256; const Budget: ILdQueueBudget = nil);
@@ -69,36 +75,34 @@ type
     destructor Destroy; override;
     /// Invalidate the current tile base and release retained data.
     procedure Reset;
-    /// Update the tile cache for a source frame, using damage metadata only when its base matches.
+    /// Record the changes of a source frame. Damage metadata is used only when
+    // its base matches. A new geometry, layout or codec starts a new baseline.
     function Update(const Frame: TLdFrame; const Encoder: ILdEncoder;
-      out Snapshot: TLdTileSnapshot): TLdStatus; overload;
-    /// Update the tile cache for a source frame, using damage metadata only when its base matches.
-    function Update(const Frame: TLdFrame; const Encoder: ILdEncoder;
-      const Damage: TLdFrameDamage; out Snapshot: TLdTileSnapshot): TLdStatus; overload;
-    /// Layout-aware update. Use BuildDelta for this path; the legacy snapshot
-    // API above continues to use the original single-surface tile strategy.
-    function UpdateLayout(const Frame: TLdFrame; const Encoder: ILdEncoder;
       const Damage: TLdFrameDamage; const Layout: TLdDisplayLayout): TLdStatus;
     /// Build a bounded delta against any base in the current generation.
+    // lsAgain: the viewer is up to date; lsFull: send a complete image. Changes
+    // covering MaxAreaPercent of the surface are refused before any encoding.
     function BuildDelta(const Encoder: ILdEncoder; BaseSequence: QWord;
-      MaxBytes: Integer; out Delta: TLdEncodedUpdate): TLdStatus;
+      MaxBytes: Integer; out Delta: TLdEncodedUpdate;
+      MaxAreaPercent: Integer = 100): TLdStatus;
     /// Fixed tile edge; dense display changes may be encoded as one region.
     property TileSize: Integer read fTileSize;
+    /// Describe vertical scrolling as moves in the deltas (False by default).
+    property Scrolling: Boolean read fScrolling write fScrolling;
     /// Return cache retention and budget statistics.
     property Stats: TLdTileCacheStats read fStats;
   end;
-
-/// Reuse the newest encoding of each tile changed after BaseSequence. All
-// patches describe Snapshot.Sequence, even if their pixels were encoded earlier.
-// lsAgain: the consumer is up to date; lsFull: a complete image is required.
-function TileDelta(const Snapshot: TLdTileSnapshot; BaseSequence: QWord;
-  MaxBytes: Integer; out Delta: TLdEncodedUpdate): TLdStatus;
 
 implementation
 
 uses
   SysUtils,
-  Math;
+  Math,
+  lazdesk.scroll;
+
+const
+  MaxGridTiles = 32768; // bound of the metadata
+  MinScrollTiles = 4;   // smaller changes are cheap to encode
 
 constructor TLdTileCache.Create(TileSize: Integer; const Budget: ILdQueueBudget);
 begin
@@ -137,181 +141,26 @@ end;
 procedure TLdTileCache.Reset;
 begin
   fPrevious := Default(TLdFrame);
-  fSnapshot := Default(TLdTileSnapshot);
-  fRects := nil;
+  fBaseline := 0;
+  fChangedAt := 0;
+  fScroll := Default(TLdTileScroll);
+  fTiles := nil;
   fGroups := nil;
-  fMultiLayout := Default(TLdDisplayLayout);
+  fLayout := Default(TLdDisplayLayout);
   fTileSize := 0;
   fStats.PartitionGroups := 0;
   fStats.GridTiles := 0;
   Retain(0);
 end;
 
-procedure TLdTileCache.NewBaseline(const Frame: TLdFrame);
-var
-  X, Y, I, NX, NY: Integer;
-begin
-  Reset;
-  fSnapshot.Baseline := Frame.Info.Sequence;
-  fSnapshot.Sequence := Frame.Info.Sequence;
-  fSnapshot.TimeMs := Frame.Info.TimeMs;
-  // With no budget for a base, every older consumer needs a full image.
-  // Never claim that missing tiles mean unchanged pixels.
-  if not Retain(Length(Frame.Pixels)) then
-    Exit;
-  fTileSize := fRequestedSize;
-  NX := (Frame.Info.Width + fTileSize - 1) div fTileSize;
-  NY := (Frame.Info.Height + fTileSize - 1) div fTileSize;
-  SetLength(fRects, NX * NY);
-  SetLength(fSnapshot.Tiles, Length(fRects));
-  fStats.GridTiles := Length(fRects);
-  I := 0;
-  for Y := 0 to NY - 1 do
-    for X := 0 to NX - 1 do
-    begin
-      fRects[I].X := X * fTileSize;
-      fRects[I].Y := Y * fTileSize;
-      fRects[I].W := Min(fTileSize, Frame.Info.Width - fRects[I].X);
-      fRects[I].H := Min(fTileSize, Frame.Info.Height - fRects[I].Y);
-      Inc(I);
-    end;
-  fPrevious := Frame;
-end;
-
-function TLdTileCache.Update(const Frame: TLdFrame; const Encoder: ILdEncoder;
-  out Snapshot: TLdTileSnapshot): TLdStatus;
-begin
-  Result := Update(Frame, Encoder, Default(TLdFrameDamage), Snapshot);
-end;
-
-function TLdTileCache.Update(const Frame: TLdFrame; const Encoder: ILdEncoder;
-  const Damage: TLdFrameDamage; out Snapshot: TLdTileSnapshot): TLdStatus;
-var
-  I, Y, N, B, Offset: Integer;
-  Changed: TLdRects;
-  Indices: array of Integer;
-  Encoded: TLdEncodedPatches;
-  Work: TLdVersionedTiles;
-  R: TLdRect;
-  Total: Int64;
-  Hint: Boolean;
-begin
-  Snapshot := Default(TLdTileSnapshot);
-  if Length(fGroups) <> 0 then Reset;
-  if (Encoder = nil) or (Encoder.Codec = lcH264) or
-     not ValidFrame(Frame) or (Frame.Info.Sequence = 0) or
-     (Frame.Info.Sequence <= fSnapshot.Sequence) then
-    Exit(lsInvalid);
-  if not ValidFrame(fPrevious) or (fCodec <> Encoder.Codec) or
-     (Frame.Info.Width <> fPrevious.Info.Width) or
-     (Frame.Info.Height <> fPrevious.Info.Height) or
-     (Frame.Info.Stride <> fPrevious.Info.Stride) or
-     (Frame.Info.Format <> fPrevious.Info.Format) then
-  begin
-    NewBaseline(Frame);
-    fCodec := Encoder.Codec;
-    Snapshot := fSnapshot;
-    Exit(lsOk);
-  end;
-
-  // Same immutable allocation and geometry: no pixel scan or tile encoding.
-  if Pointer(Frame.Pixels) = Pointer(fPrevious.Pixels) then
-  begin
-    fSnapshot.Sequence := Frame.Info.Sequence;
-    fSnapshot.TimeMs := Frame.Info.TimeMs;
-    fPrevious := Frame;
-    Snapshot := fSnapshot;
-    Exit(lsOk);
-  end;
-  Hint := ValidDamage(Damage, Frame.Info) and (Damage.BaseSequence = fPrevious.Info.Sequence);
-  B := BytesPerPixel(Frame.Info.Format);
-  N := 0;
-  if Hint and (Damage.Kind = dkUnchanged) then
-  begin
-    Inc(fStats.SkippedByDamage,Length(fRects));
-    fPrevious := Frame;
-    fSnapshot.Sequence := Frame.Info.Sequence;
-    fSnapshot.TimeMs := Frame.Info.TimeMs;
-    Snapshot := fSnapshot;
-    Exit(lsOk);
-  end;
-  SetLength(Changed, Min(Length(fRects), LDMaxPatches+1));
-  SetLength(Indices, Length(Changed));
-  for I := 0 to High(fRects) do
-  begin
-    R := fRects[I];
-    if Hint and not DamageTouches(Damage, R) then
-    begin
-      Inc(fStats.SkippedByDamage);
-      Continue;
-    end;
-    Inc(fStats.ScannedTiles);
-    for Y := 0 to R.H - 1 do
-    begin
-      Offset := 1 + (R.Y + Y) * Frame.Info.Stride + R.X * B;
-      if not CompareMem(@Frame.Pixels[Offset], @fPrevious.Pixels[Offset], R.W * B) then
-      begin
-        Changed[N] := R;
-        Indices[N] := I;
-        Inc(N);
-        Break;
-      end;
-    end;
-    if (N > LDMaxPatches) or (N * 2 >= Length(fRects)) then Break;
-  end;
-  if N <> 0 then
-  begin
-    // Keep the wire bound separate from the grid. An expensive all-screen
-    // change or too many patches starts a new common baseline.
-    if (N > LDMaxPatches) or (N * 2 >= Length(fRects)) then
-    begin
-      Inc(fStats.DenseFallbacks);
-      NewBaseline(Frame);
-      fCodec := Encoder.Codec;
-      Snapshot := fSnapshot;
-      Exit(lsOk);
-    end;
-    SetLength(Changed, N);
-    Result := EncodeFrameRegions(Encoder, Frame, Changed, Encoded);
-    if Result <> lsOk then
-      Exit;
-    Inc(fStats.EncodedTiles,N);
-    // Dynamic arrays are shared by assignment. Copy before writing so older
-    // snapshots retained by a consumer cannot be silently modified.
-    Work := Copy(fSnapshot.Tiles, 0, Length(fSnapshot.Tiles));
-    for I := 0 to N - 1 do
-    begin
-      Work[Indices[I]].Version := Frame.Info.Sequence;
-      Work[Indices[I]].Patch := Encoded[I];
-    end;
-    Total := 0;
-    for I := 0 to High(Work) do
-      Inc(Total, Length(Work[I].Patch.Encoded.Data));
-    if (Total > LDMaxEncodedBytes) or not Retain(QWord(Total) + QWord(Length(Frame.Pixels))) then
-    begin
-      NewBaseline(Frame);
-      fCodec := Encoder.Codec;
-      Snapshot := fSnapshot;
-      Exit(lsOk);
-    end;
-    fSnapshot.Tiles := Work;
-  end;
-  fSnapshot.Sequence := Frame.Info.Sequence;
-  fSnapshot.TimeMs := Frame.Info.TimeMs;
-  fPrevious := Frame;
-  Snapshot := fSnapshot;
-  Result := lsOk;
-end;
-
 // Split the transmitted surface into disjoint monitor rectangles and, for
 // staggered layouts, the uncovered rectangles too. Never ignore gap pixels.
-// Cloned/overlapping outputs, opaque layouts or pathological partitions use
-// the original global grid instead. No protocol or viewer change is needed.
-function TLdTileCache.BeginMulti(const Frame: TLdFrame;
-  const Layout: TLdDisplayLayout): Boolean;
+// Cloned/overlapping outputs, opaque layouts and pathological partitions are
+// one single area.
+function PartitionSurface(const Layout: TLdDisplayLayout; W, H: Integer): TLdRects;
 var
   Areas, Gaps, Remain: TLdRects;
-  I, J, X, Y, N, Count: Integer;
+  I, J, N: Integer;
   A, R, Hit: TLdRect;
   procedure AddGap(AX, AY, AW, AH: Integer);
   var K: Integer;
@@ -325,13 +174,15 @@ var
     Remain[K].H := AH;
   end;
 begin
-  Result := False;
+  SetLength(Result,1);
+  Result[0].X := 0;
+  Result[0].Y := 0;
+  Result[0].W := W;
+  Result[0].H := H;
   if (Length(Layout.Items) < 2) or not ValidDisplayLayout(Layout) or
-    (Layout.Width <> Frame.Info.Width) or (Layout.Height <> Frame.Info.Height) then Exit;
+    (Layout.Width <> W) or (Layout.Height <> H) then Exit;
   SetLength(Areas,Length(Layout.Items));
-  SetLength(Gaps,1);
-  Gaps[0].W := Frame.Info.Width;
-  Gaps[0].H := Frame.Info.Height;
+  Gaps := Copy(Result);
   for I := 0 to High(Areas) do
   begin
     if not DisplayArea(Layout,I,A) then Exit;
@@ -358,24 +209,39 @@ begin
   N := Length(Areas);
   SetLength(Areas,N+Length(Gaps));
   for I := 0 to High(Gaps) do Areas[N+I] := Gaps[I];
-  Count := 0;
-  for A in Areas do
-  begin
-    Inc(Count,((A.W+fRequestedSize-1) div fRequestedSize)*
-      ((A.H+fRequestedSize-1) div fRequestedSize));
-    if Count>32768 then Exit; // bound metadata even for narrow/irregular outputs
-  end;
+  Result := Areas;
+end;
 
+function GridCount(const Areas: TLdRects; TileSize: Integer): Integer;
+var A: TLdRect;
+begin
+  Result := 0;
+  for A in Areas do
+    Inc(Result,((A.W+TileSize-1) div TileSize)*((A.H+TileSize-1) div TileSize));
+end;
+
+procedure TLdTileCache.Rebase(const Frame: TLdFrame; const Layout: TLdDisplayLayout);
+var
+  Areas: TLdRects;
+  A: TLdRect;
+  I, N, X, Y: Integer;
+begin
   Reset;
+  fBaseline := Frame.Info.Sequence;
+  fChangedAt := fBaseline;
+  // With no budget for a base, every older consumer needs a full image.
+  // Never claim that missing tiles mean unchanged pixels.
   if not Retain(Length(Frame.Pixels)) then Exit;
   fTileSize := fRequestedSize;
-  fMultiLayout := Layout;
-  fMultiLayout.Items := Copy(Layout.Items);
+  fLayout := Layout;
+  fLayout.Items := Copy(Layout.Items);
+  Areas := PartitionSurface(Layout,Frame.Info.Width,Frame.Info.Height);
+  if GridCount(Areas,fTileSize) > MaxGridTiles then // narrow/irregular outputs
+    Areas := PartitionSurface(Default(TLdDisplayLayout),Frame.Info.Width,Frame.Info.Height);
   SetLength(fGroups,Length(Areas));
-  SetLength(fRects,Count);
-  SetLength(fSnapshot.Tiles,Count);
-  fStats.PartitionGroups := Length(Areas);
-  fStats.GridTiles := Count;
+  SetLength(fTiles,GridCount(Areas,fTileSize));
+  fStats.PartitionGroups := Length(fGroups);
+  fStats.GridTiles := Length(fTiles);
   N := 0;
   for I := 0 to High(Areas) do
   begin
@@ -388,10 +254,10 @@ begin
       X := A.X;
       while X < A.X+A.W do
       begin
-        fRects[N].X := X;
-        fRects[N].Y := Y;
-        fRects[N].W := Min(fTileSize,A.X+A.W-X);
-        fRects[N].H := Min(fTileSize,A.Y+A.H-Y);
+        fTiles[N].Area.X := X;
+        fTiles[N].Area.Y := Y;
+        fTiles[N].Area.W := Min(fTileSize,A.X+A.W-X);
+        fTiles[N].Area.H := Min(fTileSize,A.Y+A.H-Y);
         Inc(N);
         Inc(X,fTileSize);
       end;
@@ -399,111 +265,189 @@ begin
     end;
     fGroups[I].Count := N-fGroups[I].First;
   end;
-  fSnapshot.Baseline := Frame.Info.Sequence;
-  fSnapshot.Sequence := Frame.Info.Sequence;
-  fSnapshot.TimeMs := Frame.Info.TimeMs;
   fPrevious := Frame;
-  Result := True;
 end;
 
-function TLdTileCache.UpdateMulti(const Frame: TLdFrame;
-  const Damage: TLdFrameDamage): TLdStatus;
+procedure TLdTileCache.Compare(const Frame: TLdFrame; const Damage: TLdFrameDamage);
 var
-  G, I, Y, Offset, B: Integer;
-  R: TLdRect;
-  Hint, Changed, GroupChanged: Boolean;
-  Bytes: QWord;
+  G, I, Count: Integer;
+  Hint, GroupChanged: Boolean;
+  Bytes, Since: QWord;
+  function Changed(const R: TLdRect): Boolean;
+  var Y, Offset, RowBytes: Integer;
+  begin
+    RowBytes := R.W*BytesPerPixel(Frame.Info.Format);
+    Offset := 1+R.Y*Frame.Info.Stride+R.X*BytesPerPixel(Frame.Info.Format);
+    for Y := 1 to R.H do
+    begin
+      if not SamePixels(@Frame.Pixels[Offset],@fPrevious.Pixels[Offset],RowBytes) then
+        Exit(True);
+      Inc(Offset,Frame.Info.Stride);
+    end;
+    Result := False;
+  end;
 begin
-  // Only versions and invalidated encoded entries change here. A dense
-  // display does NOT invalidate other displays or any peer's reference.
+  // Same immutable allocation: no pixel scan.
+  if Pointer(Frame.Pixels) = Pointer(fPrevious.Pixels) then Exit;
   Hint := ValidDamage(Damage,Frame.Info) and
     (Damage.BaseSequence = fPrevious.Info.Sequence);
-  if Pointer(Frame.Pixels) <> Pointer(fPrevious.Pixels) then
+  if Hint and (Damage.Kind=dkUnchanged) then
   begin
-    if Hint and (Damage.Kind=dkUnchanged) then
-      Inc(fStats.SkippedByDamage,Length(fRects))
-    else
+    Inc(fStats.SkippedByDamage,Length(fTiles));
+    Exit;
+  end;
+  // Only versions and invalidated encoded entries change here. A dense
+  // display does NOT invalidate other displays or any viewer's reference.
+  Bytes := fStats.RetainedBytes;
+  Count := 0;
+  for G := 0 to High(fGroups) do
+  begin
+    if Hint and not DamageTouches(Damage,fGroups[G].Area) then
     begin
-      B := BytesPerPixel(Frame.Info.Format);
-      Bytes := fStats.RetainedBytes;
-      for G := 0 to High(fGroups) do
+      Inc(fStats.SkippedByDamage,fGroups[G].Count);
+      Continue;
+    end;
+    GroupChanged := False;
+    for I := fGroups[G].First to fGroups[G].First+fGroups[G].Count-1 do
+    begin
+      if Hint and not DamageTouches(Damage,fTiles[I].Area) then
       begin
-        if Hint and not DamageTouches(Damage,fGroups[G].Area) then
-        begin
-          Inc(fStats.SkippedByDamage,fGroups[G].Count);
-          Continue;
-        end;
-        GroupChanged := False;
-        for I := fGroups[G].First to fGroups[G].First+fGroups[G].Count-1 do
-        begin
-          R := fRects[I];
-          if Hint and not DamageTouches(Damage,R) then
-          begin
-            Inc(fStats.SkippedByDamage);
-            Continue;
-          end;
-          Inc(fStats.ScannedTiles);
-          Changed := False;
-          for Y := 0 to R.H-1 do
-          begin
-            Offset := 1+(R.Y+Y)*Frame.Info.Stride+R.X*B;
-            if not CompareMem(@Frame.Pixels[Offset],@fPrevious.Pixels[Offset],R.W*B) then
-            begin
-              Changed := True;
-              Break;
-            end;
-          end;
-          if not Changed then Continue;
-          GroupChanged := True;
-          fSnapshot.Tiles[I].Version := Frame.Info.Sequence;
-          Dec(Bytes,Length(fSnapshot.Tiles[I].Patch.Encoded.Data));
-          fSnapshot.Tiles[I].Patch := Default(TLdEncodedPatch);
-        end;
-        if GroupChanged then
-        begin
-          Dec(Bytes,Length(fGroups[G].Encoded.Encoded.Data));
-          fGroups[G].Encoded := Default(TLdEncodedPatch);
-        end;
+        Inc(fStats.SkippedByDamage);
+        Continue;
       end;
-      Retain(Bytes);
+      Inc(fStats.ScannedTiles);
+      if not Changed(fTiles[I].Area) then Continue;
+      GroupChanged := True;
+      Inc(Count);
+      fTiles[I].Version := Frame.Info.Sequence;
+      Dec(Bytes,Length(fTiles[I].Encoded.Encoded.Data));
+      fTiles[I].Encoded := Default(TLdEncodedPatch);
+    end;
+    if GroupChanged then
+    begin
+      Dec(Bytes,Length(fGroups[G].Encoded.Encoded.Data));
+      fGroups[G].Encoded := Default(TLdEncodedPatch);
     end;
   end;
-  fPrevious := Frame;
-  fSnapshot.Sequence := Frame.Info.Sequence;
-  fSnapshot.TimeMs := Frame.Info.TimeMs;
+  if Count > 0 then
+  begin
+    Since := fChangedAt;
+    fChangedAt := Frame.Info.Sequence;
+    Dec(Bytes,fScroll.Bytes);
+    fScroll := Default(TLdTileScroll);
+    if fScrolling and (Count >= MinScrollTiles) then DetectScroll(Frame,Since);
+  end;
+  Retain(Bytes);
+end;
+
+procedure TLdTileCache.DetectScroll(const Frame: TLdFrame; Since: QWord);
+var
+  Columns: TLdRects;
+  G, I, J, N, Across, First: Integer;
+begin
+  // One rectangle per tile column of each display, around its changed tiles.
+  N := 0;
+  for G := 0 to High(fGroups) do
+    Inc(N,(fGroups[G].Area.W+fTileSize-1) div fTileSize);
+  SetLength(Columns,N);
+  First := 0;
+  for G := 0 to High(fGroups) do
+  begin
+    Across := (fGroups[G].Area.W+fTileSize-1) div fTileSize;
+    for I := 0 to fGroups[G].Count-1 do
+      with fTiles[fGroups[G].First+I] do
+      begin
+        if Version <> Frame.Info.Sequence then Continue;
+        J := First+I mod Across;
+        if Columns[J].H = 0 then Columns[J] := Area
+        else Columns[J].H := Area.Y+Area.H-Columns[J].Y;
+      end;
+    Inc(First,Across);
+  end;
+  N := 0;
+  for J := 0 to High(Columns) do
+    if Columns[J].H > 0 then
+    begin
+      Columns[N] := Columns[J];
+      Inc(N);
+    end;
+  SetLength(Columns,N);
+  if not FindScroll(fPrevious,Frame,Columns,fScrollFailures,fScroll.Moves,fScroll.Rest) then
+  begin
+    fScrollFailures := (fScrollFailures+1) and $FFFF;
+    Exit;
+  end;
+  fScrollFailures := 0;
+  fScroll.Since := Since;
+  fScroll.Sequence := Frame.Info.Sequence;
+  Inc(fStats.ScrolledImages);
+end;
+
+function TLdTileCache.ScrollDelta(const Encoder: ILdEncoder; MaxBytes: Integer;
+  out Delta: TLdEncodedUpdate): TLdStatus;
+var
+  Work: TLdEncodedUpdate;
+  I: Integer;
+  Bytes: QWord;
+begin
+  Delta := Default(TLdEncodedUpdate);
+  Work := Default(TLdEncodedUpdate);
+  Work.Moves := fScroll.Moves;
+  Work.Patches := Copy(fScroll.Encoded);
+  if Length(Work.Patches) <> Length(fScroll.Rest) then
+  begin
+    Result := EncodeFrameRegions(Encoder,fPrevious,fScroll.Rest,Work.Patches);
+    if Result <> lsOk then Exit;
+    Inc(fStats.GroupedRegionsEncoded,Length(Work.Patches));
+    Bytes := 0;
+    for I := 0 to High(Work.Patches) do
+      Inc(Bytes,Length(Work.Patches[I].Encoded.Data));
+    if Retain(fStats.RetainedBytes+Bytes) then
+    begin
+      fScroll.Encoded := Copy(Work.Patches);
+      fScroll.Bytes := Bytes;
+    end;
+  end;
+  Bytes := 32+24*Length(Work.Moves);
+  for I := 0 to High(Work.Patches) do
+  begin
+    Inc(Bytes,55+Length(Work.Patches[I].Encoded.Data));
+    Work.Patches[I].Encoded.Info.Sequence := fPrevious.Info.Sequence;
+    Work.Patches[I].Encoded.Info.TimeMs := fPrevious.Info.TimeMs;
+  end;
+  if Bytes > QWord(MaxBytes) then Exit(lsFull);
+  Work.Sequence := fPrevious.Info.Sequence;
+  Work.TimeMs := fPrevious.Info.TimeMs;
+  Inc(fStats.DeltaCandidates);
+  Delta := Work;
   Result := lsOk;
 end;
 
-function TLdTileCache.UpdateLayout(const Frame: TLdFrame;
-  const Encoder: ILdEncoder; const Damage: TLdFrameDamage;
-  const Layout: TLdDisplayLayout): TLdStatus;
-var Dummy: TLdTileSnapshot;
+function TLdTileCache.Update(const Frame: TLdFrame; const Encoder: ILdEncoder;
+  const Damage: TLdFrameDamage; const Layout: TLdDisplayLayout): TLdStatus;
 begin
-  if (Encoder=nil) or (Encoder.Codec=lcH264) or not ValidFrame(Frame) or
-    (Frame.Info.Sequence=0) or (Frame.Info.Sequence<=fSnapshot.Sequence) then Exit(lsInvalid);
-  if Length(fGroups)<>0 then
-    if SameDisplayLayout(fMultiLayout,Layout) and (fCodec=Encoder.Codec) and
-      (Frame.Info.Stride=fPrevious.Info.Stride) and (Frame.Info.Format=fPrevious.Info.Format) and
-      (Frame.Info.Width=fPrevious.Info.Width) and (Frame.Info.Height=fPrevious.Info.Height) then
-      Exit(UpdateMulti(Frame,Damage))
-    else Reset;
-  if BeginMulti(Frame,Layout) then
+  if (Encoder = nil) or (Encoder.Codec = lcH264) or not ValidFrame(Frame) or
+    (Frame.Info.Sequence = 0) or (Frame.Info.Sequence <= fBaseline) or
+    (Frame.Info.Sequence <= fPrevious.Info.Sequence) then
+    Exit(lsInvalid);
+  if (Length(fGroups) = 0) or not SameDisplayLayout(fLayout,Layout) or
+    (fCodec <> Encoder.Codec) or
+    (Frame.Info.Width <> fPrevious.Info.Width) or
+    (Frame.Info.Height <> fPrevious.Info.Height) or
+    (Frame.Info.Stride <> fPrevious.Info.Stride) or
+    (Frame.Info.Format <> fPrevious.Info.Format) then
+    Rebase(Frame,Layout)
+  else
   begin
-    fCodec := Encoder.Codec;
-    Exit(lsOk);
+    Compare(Frame,Damage);
+    fPrevious := Frame;
   end;
-  Result := Update(Frame,Encoder,Damage,Dummy);
+  fCodec := Encoder.Codec;
+  Result := lsOk;
 end;
 
 function TLdTileCache.BuildDelta(const Encoder: ILdEncoder; BaseSequence: QWord;
-  MaxBytes: Integer; out Delta: TLdEncodedUpdate): TLdStatus;
-begin
-  if Length(fGroups)=0 then Exit(TileDelta(fSnapshot,BaseSequence,MaxBytes,Delta));
-  Result := MultiDelta(Encoder,BaseSequence,MaxBytes,Delta);
-end;
-
-function TLdTileCache.MultiDelta(const Encoder: ILdEncoder; BaseSequence: QWord;
-  MaxBytes: Integer; out Delta: TLdEncodedUpdate): TLdStatus;
+  MaxBytes: Integer; out Delta: TLdEncodedUpdate; MaxAreaPercent: Integer): TLdStatus;
 type
   TPlan = record
     Count: Integer;
@@ -561,17 +505,25 @@ var
   end;
 begin
   Delta := Default(TLdEncodedUpdate);
-  if (Encoder=nil) or (Encoder.Codec<>fCodec) or (BaseSequence=0) or
-    (BaseSequence>fSnapshot.Sequence) or (MaxBytes<64) then Exit(lsInvalid);
-  if BaseSequence<fSnapshot.Baseline then Exit(lsFull);
+  if (Encoder=nil) or (Encoder.Codec<>fCodec) or (fBaseline=0) or (BaseSequence=0) or
+    (BaseSequence>Max(fBaseline,fPrevious.Info.Sequence)) or (MaxBytes<64) then Exit(lsInvalid);
+  if BaseSequence<fBaseline then Exit(lsFull);
+  // A viewer showing the image before the scroll only needs what it revealed.
+  if (Length(fScroll.Moves)>0) and (BaseSequence>=fScroll.Since) and
+    (BaseSequence<fScroll.Sequence) then
+    if ScrollDelta(Encoder,MaxBytes,Delta)=lsOk then
+    begin
+      Delta.BaseSequence := BaseSequence;
+      Exit(lsOk);
+    end;
   SetLength(Plan,Length(fGroups));
   Count := 0;
   Area := 0;
   for G := 0 to High(fGroups) do
   begin
     for I := fGroups[G].First to fGroups[G].First+fGroups[G].Count-1 do
-      if fSnapshot.Tiles[I].Version>BaseSequence then
-        IncludeTile(Plan[G],fRects[I]);
+      if fTiles[I].Version>BaseSequence then
+        IncludeTile(Plan[G],fTiles[I].Area);
     GroupArea := RectArea(fGroups[G].Area);
     // Dense on THIS display, or a nearly solid rectangle (e.g. a moving
     // window). A bounding patch never encodes outside the partition.
@@ -616,9 +568,12 @@ begin
     Dec(Count,Plan[Best].Count-1);
     Inc(Area,BestExtra);
   end;
-  if (Count>LDMaxPatches) or (Area>=Int64(fPrevious.Info.Width)*fPrevious.Info.Height) then
+  // JPEG size follows the encoded area. Nearly the whole surface costs as
+  // much as a full image: do not encode it twice to find out.
+  if (Count>LDMaxPatches) or
+    (Area*100>=Int64(fPrevious.Info.Width)*fPrevious.Info.Height*MaxAreaPercent) then
   begin
-    Inc(fStats.MultiScreenFullFallbacks);
+    Inc(fStats.DenseFallbacks);
     Exit(lsFull);
   end;
   SetLength(Keys,Count);
@@ -637,8 +592,8 @@ begin
     end
     else
       for I := fGroups[G].First to fGroups[G].First+fGroups[G].Count-1 do
-        if fSnapshot.Tiles[I].Version>BaseSequence then
-          Add(I,fRects[I],fSnapshot.Tiles[I].Patch);
+        if fTiles[I].Version>BaseSequence then
+          Add(I,fTiles[I].Area,fTiles[I].Encoded);
   if M<>0 then
   begin
     SetLength(Regions,M);
@@ -659,7 +614,7 @@ begin
       if K<0 then Dec(Bytes,Length(fGroups[-1-K].Encoded.Encoded.Data));
       if (Bytes<=QWord(Length(fPrevious.Pixels))+LDMaxEncodedBytes) and Retain(Bytes) then
         if K<0 then fGroups[-1-K].Encoded := Patch
-        else fSnapshot.Tiles[K].Patch := Patch;
+        else fTiles[K].Encoded := Patch;
     end;
   end;
   Total := 28;
@@ -668,53 +623,16 @@ begin
     Inc(Total,55+Int64(Length(Work.Patches[I].Encoded.Data)));
     if Total>MaxBytes then
     begin
-      Inc(fStats.MultiScreenFullFallbacks);
+      Inc(fStats.FullFallbacks);
       Exit(lsFull);
     end;
-    Work.Patches[I].Encoded.Info.Sequence := fSnapshot.Sequence;
-    Work.Patches[I].Encoded.Info.TimeMs := fSnapshot.TimeMs;
+    Work.Patches[I].Encoded.Info.Sequence := fPrevious.Info.Sequence;
+    Work.Patches[I].Encoded.Info.TimeMs := fPrevious.Info.TimeMs;
   end;
   Work.BaseSequence := BaseSequence;
-  Work.Sequence := fSnapshot.Sequence;
-  Work.TimeMs := fSnapshot.TimeMs;
-  Inc(fStats.MultiScreenDeltaCandidates);
-  Delta := Work;
-  Result := lsOk;
-end;
-
-function TileDelta(const Snapshot: TLdTileSnapshot; BaseSequence: QWord;
-  MaxBytes: Integer; out Delta: TLdEncodedUpdate): TLdStatus;
-var
-  I, N: Integer;
-  Total: Int64;
-  Work: TLdEncodedUpdate;
-begin
-  Delta := Default(TLdEncodedUpdate);
-  if (Snapshot.Baseline = 0) or (Snapshot.Sequence < Snapshot.Baseline) or
-     (BaseSequence > Snapshot.Sequence) or (MaxBytes < 64) then
-    Exit(lsInvalid);
-  if BaseSequence < Snapshot.Baseline then
-    Exit(lsFull);
-  Total := 28;
-  N := 0;
-  SetLength(Work.Patches, Min(LDMaxPatches,Length(Snapshot.Tiles)));
-  for I := 0 to High(Snapshot.Tiles) do
-    if Snapshot.Tiles[I].Version > BaseSequence then
-    begin
-      Inc(Total, 55 + Int64(Length(Snapshot.Tiles[I].Patch.Encoded.Data)));
-      if (Total > MaxBytes) or (N >= LDMaxPatches) then
-        Exit(lsFull);
-      Work.Patches[N] := Snapshot.Tiles[I].Patch;
-      Work.Patches[N].Encoded.Info.Sequence := Snapshot.Sequence;
-      Work.Patches[N].Encoded.Info.TimeMs := Snapshot.TimeMs;
-      Inc(N);
-    end;
-  if N = 0 then
-    Exit(lsAgain);
-  SetLength(Work.Patches, N);
-  Work.BaseSequence := BaseSequence;
-  Work.Sequence := Snapshot.Sequence;
-  Work.TimeMs := Snapshot.TimeMs;
+  Work.Sequence := fPrevious.Info.Sequence;
+  Work.TimeMs := fPrevious.Info.TimeMs;
+  Inc(fStats.DeltaCandidates);
   Delta := Work;
   Result := lsOk;
 end;

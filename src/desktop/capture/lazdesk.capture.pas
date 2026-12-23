@@ -328,7 +328,7 @@ begin
       begin
         OffsetA := Y * Previous.Info.Stride + TX * Bpp + 1;
         OffsetB := Y * Current.Info.Stride + TX * Bpp + 1;
-        if not CompareMem(@Previous.Pixels[OffsetA], @Current.Pixels[OffsetB], W * Bpp) then
+        if not SamePixels(@Previous.Pixels[OffsetA], @Current.Pixels[OffsetB], W * Bpp) then
         begin
           Different := True;
           Break;

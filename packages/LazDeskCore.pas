@@ -22,6 +22,7 @@ uses
   lazdesk.protocol,
   lazdesk.render,
   lazdesk.renderer.ppm,
+  lazdesk.scroll,
   lazdesk.security,
   lazdesk.serialization,
   lazdesk.session.loop,

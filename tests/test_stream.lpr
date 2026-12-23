@@ -216,18 +216,29 @@ begin
     Check((Sharing.Metrics.Resumptions = 1) and (Viewer.StreamState = lvsLive) and
       (Viewer.Metrics.FullFrames = 2) and (Source.Releases > 0) and
       not Viewer.ControlEnabled, 'Unsafe resume');
-    // A flat image changes everywhere, then 25 scattered pixels create
-    // many JPEG headers. The full JPEG beats this legal sparse delta.
+    // A flat image changes everywhere, then pixels in every other tile
+    // create 25 JPEG headers. The full JPEG beats this legal sparse delta.
     Source.Image.Pixels := StringOfChar(#0,Length(Source.Image.Pixels));
     WaitFrame;
     for I := 0 to 24 do
-      Source.Image.Pixels[1 + 128*(I div 10)*Source.Image.Info.Stride + (I mod 10)*128*3] := #255;
+      Source.Image.Pixels[1 + 128*(I div 5)*Source.Image.Info.Stride +
+        (2*(I mod 5) + (I div 5) mod 2)*128*3] := #255;
     WaitFrame;
     Check((Sharing.Metrics.DeltaRejected > 0) and (Viewer.Metrics.FullFrames = 4),
       'An oversized differential update was sent');
     Check((Sharing.TileMetrics.EncodedTiles >= 25) and
       (Sharing.TileMetrics.DenseFallbacks > 0) and (Sharing.TileMetrics.SkippedByDamage > 0),
       'Unexpected tile activity');
+    // Scroll a page by 40 rows: the viewer moves its own pixels.
+    for I := 0 to Length(Source.Image.Pixels) div 24-1 do
+      FillChar(Source.Image.Pixels[1+I*24],24,Random(128));
+    WaitFrame;
+    Before := Sharing.Metrics.MoveFrames;
+    I := 40*Source.Image.Info.Stride;
+    Source.Image.Pixels := Copy(Source.Image.Pixels,I+1,MaxInt)+StringOfChar(#90,I);
+    WaitFrame;
+    Check((Sharing.Metrics.MoveFrames = Before+1) and (Viewer.Metrics.MoveFrames = Before+1) and
+      (Sharing.TileMetrics.ScrolledImages > 0),'Scroll sent as new pixels');
     // Keep an ACK in the transport beyond the next rate adjustment.
     Sleep(1100);
     Pump;
