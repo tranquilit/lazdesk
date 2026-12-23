@@ -638,27 +638,47 @@ var
     end;
   end;
 
+  // One access decision always precedes publication. The decision before the
+  // acquisition belongs to the source when it owns its transaction.
   procedure RunCapture;
   begin
     Captured := Default(TLdDesktopCaptureResult);
-    GuardStatus := CheckGuard;
-    if not Allowed(GuardStatus) then
+    if not Source.Guarded then
     begin
-      Captured.Status := GuardStatus;
-      Exit;
+      GuardStatus := CheckGuard;
+      if not Allowed(GuardStatus) then
+      begin
+        Captured.Status := GuardStatus;
+        Exit;
+      end;
     end;
     StartRevision := CurrentRevision;
     Captured.Status := ReadSourceSample(Source, StartRevision, Captured.Sample);
-    if (Captured.Status = lsOk) and (Source.Revision <> nil) and
-      (Captured.Sample.DesktopRevision <> StartRevision) then
-      Captured.Status := lsAgain;
-    if (Captured.Status = lsOk) and not ValidCaptureSample(Captured.Sample) then
-      if Source.Samples <> nil then Captured.Status := lsAgain
-      else Captured.Status := lsInvalid;
-    if (Captured.Status = lsOk) and (Source.Samples = nil) then
+    if Captured.Status = lsOk then
     begin
-      Captured.Sample.SourceGeneration := StartRevision;
-      if StartRevision = 0 then Captured.Sample.SourceGeneration := 1;
+      if Source.Guarded then
+        StartRevision := Captured.Sample.DesktopRevision
+      else if (Source.Revision <> nil) and (Captured.Sample.DesktopRevision <> StartRevision) then
+        Captured.Status := lsAgain;
+      if not ValidCaptureSample(Captured.Sample) then
+        if Source.Samples <> nil then
+          Captured.Status := lsAgain
+        else
+          Captured.Status := lsInvalid;
+      if Captured.Sample.SourceGeneration = 0 then
+      begin
+        Captured.Sample.SourceGeneration := StartRevision;
+        if StartRevision = 0 then
+          Captured.Sample.SourceGeneration := 1;
+      end;
+    end;
+    if (Captured.Status = lsOk) and not Captured.Sample.CursorSampled and
+      fOptions.SeparateCursor and (Services.Cursor <> nil) and
+      not (capCursorEmbedded in Services.Capture.Capabilities) then
+    begin
+      Captured.Sample.CursorSampled := True;
+      if Services.Cursor.ReadCursor(Captured.Sample.Cursor) <> lsOk then
+        Captured.Sample.Cursor := Default(TLdCursor);
     end;
     GuardStatus := CheckGuard;
     if not Allowed(GuardStatus) then
@@ -667,18 +687,6 @@ var
       Captured.Status := lsAgain;
     if Captured.Status <> lsOk then
       Exit;
-    if not Captured.Sample.CursorSampled and fOptions.SeparateCursor and
-       (Services.Cursor <> nil) and not (capCursorEmbedded in Services.Capture.Capabilities) then
-    begin
-      Captured.Sample.CursorSampled := True;
-      if Services.Cursor.ReadCursor(Captured.Sample.Cursor) <> lsOk then
-        Captured.Sample.Cursor := Default(TLdCursor);
-      GuardStatus := CheckGuard;
-      if not Allowed(GuardStatus) then
-        Captured.Status := GuardStatus
-      else if StartRevision <> CurrentRevision then
-        Captured.Status := lsAgain;
-    end;
     Captured.Revision := StartRevision;
     DetachSample(Captured.Sample);
   end;

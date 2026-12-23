@@ -101,6 +101,14 @@ type
     function NextSample(out Sample: TLdCaptureSample): TLdStatus;
   end;
 
+  /// The source owns its access transaction: NextSample decides before and after
+  // the acquisition, discards pixels of a superseded revision and stamps the
+  // sample. Its caller only keeps one decision, right before publication.
+  ILdGuardedCapture = interface
+    ['{5E6D3A44-7E0B-4C0D-8E0A-3B7B5F6E2C19}']
+    function OwnsAccessChecks: Boolean;
+  end;
+
   /// Optional last-acquisition metadata, owner thread, valid only for Info.
   ILdCaptureDamage = interface
     ['{9DF42AB8-7A31-4DBB-9B9B-45F1742A2A11}']
@@ -216,6 +224,8 @@ type
     Size: ILdCaptureSize;
     Binding: ILdCaptureRevocation;
     ShareRevision: ILdShareRevision;
+    /// NextSample already decides access around the acquisition.
+    Guarded: Boolean;
     Guard: ILdDesktopGuard;
     Poll: ILdDesktopPoll;
     Revision: ILdDesktopRevision;
@@ -344,6 +354,8 @@ begin
 end;
 
 function QueryCaptureFeatures(const Source: ILdCapture): TLdCaptureFeatures;
+var
+  Transaction: ILdGuardedCapture;
 begin
   Result := Default(TLdCaptureFeatures);
   Result.Capture := Source;
@@ -358,6 +370,8 @@ begin
   Supports(Source, ILdCaptureSize, Result.Size);
   Supports(Source, ILdCaptureRevocation, Result.Binding);
   Supports(Source, ILdShareRevision, Result.ShareRevision);
+  Result.Guarded := (Result.Samples <> nil) and
+    Supports(Source, ILdGuardedCapture, Transaction) and Transaction.OwnsAccessChecks;
   Supports(Source, ILdDesktopGuard, Result.Guard);
   Supports(Source, ILdDesktopPoll, Result.Poll);
   Supports(Source, ILdDesktopRevision, Result.Revision);
@@ -443,11 +457,14 @@ begin
   Sample := Default(TLdCaptureSample);
   if Source.Capture = nil then
     Exit(lsInvalid);
-  if not Allowed then
+  // An external gate is the host's own decision and always comes first.
+  if (Assigned(Gate) or not Source.Guarded) and not Allowed then
     Exit(lsDenied);
   Before := DesktopRevision;
   ShareBefore := ShareRevision;
   Result := ReadSourceSample(Source, Before, Value);
+  if Source.Guarded and (Result = lsOk) then
+    Before := Value.DesktopRevision;
   if (Source.Samples = nil) and (Result = lsOk) then
     Value.ShareRevision := ShareBefore;
   // Check again even when acquisition failed: no stale sample escapes.

@@ -20,9 +20,10 @@ uses
 type
   /// Capture, damage and layout of one authorized native source.
   // Create, call and close on one thread; the guard may be used elsewhere.
-  TLdNativeCapture = class(TInterfacedObject, ILdCapture, ILdCaptureSample, ILdCaptureLayout,
-    ILdCaptureDamage, ILdCaptureActivity, ILdCaptureSize, ILdDesktopContext, ILdDesktopGuard,
-    ILdDesktopGuardDiagnostics, ILdDesktopAccessDetails, ILdDesktopRevision, ILdNativeContext)
+  TLdNativeCapture = class(TInterfacedObject, ILdCapture, ILdCaptureSample, ILdGuardedCapture,
+    ILdCaptureLayout, ILdCaptureDamage, ILdCaptureActivity, ILdCaptureSize, ILdDesktopContext,
+    ILdDesktopGuard, ILdDesktopGuardDiagnostics, ILdDesktopAccessDetails, ILdDesktopRevision,
+    ILdNativeContext)
   private
     FBackend: TLdNativeBackend;
     FGuard: TLdNativeGuard;
@@ -54,6 +55,7 @@ type
     function Capabilities: TLdCapabilities;
     function Next(out Frame: TLdFrame): TLdStatus;
     function NextSample(out Sample: TLdCaptureSample): TLdStatus;
+    function OwnsAccessChecks: Boolean;
     function DescribeDamage(const Info: TLdFrameInfo; out Damage: TLdFrameDamage): TLdStatus;
     function DescribeLayout(const Info: TLdFrameInfo; out Layout: TLdDisplayLayout): TLdStatus;
     function SetActivity(FPS: Integer): TLdStatus;
@@ -300,6 +302,11 @@ begin
   // A failed or discarded acquisition is not a reference for later damage.
   BreakChain;
   Sample := Default(TLdCaptureSample);
+end;
+
+function TLdNativeCapture.OwnsAccessChecks: Boolean;
+begin
+  Result := True;
 end;
 
 // Access is decided before the acquisition, then again before publishing its

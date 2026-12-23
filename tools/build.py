@@ -114,6 +114,7 @@ def test():
         run([compile_program(ROOT/'tests/test_session_loop.lpr'),Path(d)])
     run([compile_program(ROOT/'tests/test_worker_guard.lpr')])
     run([compile_program(ROOT/'tests/test_capture_engine.lpr')])
+    run([compile_program(ROOT/'tests/test_desktop_worker.lpr')])
     run([compile_program(ROOT/'tests/test_capture_config.lpr')])
     # The mock helper is copied ONLY to this regression's isolated output
     # directory; the real helper and installed hosts are never overwritten.
