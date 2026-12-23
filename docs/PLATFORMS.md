@@ -88,7 +88,7 @@ timeout, so many stale entries can still increase poll latency.
 The guard pins the session ID and monotonic creation timestamp and checks
 `Active`, `LockedHint` and `State`. Missing required or ambiguous metadata is
 unsupported and the ordinary strict facade fails closed. Loss of an already verified guard
-is denied by `TLdNativeCapture`. A verified X11 session reporting a temporary
+is denied by the native guard (`lazdesk.platform.guard`). A verified X11 session reporting a temporary
 lock or inactive state suspends transmission while the same identity remains pinned. The existing 100 ms native check cache and
 150 ms per-D-Bus-method timeout remain; the latter is not a total poll deadline.
 `LockedHint` is advisory and depends on the desktop reporting lock transitions

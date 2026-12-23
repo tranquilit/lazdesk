@@ -15,33 +15,27 @@ uses
 {$LINKFRAMEWORK CoreVideo}
 {$LINKFRAMEWORK CoreGraphics}
 {$LINKLIB objc}
-type TKvmSckCancel = function(Context: Pointer): cint; cdecl;
-function KvmSckOpenCancelable(Display: Cardinal; W, H, FPS: cint; out Handle: Pointer;
-  Error: PAnsiChar; Capacity: cint; Cancel: TKvmSckCancel; Context: Pointer): cint; cdecl;
-  external name 'kvm_sck_open_cancelable';
+type
+  TKvmSckCancel = function(Context: Pointer): cint; cdecl;
 
-function KvmSckOpenConfigured(Display: Cardinal; W,H,FPS: cint; out Handle: Pointer;
-  Error: PAnsiChar; Capacity: cint; Cancel: TKvmSckCancel; Context: Pointer;
-  X,Y,RW,RH,ShowCursor: cint): cint; cdecl; external name 'kvm_sck_open_configured';
-
-/// Open a linked ScreenCaptureKit bridge capture context.
-function KvmSckOpen(Display: Cardinal; W, H, FPS: cint; out Handle: Pointer; Error: PAnsiChar;
-  Capacity: cint): cint; cdecl; external name 'kvm_sck_open';
-
-/// Read a frame from the ScreenCaptureKit bridge.
-function KvmSckDamageCount(Handle: Pointer; Seq: QWord): cint; cdecl;
-  external name 'kvm_sck_damage_count';
-function KvmSckRead(Handle, RGB: Pointer; Cap: csize_t; W, H: cint; Error: PAnsiChar;
-  ErrorCap: cint): cint; cdecl; external name 'kvm_sck_read';
-
-function KvmSckReadSample(Handle, RGB: Pointer; Cap: csize_t; W, H: cint; Error: PAnsiChar;
-  ErrorCap: cint; Seen: QWord; out Seq, TimeNs: QWord): cint; cdecl; external name 'kvm_sck_read_sample';
-function KvmSckRate(Handle: Pointer; FPS: cint): cint; cdecl; external name 'kvm_sck_rate';
+/// Open a stream of one display; blocks until the system answers or Cancel.
+function KvmSckOpenConfigured(Display: Cardinal; W, H, FPS: cint; out Handle: Pointer;
+  Error: PAnsiChar; Capacity: cint; Cancel: TKvmSckCancel; Context: Pointer; X, Y, RW, RH,
+  ShowCursor: cint): cint; cdecl; external name 'kvm_sck_open_configured';
 /// Close the ScreenCaptureKit bridge context.
 procedure KvmSckClose(Handle: Pointer); cdecl; external name 'kvm_sck_close';
-/// Query whether the linked ScreenCaptureKit backend is available.
+/// Copy the newest frame unless its sequence is Seen.
+function KvmSckReadSample(Handle, RGB: Pointer; Cap: csize_t; W, H: cint; Error: PAnsiChar;
+  ErrorCap: cint; Seen: QWord; out Seq, TimeNs: QWord): cint; cdecl;
+  external name 'kvm_sck_read_sample';
+/// Count the dirty rectangles received with the frame Seq, -1 when unknown.
+function KvmSckDamageCount(Handle: Pointer; Seq: QWord): cint; cdecl;
+  external name 'kvm_sck_damage_count';
+/// Change the production ceiling of the open stream.
+function KvmSckRate(Handle: Pointer; FPS: cint): cint; cdecl; external name 'kvm_sck_rate';
+/// Query the state of the open stream.
 function KvmSckAvailable(Handle: Pointer): cint; cdecl; external name 'kvm_sck_available';
-/// Query the bridge's session state.
+/// Query the state and the user of the console session.
 function KvmSckSession(Identity: PAnsiChar; Capacity: cint): cint; cdecl;
   external name 'kvm_sck_session';
 

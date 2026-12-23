@@ -18,24 +18,24 @@ function KvmDxgiAbi: cint; cdecl; external name 'kvm_dxgi_abi';
 function KvmDxgiOpen(Monitor: PtrUInt; out Handle: Pointer; Error: PAnsiChar; Cap: cint): cint;
   cdecl; external name 'kvm_dxgi_open';
 
-/// Read a frame from the native DXGI capture context.
-function KvmDxgiRead(Handle, RGB: Pointer; Cap: csize_t; W, H: cint; Error: PAnsiChar;
-  ErrorCap: cint): cint; cdecl; external name 'kvm_dxgi_read';
-
-/// Read the bridge's cached frame through its borrowed-buffer ABI.
-function KvmDxgiReadCached(Handle: Pointer; out RGB: Pointer; out Bytes: csize_t;
-  W, H: cint; Error: PAnsiChar; ErrorCap: cint): cint; cdecl; external name 'kvm_dxgi_read_cached';
-
+/// Read the current frame; the pixels belong to the bridge until its next call.
+function KvmDxgiReadCached(Handle: Pointer; out RGB: Pointer; out Bytes: csize_t; W, H: cint;
+  Error: PAnsiChar; ErrorCap: cint): cint; cdecl; external name 'kvm_dxgi_read_cached';
 /// Retrieve damage rectangles for the most recent bridge acquisition.
-function KvmDxgiLastDamage(Handle, Rects: Pointer; Capacity: cint): cint; cdecl; external name 'kvm_dxgi_last_damage';
-
+function KvmDxgiLastDamage(Handle, Rects: Pointer; Capacity: cint): cint; cdecl;
+  external name 'kvm_dxgi_last_damage';
+/// Return the presentation time and the protected-content mask of the frame.
 function KvmDxgiMetadata(Handle: Pointer; out TimeNs: QWord; out Masked: cint): cint; cdecl;
   external name 'kvm_dxgi_metadata';
-
-function KvmDxgiStats(Handle,OutData: Pointer; Cap: cint): cint; cdecl; external name 'kvm_dxgi_stats';
-function KvmDxgiScaling(Handle: Pointer; Fast: cint): cint; cdecl; external name 'kvm_dxgi_scaling';
-function KvmDxgiRegion(Handle: Pointer; X,Y,W,H: Cardinal): cint; cdecl; external name 'kvm_dxgi_region';
-
+/// Read the counters of each output.
+function KvmDxgiStats(Handle, OutData: Pointer; Cap: cint): cint; cdecl;
+  external name 'kvm_dxgi_stats';
+/// Select nearest-neighbour (1) or filtered (0) scaling.
+function KvmDxgiScaling(Handle: Pointer; Fast: cint): cint; cdecl;
+  external name 'kvm_dxgi_scaling';
+/// Restrict a context that has not captured yet to a region of its output.
+function KvmDxgiRegion(Handle: Pointer; X, Y, W, H: Cardinal): cint; cdecl;
+  external name 'kvm_dxgi_region';
 /// Close a native DXGI capture context.
 procedure KvmDxgiClose(Handle: Pointer); cdecl; external name 'kvm_dxgi_close';
 /// Query the native DXGI context's cursor-embedding state.

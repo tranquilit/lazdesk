@@ -11,7 +11,9 @@ interface
 uses
   lazdesk.core,
   lazdesk.desktop,
+  lazdesk.clipboard,
   lazdesk.input,
+  lazdesk.desktop.worker,
   lazdesk.platform.backend,
   lazdesk.platform.guard;
 
@@ -37,10 +39,27 @@ type
     function RetryRelease: TLdStatus;
   end;
 
+  /// Input and clipboard of a capture context, served by their own thread.
+  TLdNativeInteraction = class(TInterfacedObject, ILdDesktopInteraction)
+  private
+    FDesktop: ILdDesktopContext;
+    FGuard: TLdNativeGuard;
+    FNeedInput: Boolean;
+  public
+    constructor Create(const Desktop: ILdDesktopContext; NeedInput: Boolean);
+    procedure OpenInteraction(NeedClipboard: Boolean; out Input: ILdInputInjector;
+      out Clipboard: ILdClipboard);
+    function CheckInteraction(out Revision: QWord): TLdStatus;
+  end;
+
+/// Whether input may run beside the capture of this context.
+function SupportsInteraction(const Desktop: ILdDesktopContext): Boolean;
+
 implementation
 
 uses
-  SysUtils;
+  SysUtils,
+  lazdesk.platform.services;
 
 var
   LeaseLock: TRTLCriticalSection;
@@ -221,6 +240,38 @@ begin
   Result := lsOk;
   if FReleasePending then
     Result := lsAgain;
+end;
+
+function SupportsInteraction(const Desktop: ILdDesktopContext): Boolean;
+var
+  Context: ILdNativeContext;
+begin
+  Result := Supports(Desktop, ILdNativeContext, Context) and Context.Source.ParallelInput;
+end;
+
+constructor TLdNativeInteraction.Create(const Desktop: ILdDesktopContext; NeedInput: Boolean);
+begin
+  inherited Create;
+  FDesktop := Desktop;
+  FGuard := (Desktop as ILdNativeContext).Guard;
+  FNeedInput := NeedInput;
+end;
+
+procedure TLdNativeInteraction.OpenInteraction(NeedClipboard: Boolean;
+  out Input: ILdInputInjector; out Clipboard: ILdClipboard);
+begin
+  Input := nil;
+  Clipboard := nil;
+  if FNeedInput then
+    Input := TLdNativeInput.Create(FDesktop);
+  if NeedClipboard then
+    Clipboard := TLdNativeClipboard.Create;
+end;
+
+function TLdNativeInteraction.CheckInteraction(out Revision: QWord): TLdStatus;
+begin
+  Result := FGuard.Check;
+  Revision := FGuard.State.Revision;
 end;
 
 initialization

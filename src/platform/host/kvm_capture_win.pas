@@ -99,8 +99,10 @@ begin
     OldObj := 0;
     Exit;
   end;
-  if FFastScaling then SetStretchBltMode(MemDC,COLORONCOLOR)
-  else SetStretchBltMode(MemDC,HALFTONE);
+  if FFastScaling then
+    SetStretchBltMode(MemDC, COLORONCOLOR)
+  else
+    SetStretchBltMode(MemDC, HALFTONE);
   SetBrushOrgEx(MemDC, 0, 0, nil);
   BufferW := W;
   BufferH := H;

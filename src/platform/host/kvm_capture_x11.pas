@@ -29,6 +29,9 @@ type
     function HasDamage(D: Pointer; Screen: Integer): Boolean;
     procedure DropImage(D: Pointer);
     function NewImage(D: Pointer; Screen, W, H, X, Y: Integer): Boolean;
+    function Grab(D: Pointer; const M: TKvmMonitor; W, H: Integer;
+      out Unchanged: Boolean): Boolean;
+    function Convert(const M: TKvmMonitor; W, H: Integer; var Frame: TRgbFrame): Boolean;
   public
     constructor Create;
     destructor Destroy; override;
@@ -55,11 +58,19 @@ const
   IPC_CREAT = 512;
   IPC_RMID = 0;
   OWNER_RW = 384;
+  MaxImageBytes = 64 * 1024 * 1024;
+  // Longest time XDamage alone may vouch for the previous image.
+  FullReadMs = 200;
+  // Most queued events consumed by one call.
+  MaxQueuedEvents = 64;
+  XDamageReportNonEmpty = 3;
+  // Screen, CRTC, output and output property changes.
+  RandRNotifyMask = 1 or 2 or 4 or 8;
 
 var
   // Xlib error handlers are process-wide; only used under the X11 lock.
   TrapError: Boolean;
-  ExtensionsChecked: Boolean;
+  DamageChecked, DamageUsable: Boolean;
   DamageLib, FixesLib, RandRLib: TLibHandle;
   RandRChecked: Boolean;
   RandRDisplay: Pointer;
@@ -79,22 +90,30 @@ var
 function XCheckTypedEvent(D: Pointer; EventType: CInt; Event: Pointer): CInt; cdecl;
   external 'libX11.so.6';
 
-procedure InitDamage;
+function DamageAvailable: Boolean;
 begin
-  if ExtensionsChecked then Exit;
-  ExtensionsChecked := True;
+  if DamageChecked then
+    Exit(DamageUsable);
+  DamageChecked := True;
+  Result := False;
   DamageLib := X11ExtensionLibrary('libXdamage.so.1');
   FixesLib := X11ExtensionLibrary('libXfixes.so.3');
-  if (DamageLib = NilHandle) or (FixesLib = NilHandle) then Exit;
-  Pointer(DamageQuery) := GetProcedureAddress(DamageLib,'XDamageQueryExtension');
-  Pointer(DamageVersion) := GetProcedureAddress(DamageLib,'XDamageQueryVersion');
-  Pointer(FixesVersion) := GetProcedureAddress(FixesLib,'XFixesQueryVersion');
-  Pointer(DamageCreate) := GetProcedureAddress(DamageLib,'XDamageCreate');
-  Pointer(DamageDestroy) := GetProcedureAddress(DamageLib,'XDamageDestroy');
-  Pointer(DamageSubtract) := GetProcedureAddress(DamageLib,'XDamageSubtract');
-  Pointer(RegionCreate) := GetProcedureAddress(FixesLib,'XFixesCreateRegion');
-  Pointer(RegionDestroy) := GetProcedureAddress(FixesLib,'XFixesDestroyRegion');
-  Pointer(RegionFetch) := GetProcedureAddress(FixesLib,'XFixesFetchRegion');
+  if (DamageLib = NilHandle) or (FixesLib = NilHandle) then
+    Exit;
+  Pointer(DamageQuery) := GetProcedureAddress(DamageLib, 'XDamageQueryExtension');
+  Pointer(DamageVersion) := GetProcedureAddress(DamageLib, 'XDamageQueryVersion');
+  Pointer(FixesVersion) := GetProcedureAddress(FixesLib, 'XFixesQueryVersion');
+  Pointer(DamageCreate) := GetProcedureAddress(DamageLib, 'XDamageCreate');
+  Pointer(DamageDestroy) := GetProcedureAddress(DamageLib, 'XDamageDestroy');
+  Pointer(DamageSubtract) := GetProcedureAddress(DamageLib, 'XDamageSubtract');
+  Pointer(RegionCreate) := GetProcedureAddress(FixesLib, 'XFixesCreateRegion');
+  Pointer(RegionDestroy) := GetProcedureAddress(FixesLib, 'XFixesDestroyRegion');
+  Pointer(RegionFetch) := GetProcedureAddress(FixesLib, 'XFixesFetchRegion');
+  DamageUsable := Assigned(DamageQuery) and Assigned(DamageVersion) and
+    Assigned(FixesVersion) and Assigned(DamageCreate) and Assigned(DamageDestroy) and
+    Assigned(DamageSubtract) and Assigned(RegionCreate) and Assigned(RegionDestroy) and
+    Assigned(RegionFetch);
+  Result := DamageUsable;
 end;
 
 constructor TKvmX11Capture.Create;
@@ -139,40 +158,47 @@ begin
   Result := False;
   D := LockX11;
   try
-    if D = nil then Exit;
+    if D = nil then
+      Exit;
     if not RandRChecked then
     begin
       RandRChecked := True;
       RandRLib := X11ExtensionLibrary('libXrandr.so.2');
       if RandRLib <> NilHandle then
       begin
-        Pointer(RandRQuery) := GetProcedureAddress(RandRLib,'XRRQueryExtension');
-        Pointer(RandRSelect) := GetProcedureAddress(RandRLib,'XRRSelectInput');
+        Pointer(RandRQuery) := GetProcedureAddress(RandRLib, 'XRRQueryExtension');
+        Pointer(RandRSelect) := GetProcedureAddress(RandRLib, 'XRRSelectInput');
       end;
     end;
-    if not Assigned(RandRQuery) or not Assigned(RandRSelect) then Exit;
+    if not Assigned(RandRQuery) or not Assigned(RandRSelect) then
+      Exit;
     Gen := X11SessionGeneration;
     if (RandRDisplay <> D) or (RandRSession <> Gen) then
     begin
-      if RandRQuery(D,RandRBase,E) = 0 then Exit;
+      if RandRQuery(D, RandRBase, E) = 0 then
+        Exit;
       TrapError := False;
       OldHandler := XSetErrorHandler(@CaptureError);
       try
-        RandRSelect(D,XRootWindow(D,XDefaultScreen(D)),1 or 2 or 4 or 8);
-        XSync(D,0);
+        RandRSelect(D, XRootWindow(D, XDefaultScreen(D)), RandRNotifyMask);
+        XSync(D, 0);
       finally
         XSetErrorHandler(OldHandler);
       end;
-      if TrapError then Exit;
+      if TrapError then
+        Exit;
       RandRDisplay := D;
       RandRSession := Gen;
       Inc(RandREpoch);
     end;
-    for I := 1 to 64 do
+    for I := 1 to MaxQueuedEvents do
     begin
-      if XCheckTypedEvent(D,RandRBase,@Event[0]) <> 0 then Inc(RandREpoch)
-      else if XCheckTypedEvent(D,RandRBase+1,@Event[0]) <> 0 then Inc(RandREpoch)
-      else Break;
+      if XCheckTypedEvent(D, RandRBase, @Event[0]) <> 0 then
+        Inc(RandREpoch)
+      else if XCheckTypedEvent(D, RandRBase + 1, @Event[0]) <> 0 then
+        Inc(RandREpoch)
+      else
+        Break;
     end;
     Result := RandREpochSeen <> RandREpoch;
     RandREpochSeen := RandREpoch;
@@ -187,17 +213,21 @@ begin
 end;
 
 procedure TKvmX11Capture.DropDamage(D: Pointer);
-var OldHandler: TXErrorHandler;
+var
+  OldHandler: TXErrorHandler;
 begin
   Cached := Default(TRgbFrame);
   Converter.Reset;
   LastFull := 0;
-  if (Damage = 0) and (Parts = 0) then Exit;
+  if (Damage = 0) and (Parts = 0) then
+    Exit;
   OldHandler := XSetErrorHandler(@CaptureError);
   try
-    if Damage <> 0 then DamageDestroy(D,Damage);
-    if Parts <> 0 then RegionDestroy(D,Parts);
-    XSync(D,0);
+    if Damage <> 0 then
+      DamageDestroy(D, Damage);
+    if Parts <> 0 then
+      RegionDestroy(D, Parts);
+    XSync(D, 0);
   finally
     XSetErrorHandler(OldHandler);
   end;
@@ -215,34 +245,40 @@ var
   Event: array[0..23] of CLong;
 begin
   Result := True;
-  InitDamage;
-  if not Assigned(DamageQuery) or not Assigned(DamageVersion) or not Assigned(FixesVersion) or
-     not Assigned(DamageCreate) or
-     not Assigned(DamageDestroy) or not Assigned(DamageSubtract) or
-     not Assigned(RegionCreate) or not Assigned(RegionDestroy) or not Assigned(RegionFetch) then Exit;
+  if not DamageAvailable then
+    Exit;
   TrapError := False;
   OldHandler := XSetErrorHandler(@CaptureError);
   try
     if Damage = 0 then
     begin
-      if DamageQuery(D,DamageEvent,Err) = 0 then Exit;
-      Major := 1; Minor := 1;
-      if DamageVersion(D,Major,Minor) = 0 then Exit;
-      Major := 5; Minor := 0;
-      if (FixesVersion(D,Major,Minor) = 0) or (Major < 2) then Exit;
-      Damage := DamageCreate(D,XRootWindow(D,Screen),3); // NonEmpty
-      Parts := RegionCreate(D,nil,0);
-      XSync(D,0);
-      if TrapError or (Damage = 0) or (Parts = 0) then Exit;
+      if DamageQuery(D, DamageEvent, Err) = 0 then
+        Exit;
+      Major := 1;
+      Minor := 1;
+      if DamageVersion(D, Major, Minor) = 0 then
+        Exit;
+      Major := 5;
+      Minor := 0;
+      if (FixesVersion(D, Major, Minor) = 0) or (Major < 2) then
+        Exit;
+      Damage := DamageCreate(D, XRootWindow(D, Screen), XDamageReportNonEmpty);
+      Parts := RegionCreate(D, nil, 0);
+      XSync(D, 0);
+      if TrapError or (Damage = 0) or (Parts = 0) then
+        Exit;
     end;
-    DamageSubtract(D,Damage,0,Parts);
+    DamageSubtract(D, Damage, 0, Parts);
     N := -1;
-    Rects := RegionFetch(D,Parts,N);
-    if Rects <> nil then XFree(Rects);
-    for I := 1 to 64 do
-      if XCheckTypedEvent(D,DamageEvent,@Event[0]) = 0 then Break;
-    XSync(D,0);
-    if not TrapError and (N = 0) then Result := False;
+    Rects := RegionFetch(D, Parts, N);
+    if Rects <> nil then
+      XFree(Rects);
+    for I := 1 to MaxQueuedEvents do
+      if XCheckTypedEvent(D, DamageEvent, @Event[0]) = 0 then
+        Break;
+    XSync(D, 0);
+    if not TrapError and (N = 0) then
+      Result := False;
   finally
     XSetErrorHandler(OldHandler);
   end;
@@ -279,7 +315,8 @@ procedure TKvmX11Capture.CloseCapture;
 var
   D: Pointer;
 begin
-  if (Image = nil) and (Damage = 0) and (Parts = 0) then Exit;
+  if (Image = nil) and (Damage = 0) and (Parts = 0) then
+    Exit;
   D := LockX11;
   try
     if D <> nil then
@@ -324,7 +361,7 @@ var
 begin
   Result := False;
   DropImage(D);
-  if (W < 1) or (H < 1) or (QWord(W) * QWord(H) * 4 > 64 * 1024 * 1024) then
+  if (W < 1) or (H < 1) or (QWord(W) * QWord(H) * 4 > MaxImageBytes) then
     Exit;
   if XShmQueryExtension(D) <> 0 then
   begin
@@ -333,7 +370,7 @@ begin
     if Image <> nil then
     begin
       Size := QWord(Image^.bytes_per_line) * QWord(H);
-      if (Image^.bytes_per_line > 0) and (Size <= 64 * 1024 * 1024) then
+      if (Image^.bytes_per_line > 0) and (Size <= MaxImageBytes) then
         Shared.shmid := shmget(0, Size, IPC_CREAT or OWNER_RW);
       if Shared.shmid >= 0 then
       begin
@@ -422,102 +459,125 @@ begin
         Result := (Result shl 8) or P[I];
 end;
 
-function TKvmX11Capture.CaptureRegionRgb(const M: TKvmMonitor; MaxW, MaxH: Integer; var Frame: TRgbFrame): Boolean;
+// Read the monitor into Image, or report that Cached is still current.
+function TKvmX11Capture.Grab(D: Pointer; const M: TKvmMonitor; W, H: Integer;
+  out Unchanged: Boolean): Boolean;
 var
-  D: Pointer;
-  Screen, W, H, X, Y, SX, SY, At: Integer;
-  Pixel: CULong;
-  Fast: Boolean;
+  Screen: Integer;
   OldHandler: TXErrorHandler;
 begin
   Result := False;
-  if not ScaledSize(M.Bounds.W, M.Bounds.H, MaxW, MaxH, W, H) then
+  Unchanged := False;
+  Screen := XDefaultScreen(D);
+  if SeparateCursor and not HasDamage(D, Screen) and (LastFull <> 0) and
+    (GetTickCount64 - LastFull < FullReadMs) and (Cached.Width = W) and (Cached.Height = H) and
+    (CachedX = M.Bounds.X) and (CachedY = M.Bounds.Y) and (ImageW = M.Bounds.W) and
+    (ImageH = M.Bounds.H) then
+  begin
+    Unchanged := True;
+    Exit(True);
+  end;
+  if (Image = nil) or (ImageW <> M.Bounds.W) or (ImageH <> M.Bounds.H) then
+    if not NewImage(D, Screen, M.Bounds.W, M.Bounds.H, M.Bounds.X, M.Bounds.Y) then
+      Exit;
+  // A pre-capture XSync adds an avoidable X11 roundtrip.
+  // The post-capture sync below is kept for error detection.
+  TrapError := False;
+  OldHandler := XSetErrorHandler(@CaptureError);
+  try
+    if Attached then
+      Result := XShmGetImage(D, XRootWindow(D, Screen), Image, M.Bounds.X, M.Bounds.Y,
+        not CULong(0)) <> 0
+    else
+      Result := XGetSubImage(D, XRootWindow(D, Screen), M.Bounds.X, M.Bounds.Y, M.Bounds.W,
+        M.Bounds.H, not CULong(0), ZPixmap, Image, 0, 0) <> nil;
+    XSync(D, 0);
+    Result := Result and not TrapError;
+  finally
+    XSetErrorHandler(OldHandler);
+  end;
+  if not Result then
+  begin
+    DropDamage(D);
+    DropImage(D);
     Exit;
+  end;
+  Result := (Image^.data <> nil) and (Image^.bytes_per_line > 0);
+end;
+
+// Convert and scale Image. It is private to this object: no Xlib call here.
+function TKvmX11Capture.Convert(const M: TKvmMonitor; W, H: Integer;
+  var Frame: TRgbFrame): Boolean;
+var
+  X, Y, At: Integer;
+  Pixel: CULong;
+begin
+  if (Image^.bits_per_pixel = 32) and (Image^.byte_order = 0) and
+    (Image^.red_mask = $ff0000) and (Image^.green_mask = $00ff00) and
+    (Image^.blue_mask = $0000ff) and (Image^.bytes_per_line >= M.Bounds.W * 4) then
+    // When scaling, only rows whose pixels changed are filtered again.
+    Exit(Converter.Convert(PByte(Image^.data), Image^.bytes_per_line, M.Bounds.W,
+      M.Bounds.H, W, H, FFastScaling, Frame));
+  Result := AllocateFrame(Frame, W, H) and
+    PrepareScaleMap(M.Bounds.W, M.Bounds.H, W, H, ScaleMap);
+  if not Result then
+    Exit;
+  for Y := 0 to H - 1 do
+    for X := 0 to W - 1 do
+    begin
+      At := (Y * W + X) * 3 + 1;
+      Pixel := ReadPixel(Image, ScaleMap.X[X], ScaleMap.Y[Y]);
+      Frame.RGB[At] := AnsiChar(ExtractChannel(Pixel, Image^.red_mask));
+      Frame.RGB[At + 1] := AnsiChar(ExtractChannel(Pixel, Image^.green_mask));
+      Frame.RGB[At + 2] := AnsiChar(ExtractChannel(Pixel, Image^.blue_mask));
+    end;
+end;
+
+function TKvmX11Capture.CaptureRegionRgb(const M: TKvmMonitor; MaxW, MaxH: Integer;
+  var Frame: TRgbFrame): Boolean;
+var
+  D: Pointer;
+  W, H: Integer;
+  Unchanged: Boolean;
+begin
+  if not ScaledSize(M.Bounds.W, M.Bounds.H, MaxW, MaxH, W, H) then
+    Exit(False);
   D := LockX11;
   try
-    if D = nil then
-      Exit;
-    Screen := XDefaultScreen(D);
-    if SeparateCursor and not HasDamage(D,Screen) and
-       (LastFull <> 0) and (GetTickCount64-LastFull < 200) and
-       (Cached.Width = W) and (Cached.Height = H) and (CachedX = M.Bounds.X) and
-       (CachedY = M.Bounds.Y) and (ImageW = M.Bounds.W) and (ImageH = M.Bounds.H) then
-    begin
-      Frame := Cached;
-      Changed := False;
-      Exit(True);
-    end;
-    if (Image = nil) or (ImageW <> M.Bounds.W) or (ImageH <> M.Bounds.H) then
-      if not NewImage(D, Screen, M.Bounds.W, M.Bounds.H, M.Bounds.X, M.Bounds.Y) then
-        Exit;
-    // A pre-capture XSync adds an avoidable X11 roundtrip.
-    // The post-capture sync below is kept for error detection.
-    TrapError := False;
-    OldHandler := XSetErrorHandler(@CaptureError);
-    try
-      if Attached then
-        Result := XShmGetImage(D, XRootWindow(D, Screen), Image, M.Bounds.X, M.Bounds.Y,
-          not CULong(0)) <> 0
-      else
-        Result := XGetSubImage(D, XRootWindow(D, Screen), M.Bounds.X, M.Bounds.Y, M.Bounds.W,
-          M.Bounds.H, not CULong(0), ZPixmap, Image, 0, 0) <> nil;
-      XSync(D, 0);
-      Result := Result and not TrapError;
-    finally
-      XSetErrorHandler(OldHandler);
-    end;
-    if not Result then
-    begin
-      DropDamage(D);
-      DropImage(D);
-      Exit;
-    end;
-    Result := False;
-    if (Image^.data = nil) or (Image^.bytes_per_line <= 0) then
-      Exit;
-    Fast := (Image^.bits_per_pixel = 32) and (Image^.byte_order = 0) and
-      (Image^.red_mask = $ff0000) and (Image^.green_mask = $00ff00) and
-      (Image^.blue_mask = $0000ff) and (Image^.bytes_per_line >= M.Bounds.W * 4);
-    if Fast then
-    begin
-      // When scaling, only rows whose pixels changed are filtered again.
-      if not Converter.Convert(PByte(Image^.data), Image^.bytes_per_line, M.Bounds.W,
-        M.Bounds.H, W, H, FFastScaling, Frame) then
-        Exit;
-    end
-    else
-    begin
-      if not AllocateFrame(Frame, W, H) or
-         not PrepareScaleMap(M.Bounds.W, M.Bounds.H, W, H, ScaleMap) then
-        Exit;
-      for Y := 0 to H - 1 do
-      begin
-        SY := ScaleMap.Y[Y];
-        for X := 0 to W - 1 do
-        begin
-          SX := ScaleMap.X[X];
-          At := (Y * W + X) * 3 + 1;
-          Pixel := ReadPixel(Image, SX, SY);
-          Frame.RGB[At] := AnsiChar(ExtractChannel(Pixel, Image^.red_mask));
-          Frame.RGB[At + 1] := AnsiChar(ExtractChannel(Pixel, Image^.green_mask));
-          Frame.RGB[At + 2] := AnsiChar(ExtractChannel(Pixel, Image^.blue_mask));
-        end;
-      end;
-    end;
-    Embedded := False;
-    if not SeparateCursor then
-      Embedded := DrawX11Cursor(D, M, Frame);
-    Changed := (Cached.Width <> W) or (Cached.Height <> H) or
-      (CachedX <> M.Bounds.X) or (CachedY <> M.Bounds.Y) or (Cached.RGB <> Frame.RGB);
-    if not Changed then Frame := Cached;
-    Cached := Frame;
-    CachedX := M.Bounds.X;
-    CachedY := M.Bounds.Y;
-    LastFull := GetTickCount64;
-    Result := True;
+    if (D = nil) or not Grab(D, M, W, H, Unchanged) then
+      Exit(False);
   finally
     UnlockX11;
   end;
+  if Unchanged then
+  begin
+    Frame := Cached;
+    Changed := False;
+    Exit(True);
+  end;
+  // The connection lock is free during the conversion, the longest step:
+  // input from another thread does not wait for it.
+  if not Convert(M, W, H, Frame) then
+    Exit(False);
+  Embedded := False;
+  if not SeparateCursor then
+  begin
+    D := LockX11;
+    try
+      Embedded := (D <> nil) and DrawX11Cursor(D, M, Frame);
+    finally
+      UnlockX11;
+    end;
+  end;
+  Changed := (Cached.Width <> W) or (Cached.Height <> H) or (CachedX <> M.Bounds.X) or
+    (CachedY <> M.Bounds.Y) or (Cached.RGB <> Frame.RGB);
+  if not Changed then
+    Frame := Cached;
+  Cached := Frame;
+  CachedX := M.Bounds.X;
+  CachedY := M.Bounds.Y;
+  LastFull := GetTickCount64;
+  Result := True;
 end;
 
 end.

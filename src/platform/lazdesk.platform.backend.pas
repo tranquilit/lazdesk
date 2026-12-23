@@ -125,6 +125,8 @@ type
     /// The session can change during a capture: never reuse a recent decision.
     function NeedsFreshCheck: Boolean; virtual;
     function PromptsForPermission: Boolean; virtual;
+    /// PollSource and the injector may run on another thread during Acquire.
+    function ParallelInput: Boolean; virtual;
     function CursorEmbedded: Boolean; virtual;
     function ReadCursor(const Surface: TKvmMonitor; out Cursor: TLdCursor): TLdStatus; virtual;
     /// Per-output counters, or nil when the source is a single surface.
@@ -278,6 +280,11 @@ begin
 end;
 
 function TLdNativeBackend.PromptsForPermission: Boolean;
+begin
+  Result := False;
+end;
+
+function TLdNativeBackend.ParallelInput: Boolean;
 begin
   Result := False;
 end;

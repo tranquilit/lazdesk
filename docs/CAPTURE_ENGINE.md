@@ -167,6 +167,29 @@ All engine operations except retained irreversible revocation are single-owner.
 `TryGetLatest` never waits for a new frame. The producer's rate is an upper
 target, not a real-time guarantee.
 
+## Native units
+
+| Unit | Role |
+| --- | --- |
+| `lazdesk.platform.native` | Facade: backend registration, options, factories |
+| `lazdesk.platform.guard` | Access decision, session identity, revisions |
+| `lazdesk.platform.capture` | Portable acquisition: checks, geometry, size, damage |
+| `lazdesk.platform.input` | Input and clipboard, on the capture thread or beside it |
+| `lazdesk.platform.services` | Services given to one desktop worker |
+| `lazdesk.platform.backend` | What a system must provide |
+| `kvm_backend_*`, `kvm_desktop_*` | One implementation of it per system |
+| `kvm_capture_*`, `kvm_wayland` | Native acquisition only, without policy |
+| `kvm_capture_isolated` | Both ends of the isolated helper channel |
+
+A new backend implements `TLdNativeBackend`; it takes no access decision itself.
+`TLdNativeCapture` owns the checks around one acquisition
+(`ILdGuardedCapture`), its callers keep a single check before publication.
+
+GDI, DXGI and X11 run input and clipboard on a second thread, so a slow
+acquisition does not delay them. X11 converts and scales outside the connection
+lock for the same reason. The portal and ScreenCaptureKit keep one thread:
+their session belongs to it.
+
 ## Sample and metric contracts
 
 `TLdCaptureSample` owns reference-counted immutable pixels, layout, damage,

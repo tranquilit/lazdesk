@@ -137,10 +137,25 @@ begin
   Result := TLdNativeClipboard.Create;
 end;
 
+procedure OpenServices(const Desktop: ILdNativeDesktop; NeedInput, NeedClipboard,
+  Parallel: Boolean; out Services: TLdDesktopServices);
+begin
+  Services := Default(TLdDesktopServices);
+  Services.Capture := CreateNativeCapture(Desktop);
+  Services.Cursor := CreateNativeCursor(Desktop);
+  if Parallel then
+  begin
+    Services.Interaction := TLdNativeInteraction.Create(Desktop, NeedInput);
+    Exit;
+  end;
+  if NeedInput then
+    Services.Input := CreateNativeInput(Desktop);
+  if NeedClipboard then
+    Services.Clipboard := CreateNativeClipboard;
+end;
+
 procedure NativeWorkerFactory(const Options: TLdCaptureOptions;
   NeedClipboard: Boolean; out Services: TLdDesktopServices);
-var
-  Desktop: ILdNativeDesktop;
 begin
   Services := Default(TLdDesktopServices);
   if Options.Isolated then
@@ -151,13 +166,25 @@ begin
     Supports(Services.Capture, ILdCursorProvider, Services.Cursor);
     Exit;
   end;
+  OpenServices(CreateNativeDesktop(Options), Options.AllowInput, NeedClipboard, False, Services);
+end;
+
+// The worker runs input and clipboard beside the capture when the system allows
+// it. Portal and ScreenCaptureKit frames already arrive asynchronously, and the
+// portal binds its input to the capture thread.
+procedure ParallelWorkerFactory(const Options: TLdCaptureOptions;
+  NeedClipboard: Boolean; out Services: TLdDesktopServices);
+var
+  Desktop: ILdNativeDesktop;
+begin
+  if Options.Isolated or not (Options.AllowInput or NeedClipboard) then
+  begin
+    NativeWorkerFactory(Options, NeedClipboard, Services);
+    Exit;
+  end;
   Desktop := CreateNativeDesktop(Options);
-  Services.Capture := CreateNativeCapture(Desktop);
-  Services.Cursor := CreateNativeCursor(Desktop);
-  if Options.AllowInput then
-    Services.Input := CreateNativeInput(Desktop);
-  if NeedClipboard then
-    Services.Clipboard := CreateNativeClipboard;
+  OpenServices(Desktop, Options.AllowInput, NeedClipboard,
+    SupportsInteraction(Desktop), Services);
 end;
 
 procedure RunNativeCaptureHelper;
@@ -181,7 +208,7 @@ begin
     raise ELazDesk.Create('Native desktop worker does not support backend ' + Name);
   O := Options;
   O.AllowUnverifiedGuard := AllowUnverified;
-  Result := CreateDesktopWorker(O, @NativeWorkerFactory, NeedClipboard, AllowUnverified, True);
+  Result := CreateDesktopWorker(O, @ParallelWorkerFactory, NeedClipboard, AllowUnverified, True);
 end;
 
 function CreateNativeDesktopServices(const Options: TLdCaptureOptions;

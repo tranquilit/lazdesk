@@ -85,6 +85,7 @@ type
     function CreateSessionProbe(DisableSessionGuard: Boolean): TLdSessionProbe; override;
     function CreateInjector: TLdNativeInjector; override;
     function ControlAvailable(out Reason: string): Boolean; override;
+    function ParallelInput: Boolean; override;
     function PollSource: TLdSourceState; override;
     function Acquire(const Monitor: TKvmMonitor; MaxW, MaxH: Integer;
       var Image: TLdNativeImage): TLdStatus; override;
@@ -238,6 +239,11 @@ end;
 function TLdX11Backend.ControlAvailable(out Reason: string): Boolean;
 begin
   Result := CheckX11Control(Reason);
+end;
+
+function TLdX11Backend.ParallelInput: Boolean;
+begin
+  Result := True;  // every Xlib call holds the connection lock
 end;
 
 function TLdX11Backend.PollSource: TLdSourceState;

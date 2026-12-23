@@ -7,68 +7,85 @@ unit kvm_wayland;
 interface
 
 uses
-  ctypes, Dynlibs, kvm_frame, lazdesk.core, lazdesk.desktop, lazdesk.cursor, lazdesk.capture
-  {$IFDEF KVM_STATIC_PORTAL}, kvm_portal_static{$ENDIF};
+  ctypes,
+  Dynlibs,
+  kvm_frame,
+  lazdesk.core,
+  lazdesk.desktop,
+  lazdesk.cursor,
+  lazdesk.capture
+  {$IFDEF KVM_STATIC_PORTAL},
+  kvm_portal_static
+  {$ENDIF};
 
-{$IFNDEF KVM_STATIC_PORTAL}
+const
+  /// Most outputs accepted from one consent dialog (same limit in the bridge).
+  KVM_PORTAL_STREAMS = 4;
+
 type
-  TKvmPortalCancel = function(Context: Pointer): cint; cdecl;
-{$ENDIF}
-type
-  TKvmPortalCache = record
-    Cached: TRgbFrame;
-    Seen, CachedGeometry, CachedTime: QWord;
-    SavedMaxW, SavedMaxH: Integer;
+  {$IFNDEF KVM_STATIC_PORTAL}
+  TKvmPortalCancel = function(Context: Pointer): CInt; cdecl;
+  {$ENDIF}
+
+  /// Last image delivered by one PipeWire stream.
+  TKvmPortalStream = record
+    Frame: TRgbFrame;
+    Seen, Geometry, TimeNs: QWord;
+    MaxW, MaxH: Integer;
     Cursor: TLdCursor;
     DamageCount: Integer;
+    /// Sequence already merged in the montage of several streams.
+    Merged: QWord;
   end;
+  PKvmPortalStream = ^TKvmPortalStream;
+
+  /// Owner of one portal session: consent, PipeWire streams and input.
+  // Every method belongs to the capture thread.
   TKvmWaylandCapture = class
   private
     Lib: TLibHandle;
-  Handle: Pointer;
-  Active: Boolean;
-  Cached: TRgbFrame;
-  Slots: array[0..3] of TKvmPortalCache;
-  Delivered: array[0..3] of QWord;
-  GroupSequence: QWord;
-  FLayout: TLdDisplayLayout;
-  GroupGeometry: QWord;
-  FCursorMode: Integer;
-  FCursor: TLdCursor;
-  FDamageCount: Integer;
-  NativeStats: function(H,OutData: Pointer; Cap: CInt): CInt; cdecl;
-  NativeDamage: function(H: Pointer; Seq: QWord): CInt; cdecl;
-  NativeCursor: function(H: Pointer; Seq: QWord; W,Ht: CInt;
-    out NX,NY,CW,CH,HX,HY: Word; out Rev: Cardinal; Pixels: Pointer; Cap: csize_t): CInt; cdecl;
-  NativeCount: function(H: Pointer): CInt; cdecl;
-  NativeAt: function(H: Pointer; Index: CInt): Pointer; cdecl;
-  NativeConfigured: function(Control,FPS: CInt; out H: Pointer; Err: PAnsiChar; Cap: CInt;
-    Cancel: TKvmPortalCancel; Context: Pointer; Multiple,CursorMode,RX,RY,RW,RH,FastScaling: CInt): CInt; cdecl;
-  function ReadSingle(Index,MaxW,MaxH: Integer; out Frame: TRgbFrame;
-    out Seq,Geometry,TimeNs: QWord; out Changed: Boolean): TLdStatus;
-  procedure ClearCache;
-  private
-  StartupRevocation: ILdDesktopRevocation;
-  NativeGeometry: function(H: Pointer): QWord; cdecl;
-  NativeRate: procedure(H: Pointer; FPS: CInt); cdecl;
-  NativeOpenCancelable: function(Control,FPS: CInt; out H: Pointer; Err: PAnsiChar; Cap: CInt;
-    Cancel: TKvmPortalCancel; Context: Pointer): CInt; cdecl;
-  NativeReadSample: function(H, Dst: Pointer; Cap: csize_t; MaxW, MaxH: CInt; out W,Y: CInt;
-    Err: PAnsiChar; ErrCap: CInt; Seen: QWord; out Seq, Geometry, TimeNs: QWord): CInt; cdecl;
-  NativeOpen: function(Control, FPS: CInt; out H: Pointer; Err: PAnsiChar; Cap: CInt): CInt; cdecl;
-  NativeClose: procedure(H: Pointer); cdecl;
-  NativeRead: function(H: Pointer; Dst: Pointer; Cap: csize_t; MaxW, MaxH: CInt; out W, Y: CInt;
-    Err: PAnsiChar; ErrCap: CInt): CInt; cdecl;
-  NativeAlive: function(H: Pointer): CInt; cdecl;
-  NativeActive: procedure(H: Pointer; Enabled: CInt); cdecl;
-  NativeMouse: function(H: Pointer; Action, Button: CInt; X, Y: Word): CInt; cdecl;
-  NativeKey: function(H: Pointer; Sym: CUInt; Down: CInt): CInt; cdecl;
-  NativeWheel: function(H: Pointer; Steps: CInt): CInt; cdecl;
-  NativeWheelAxis: function(H: Pointer; Steps, Axis: CInt): CInt; cdecl;
+    Handle: Pointer;
+    Active: Boolean;
+    StartupRevocation: ILdDesktopRevocation;
+    Streams: array[0..KVM_PORTAL_STREAMS - 1] of TKvmPortalStream;
+    Montage: TRgbFrame;
+    MontageSequence, MontageGeometry: QWord;
+    FLayout: TLdDisplayLayout;
+    FCursorMode: Integer;
+    FCursor: TLdCursor;
+    FDamageCount: Integer;
+    // Bridge entry points: all of them are bound once Handle is not nil.
+    NativeOpen: function(Control, FPS: CInt; out H: Pointer; Err: PAnsiChar; Cap: CInt;
+      Cancel: TKvmPortalCancel; Context: Pointer; Multiple, CursorMode, RX, RY, RW, RH,
+      FastScaling: CInt): CInt; cdecl;
+    NativeClose: procedure(H: Pointer); cdecl;
+    NativeAlive: function(H: Pointer): CInt; cdecl;
+    NativeActive: procedure(H: Pointer; Enabled: CInt); cdecl;
+    NativeRate: procedure(H: Pointer; FPS: CInt); cdecl;
+    NativeGeometry: function(H: Pointer): QWord; cdecl;
+    NativeCount: function(H: Pointer): CInt; cdecl;
+    NativeAt: function(H: Pointer; Index: CInt): Pointer; cdecl;
+    NativeRead: function(H, Dst: Pointer; Cap: csize_t; MaxW, MaxH: CInt; out W, Y: CInt;
+      Err: PAnsiChar; ErrCap: CInt; Seen: QWord; out Seq, Geometry, TimeNs: QWord): CInt; cdecl;
+    NativeCursor: function(H: Pointer; Seq: QWord; W, Ht: CInt; out NX, NY, CW, CH, HX, HY: Word;
+      out Rev: Cardinal; Pixels: Pointer; Cap: csize_t): CInt; cdecl;
+    NativeDamage: function(H: Pointer; Seq: QWord): CInt; cdecl;
+    NativeStats: function(H, OutData: Pointer; Cap: CInt): CInt; cdecl;
+    NativeMouse: function(H: Pointer; Action, Button: CInt; X, Y: Word): CInt; cdecl;
+    NativeKey: function(H: Pointer; Sym: CUInt; Down: CInt): CInt; cdecl;
+    NativeWheelAxis: function(H: Pointer; Steps, Axis: CInt): CInt; cdecl;
+    function BindBridge(out Reason: string): Boolean;
+    function ReadCursor(Stream: Pointer; Seq: QWord; W, H: Integer): TLdCursor;
+    function ReadStream(Index, MaxW, MaxH: Integer; out Frame: TRgbFrame;
+      out Seq, Geometry, TimeNs: QWord; out Changed: Boolean): TLdStatus;
+    function ReadMontage(Count, MaxW, MaxH: Integer; Geometry: QWord; out Frame: TRgbFrame;
+      out Seq: QWord; out Changed: Boolean): TLdStatus;
+    procedure ClearCache;
   public
     destructor Destroy; override;
     function OpenWayland(Control: Boolean; FPS: Integer; out Reason: string;
-      const Revocation: ILdDesktopRevocation; Multiple: Boolean; CursorMode: Integer; const Region: TLdRect; FastScaling: Boolean): Boolean;
+      const Revocation: ILdDesktopRevocation; Multiple: Boolean; CursorMode: Integer;
+      const Region: TLdRect; FastScaling: Boolean): Boolean;
     property Layout: TLdDisplayLayout read FLayout;
     property LastCursor: TLdCursor read FCursor;
     property LastDamageCount: Integer read FDamageCount;
@@ -90,63 +107,103 @@ type
 implementation
 
 uses
-  SysUtils, Math,
+  SysUtils,
+  Math,
   kvm_keysym,
   kvm_wire;
+
+const
+  PortalAbi = 3;
+  // Results of kvm_portal_read_sample.
+  PortalFrame = 1;
+  PortalSameFrame = 2;  // the frame already seen by the caller is still current
+  PortalEmpty = 0;
+  PortalTooSmall = -2;  // W and H hold the size to allocate
+  PortalPaused = -3;
+  PortalClosed = -4;
+  // Cursor metadata mode of the ScreenCast portal.
+  PortalCursorMetadata = 4;
+  ISOLevel3Shift = $fe03;
+  // Attempts to follow a producer that changes size between probe and copy.
+  ReadAttempts = 4;
+
+type
+  TBridgeError = array[0..511] of AnsiChar;
 
 function StartupCancelled(Context: Pointer): CInt; cdecl;
 begin
   Result := Ord((Context <> nil) and TKvmWaylandCapture(Context).Cancelled);
 end;
 
+// Result of a read that returned no pixels.
+function EmptyStatus(Native: CInt): TLdStatus;
+begin
+  case Native of
+    PortalEmpty: Result := lsAgain;
+    PortalPaused: Result := lsSuspended;
+    PortalClosed: Result := lsDenied;
+  else
+    Result := lsFailed;
+  end;
+end;
+
 function TKvmWaylandCapture.Cancelled: Boolean;
-var Reason: string;
+var
+  Reason: string;
 begin
   Result := (StartupRevocation <> nil) and StartupRevocation.Revoked(Reason);
 end;
 
-function TKvmWaylandCapture.OpenWayland(Control: Boolean; FPS: Integer; out Reason: string;
-  const Revocation: ILdDesktopRevocation; Multiple: Boolean; CursorMode: Integer; const Region: TLdRect; FastScaling: Boolean): Boolean;
-var
-  Err: array[0..511] of AnsiChar;
-  Abi: function: CInt; cdecl;
+{$IF defined(KVM_STATIC_PORTAL)}
+function TKvmWaylandCapture.BindBridge(out Reason: string): Boolean;
 begin
   Reason := '';
-  Result := False;
-  if Handle <> nil then
-    Exit(True);
-  {$IFDEF KVM_STATIC_PORTAL}
-  Abi := @KvmPortalAbi;
-  if Abi() <> 3 then
+  Result := KvmPortalAbi = PortalAbi;
+  if not Result then
   begin
     Reason := 'Incompatible built-in portal ABI';
     Exit;
   end;
-  NativeStats:=@KvmPortalStats;
-  NativeDamage := @KvmPortalDamageCount;
-  NativeCursor := @KvmPortalCursor;
-  NativeConfigured := @KvmPortalOpenConfigured;
-  NativeCount := @KvmPortalStreamCount;
-  NativeAt := @KvmPortalStreamAt;
-  NativeOpen := @KvmPortalOpen;
-  NativeOpenCancelable := @KvmPortalOpenCancelable;
-  NativeReadSample := @KvmPortalReadSample;
-  NativeGeometry := @KvmPortalGeometry;
-  NativeRate := @KvmPortalRate;
+  NativeOpen := @KvmPortalOpenConfigured;
   NativeClose := @KvmPortalClose;
-  NativeRead := @KvmPortalRead;
   NativeAlive := @KvmPortalAlive;
   NativeActive := @KvmPortalActive;
+  NativeRate := @KvmPortalRate;
+  NativeGeometry := @KvmPortalGeometry;
+  NativeCount := @KvmPortalStreamCount;
+  NativeAt := @KvmPortalStreamAt;
+  NativeRead := @KvmPortalReadSample;
+  NativeCursor := @KvmPortalCursor;
+  NativeDamage := @KvmPortalDamageCount;
+  NativeStats := @KvmPortalStats;
   NativeMouse := @KvmPortalMouse;
   NativeKey := @KvmPortalKey;
-  NativeWheel := @KvmPortalWheel;
   NativeWheelAxis := @KvmPortalWheelAxis;
-  {$ELSE}
-  {$IFDEF KVM_STANDALONE}
-  Reason :=
-    'Wayland is not included in this standalone profile. Rebuild with --with-portal; the default build targets X11.';
-  Exit;
-  {$ELSE}
+end;
+{$ELSEIF defined(KVM_STANDALONE)}
+function TKvmWaylandCapture.BindBridge(out Reason: string): Boolean;
+begin
+  Reason := 'Wayland is not included in this standalone profile. ' +
+    'Rebuild with --with-portal; the default build targets X11.';
+  Result := False;
+end;
+{$ELSE}
+function TKvmWaylandCapture.BindBridge(out Reason: string): Boolean;
+var
+  Abi: function: CInt; cdecl;
+  Missing: string;
+
+  function Symbol(const Name: string): Pointer;
+  begin
+    Result := GetProcedureAddress(Lib, Name);
+    if (Result = nil) and (Missing = '') then
+      Missing := Name;
+  end;
+
+begin
+  Reason := '';
+  Result := False;
+  Missing := '';
   if Lib = NilHandle then
     Lib := LoadLibrary(ExtractFilePath(ExpandFileName(ParamStr(0))) + 'liblazdesk_portal.so');
   if Lib = NilHandle then
@@ -154,55 +211,57 @@ begin
     Reason := 'Run native/linux/build.sh and place liblazdesk_portal.so next to the server.';
     Exit;
   end;
-  Pointer(Abi) := GetProcedureAddress(Lib, 'kvm_portal_abi');
+  Pointer(Abi) := Symbol('kvm_portal_abi');
   if not Assigned(Abi) then
   begin
     Reason := 'Portal bridge has no ABI version';
     Exit;
   end;
-  if Abi() <> 3 then
+  if Abi() <> PortalAbi then
   begin
     Reason := 'Incompatible portal bridge ABI';
     Exit;
   end;
-  Pointer(NativeStats):=GetProcedureAddress(Lib,'kvm_portal_stats');
-  Pointer(NativeDamage) := GetProcedureAddress(Lib,'kvm_portal_damage_count');
-  Pointer(NativeCursor) := GetProcedureAddress(Lib,'kvm_portal_cursor');
-  Pointer(NativeConfigured) := GetProcedureAddress(Lib,'kvm_portal_open_configured');
-  Pointer(NativeCount) := GetProcedureAddress(Lib,'kvm_portal_stream_count');
-  Pointer(NativeAt) := GetProcedureAddress(Lib,'kvm_portal_stream_at');
-  Pointer(NativeOpen) := GetProcedureAddress(Lib, 'kvm_portal_open');
-  Pointer(NativeOpenCancelable) := GetProcedureAddress(Lib, 'kvm_portal_open_cancelable');
-  Pointer(NativeReadSample) := GetProcedureAddress(Lib, 'kvm_portal_read_sample');
-  Pointer(NativeGeometry) := GetProcedureAddress(Lib, 'kvm_portal_geometry');
-  Pointer(NativeRate) := GetProcedureAddress(Lib, 'kvm_portal_rate');
-  Pointer(NativeClose) := GetProcedureAddress(Lib, 'kvm_portal_close');
-  Pointer(NativeRead) := GetProcedureAddress(Lib, 'kvm_portal_read');
-  Pointer(NativeAlive) := GetProcedureAddress(Lib, 'kvm_portal_alive');
-  Pointer(NativeActive) := GetProcedureAddress(Lib, 'kvm_portal_active');
-  Pointer(NativeMouse) := GetProcedureAddress(Lib, 'kvm_portal_pointer');
-  Pointer(NativeKey) := GetProcedureAddress(Lib, 'kvm_portal_key');
-  Pointer(NativeWheel) := GetProcedureAddress(Lib, 'kvm_portal_wheel');
-  Pointer(NativeWheelAxis) := GetProcedureAddress(Lib, 'kvm_portal_wheel_axis');
-  if not Assigned(NativeStats) or not Assigned(NativeDamage) or not Assigned(NativeCursor) or not Assigned(NativeConfigured) or not Assigned(NativeCount) or not Assigned(NativeAt) or not Assigned(NativeOpenCancelable) or not Assigned(NativeReadSample) or
-    not Assigned(NativeGeometry) or not Assigned(NativeRate) or
-    not Assigned(NativeOpen) or not Assigned(NativeClose) or not Assigned(NativeRead) or
-    not Assigned(NativeAlive) or not Assigned(NativeActive) or not Assigned(NativeMouse) or
-    not Assigned(NativeKey) or not Assigned(NativeWheel) then
-  begin
-    Reason := 'Incomplete portal bridge';
-    Exit;
-  end;
-  {$ENDIF}
-  {$ENDIF}
+  Pointer(NativeOpen) := Symbol('kvm_portal_open_configured');
+  Pointer(NativeClose) := Symbol('kvm_portal_close');
+  Pointer(NativeAlive) := Symbol('kvm_portal_alive');
+  Pointer(NativeActive) := Symbol('kvm_portal_active');
+  Pointer(NativeRate) := Symbol('kvm_portal_rate');
+  Pointer(NativeGeometry) := Symbol('kvm_portal_geometry');
+  Pointer(NativeCount) := Symbol('kvm_portal_stream_count');
+  Pointer(NativeAt) := Symbol('kvm_portal_stream_at');
+  Pointer(NativeRead) := Symbol('kvm_portal_read_sample');
+  Pointer(NativeCursor) := Symbol('kvm_portal_cursor');
+  Pointer(NativeDamage) := Symbol('kvm_portal_damage_count');
+  Pointer(NativeStats) := Symbol('kvm_portal_stats');
+  Pointer(NativeMouse) := Symbol('kvm_portal_pointer');
+  Pointer(NativeKey) := Symbol('kvm_portal_key');
+  Pointer(NativeWheelAxis) := Symbol('kvm_portal_wheel_axis');
+  Result := Missing = '';
+  if not Result then
+    Reason := 'Incomplete portal bridge: missing ' + Missing;
+end;
+{$ENDIF}
+
+function TKvmWaylandCapture.OpenWayland(Control: Boolean; FPS: Integer; out Reason: string;
+  const Revocation: ILdDesktopRevocation; Multiple: Boolean; CursorMode: Integer;
+  const Region: TLdRect; FastScaling: Boolean): Boolean;
+var
+  Err: TBridgeError;
+begin
+  Reason := '';
+  if Handle <> nil then
+    Exit(True);
+  if not BindBridge(Reason) then
+    Exit(False);
   FillChar(Err, SizeOf(Err), 0);
-  WriteLn(StdErr,'[portal] Allow screen sharing locally',
+  WriteLn(StdErr, '[portal] Allow screen sharing locally',
     ' and, if prompted, keyboard and mouse access. Timeout: 120 s per dialog.');
-  FCursorMode:=CursorMode;
+  FCursorMode := CursorMode;
   StartupRevocation := Revocation;
   try
-    Result := NativeConfigured(Ord(Control), FPS, Handle, @Err[0], SizeOf(Err),
-      @StartupCancelled, Self, Ord(Multiple), CursorMode, Region.X,Region.Y,Region.W,Region.H,Ord(FastScaling)) = 0;
+    Result := NativeOpen(Ord(Control), FPS, Handle, @Err[0], SizeOf(Err), @StartupCancelled, Self,
+      Ord(Multiple), CursorMode, Region.X, Region.Y, Region.W, Region.H, Ord(FastScaling)) = 0;
   finally
     StartupRevocation := nil;
   end;
@@ -215,14 +274,12 @@ end;
 
 function TKvmWaylandCapture.WaylandAlive: Boolean;
 begin
-  Result := (Handle <> nil) and Assigned(NativeAlive);
-  if Result then
-    Result := NativeAlive(Handle) <> 0;
+  Result := (Handle <> nil) and (NativeAlive(Handle) <> 0);
 end;
 
 procedure TKvmWaylandCapture.PauseWayland;
 begin
-  if Active and (Handle <> nil) and Assigned(NativeActive) then
+  if Active and (Handle <> nil) then
     NativeActive(Handle, 0);
   Active := False;
   ClearCache;
@@ -230,7 +287,7 @@ end;
 
 procedure TKvmWaylandCapture.CloseWayland;
 begin
-  if (Handle <> nil) and Assigned(NativeClose) then
+  if Handle <> nil then
     NativeClose(Handle);
   Handle := nil;
   Active := False;
@@ -238,237 +295,303 @@ begin
 end;
 
 procedure TKvmWaylandCapture.ClearCache;
-var I: Integer;
+var
+  I: Integer;
 begin
-  Cached := Default(TRgbFrame);
+  Montage := Default(TRgbFrame);
+  MontageGeometry := 0;
   FLayout := Default(TLdDisplayLayout);
-  GroupGeometry := 0;
-  FCursor:=Default(TLdCursor); FDamageCount:=-1;
-  for I := Low(Slots) to High(Slots) do
-  begin
-    Slots[I] := Default(TKvmPortalCache);
-    Delivered[I] := 0;
-  end;
+  FCursor := Default(TLdCursor);
+  FDamageCount := -1;
+  for I := Low(Streams) to High(Streams) do
+    Streams[I] := Default(TKvmPortalStream);
 end;
 
 function TKvmWaylandCapture.SourceStats: TLdCaptureSourceMetricsArray;
-var N: Integer;
+var
+  N: Integer;
 begin
-  Result:=nil;
-  if (Handle=nil) or not Assigned(NativeStats) then Exit;
-  SetLength(Result,4);
-  N:=NativeStats(Handle,@Result[0],Length(Result));
-  if (N<1) or (N>Length(Result)) then Result:=nil else SetLength(Result,N);
+  Result := nil;
+  if Handle = nil then
+    Exit;
+  SetLength(Result, KVM_PORTAL_STREAMS);
+  N := NativeStats(Handle, @Result[0], Length(Result));
+  if (N < 1) or (N > Length(Result)) then
+    N := 0;
+  SetLength(Result, N);
 end;
 
 function TKvmWaylandCapture.WaylandGeometry: QWord;
 begin
   Result := 0;
-  if (Handle <> nil) and Assigned(NativeGeometry) then
+  if Handle <> nil then
     Result := NativeGeometry(Handle);
 end;
 
 procedure TKvmWaylandCapture.SetWaylandRate(FPS: Integer);
 begin
-  if (Handle <> nil) and Assigned(NativeRate) then NativeRate(Handle,FPS);
+  if Handle <> nil then
+    NativeRate(Handle, FPS);
 end;
 
-function TKvmWaylandCapture.ReadSingle(Index,MaxW, MaxH: Integer; out Frame: TRgbFrame;
+// Cursor metadata of the image just copied; W and H are its transmitted size.
+function TKvmWaylandCapture.ReadCursor(Stream: Pointer; Seq: QWord; W, H: Integer): TLdCursor;
+var
+  Value: TLdCursor;
+  Status: CInt;
+begin
+  Result := Default(TLdCursor);
+  if FCursorMode <> PortalCursorMetadata then
+    Exit;
+  Value := Default(TLdCursor);
+  SetLength(Value.PremultipliedBGRA, LDMaxCursorSide * LDMaxCursorSide * 4);
+  Status := NativeCursor(Stream, Seq, W, H, Value.X, Value.Y, Value.Width, Value.Height,
+    Value.HotX, Value.HotY, Value.ShapeRevision, Pointer(Value.PremultipliedBGRA),
+    Length(Value.PremultipliedBGRA));
+  if Status = 0 then
+    Result.VisibilityKnown := True;  // hidden
+  if (Status <> 1) or (Value.Width > LDMaxCursorSide) or (Value.Height > LDMaxCursorSide) then
+    Exit;
+  SetLength(Value.PremultipliedBGRA, Integer(Value.Width) * Value.Height * 4);
+  Value.Visible := True;
+  Value.VisibilityKnown := True;
+  Value.PositionKnown := True;
+  if ValidCursor(Value) then
+    Result := Value;
+end;
+
+// Read the newest image of one stream, or its cached image when it is current.
+function TKvmWaylandCapture.ReadStream(Index, MaxW, MaxH: Integer; out Frame: TRgbFrame;
   out Seq, Geometry, TimeNs: QWord; out Changed: Boolean): TLdStatus;
 var
-  W,H,Status,Attempt: CInt;
-  Err: array[0..511] of AnsiChar;
-  Candidate: TRgbFrame;
-  CursorData: TLdCursor;
-  CS: CInt;
+  Stream: PKvmPortalStream;
+  Native: Pointer;
+  Image: TRgbFrame;
+  W, H, Status: CInt;
+  Attempt: Integer;
   LastSeen: QWord;
-  P, Hnd: Pointer;
-  Capacity: SizeUInt;
+  Err: TBridgeError;
 begin
   Frame := Default(TRgbFrame);
-  Seq := 0; Geometry := 0; TimeNs := 0; Changed := False;
-  if not WaylandAlive then Exit(lsDenied);
-  if (MaxW < 1) or (MaxH < 1) or (MaxW > KVM_MAX_FRAME_SIDE) or
-    (MaxH > KVM_MAX_FRAME_SIDE) then Exit(lsInvalid);
-  Hnd := NativeAt(Handle,Index);
-  if Hnd=nil then Exit(lsDenied);
-  with Slots[Index] do
-  begin
+  Seq := 0;
+  Geometry := 0;
+  TimeNs := 0;
+  Changed := False;
+  if not WaylandAlive then
+    Exit(lsDenied);
+  if (MaxW < 1) or (MaxH < 1) or (MaxW > KVM_MAX_FRAME_SIDE) or (MaxH > KVM_MAX_FRAME_SIDE) then
+    Exit(lsInvalid);
+  Native := NativeAt(Handle, Index);
+  if Native = nil then
+    Exit(lsDenied);
+  Stream := @Streams[Index];
   LastSeen := 0;
-  if (SavedMaxW = MaxW) and (SavedMaxH = MaxH) then LastSeen := Seen;
-  Candidate := Default(TRgbFrame);
-  for Attempt := 0 to 3 do
+  if (Stream^.MaxW = MaxW) and (Stream^.MaxH = MaxH) then
+    LastSeen := Stream^.Seen;
+  Image := Default(TRgbFrame);
+  for Attempt := 1 to ReadAttempts do
   begin
-    W := 0; H := 0;
-    P := Pointer(Candidate.RGB);
-    Capacity := Length(Candidate.RGB);
-    FillChar(Err, SizeOf(Err), 0);
-    Status := NativeReadSample(Hnd,P,Capacity,MaxW,MaxH,W,H,
-      @Err[0],SizeOf(Err),LastSeen,Seq,Geometry,TimeNs);
+    W := 0;
+    H := 0;
+    Status := NativeRead(Native, Pointer(Image.RGB), Length(Image.RGB), MaxW, MaxH, W, H,
+      @Err[0], SizeOf(Err), LastSeen, Seq, Geometry, TimeNs);
     case Status of
-      -4: Exit(lsDenied);
-      -3:
+      PortalTooSmall:
+        if not AllocateFrame(Image, W, H) then
+          Exit(lsInvalid);
+      PortalSameFrame:
         begin
-          Cached := Default(TRgbFrame);
-          Seen := 0;
-          Exit(lsSuspended);
-        end;
-      -2:
-        begin
-          if not AllocateFrame(Candidate,W,H) then Exit(lsInvalid);
-          Continue;
-        end;
-      -1: Exit(lsFailed);
-      0: Exit(lsAgain);
-      2:
-        begin
-          if (Seen <> Seq) or (CachedGeometry <> Geometry) or
-             (Cached.Width <> W) or (Cached.Height <> H) then Exit(lsAgain);
-          Frame := Cached;
-          TimeNs := CachedTime;
+          if (Stream^.Seen <> Seq) or (Stream^.Geometry <> Geometry) or
+            (Stream^.Frame.Width <> W) or (Stream^.Frame.Height <> H) then
+            Exit(lsAgain);
+          Frame := Stream^.Frame;
+          TimeNs := Stream^.TimeNs;
           Exit(lsOk);
         end;
-      1:
+      PortalFrame:
         begin
-          if (W <> Candidate.Width) or (H <> Candidate.Height) then
+          if (W <> Image.Width) or (H <> Image.Height) then
           begin
             // The producer changed geometry between the probe and copy.
             // Never interpret a differently sized buffer as the previous image.
-            Candidate := Default(TRgbFrame);
-            if not AllocateFrame(Candidate,W,H) then Exit(lsInvalid);
+            Image := Default(TRgbFrame);
+            if not AllocateFrame(Image, W, H) then
+              Exit(lsInvalid);
             Continue;
           end;
-          Changed := Seq <> Seen;
-          Seen := Seq;
-          CachedGeometry := Geometry;
-          CachedTime := TimeNs;
-          SavedMaxW := MaxW;
-          SavedMaxH := MaxH;
-          Cached := Candidate;
-          DamageCount:=NativeDamage(Hnd,Seq);
-          Cursor:=Default(TLdCursor);
-          if FCursorMode=4 then
-          begin
-            CursorData:=Default(TLdCursor);
-            SetLength(CursorData.PremultipliedBGRA,LDMaxCursorSide*LDMaxCursorSide*4);
-            CS:=NativeCursor(Hnd,Seq,W,H,CursorData.X,CursorData.Y,CursorData.Width,
-              CursorData.Height,CursorData.HotX,CursorData.HotY,CursorData.ShapeRevision,
-              Pointer(CursorData.PremultipliedBGRA),Length(CursorData.PremultipliedBGRA));
-            if (CS=1) and (CursorData.Width<=LDMaxCursorSide) and (CursorData.Height<=LDMaxCursorSide) then
-            begin
-              SetLength(CursorData.PremultipliedBGRA,Integer(CursorData.Width)*CursorData.Height*4);
-              CursorData.Visible:=True; CursorData.VisibilityKnown:=True; CursorData.PositionKnown:=True;
-              if ValidCursor(CursorData) then Cursor:=CursorData;
-            end
-            else if CS=0 then Cursor.VisibilityKnown:=True;
-          end;
-          Frame := Candidate;
+          Changed := Seq <> Stream^.Seen;
+          Stream^.Seen := Seq;
+          Stream^.Geometry := Geometry;
+          Stream^.TimeNs := TimeNs;
+          Stream^.MaxW := MaxW;
+          Stream^.MaxH := MaxH;
+          Stream^.Frame := Image;
+          Stream^.DamageCount := NativeDamage(Native, Seq);
+          Stream^.Cursor := ReadCursor(Native, Seq, W, H);
+          Frame := Image;
           Exit(lsOk);
         end;
-    else Exit(lsFailed);
+    else
+      if Status = PortalPaused then
+      begin
+        Stream^.Frame := Default(TRgbFrame);
+        Stream^.Seen := 0;
+      end;
+      Exit(EmptyStatus(Status));
     end;
   end;
   Result := lsAgain;
+end;
+
+// Place the streams side by side, scaled together within the output limits.
+function TKvmWaylandCapture.ReadMontage(Count, MaxW, MaxH: Integer; Geometry: QWord;
+  out Frame: TRgbFrame; out Seq: QWord; out Changed: Boolean): TLdStatus;
+var
+  I, Y, Left, TotalW, Tallest: Integer;
+  W, H, Status: CInt;
+  Native: array[0..KVM_PORTAL_STREAMS - 1] of record W, H: Integer; end;
+  Frames: array[0..KVM_PORTAL_STREAMS - 1] of TRgbFrame;
+  Seqs: array[0..KVM_PORTAL_STREAMS - 1] of QWord;
+  Ignored, IgnoredTime: QWord;
+  IgnoredChange: Boolean;
+  Scale: Double;
+  Err: TBridgeError;
+  Image: TRgbFrame;
+  Placement: TLdDisplayLayout;
+begin
+  Frame := Default(TRgbFrame);
+  Seq := 0;
+  Changed := False;
+  // Probe all producer dimensions before allocating the bounded montage.
+  TotalW := 0;
+  Tallest := 0;
+  for I := 0 to Count - 1 do
+  begin
+    Status := NativeRead(NativeAt(Handle, I), nil, 0, LDMaxSide, LDMaxSide, W, H, @Err[0],
+      SizeOf(Err), 0, Ignored, Ignored, Ignored);
+    if Status <> PortalTooSmall then
+      Exit(EmptyStatus(Status));
+    if (W < 1) or (H < 1) or (W > LDMaxSide) or (H > LDMaxSide) then
+      Exit(lsInvalid);
+    Native[I].W := W;
+    Native[I].H := H;
+    Inc(TotalW, W);
+    Tallest := Max(Tallest, H);
   end;
+  if (MaxW < Count) or (MaxH < 1) then
+    Exit(lsInvalid);
+  Scale := Min(1.0, Min(MaxW / TotalW, MaxH / Tallest));
+  Scale := Min(Scale, Sqrt(LDMaxPixels / ((TotalW * 1.0) * Tallest)));
+  TotalW := 0;
+  Tallest := 0;
+  for I := 0 to Count - 1 do
+  begin
+    Result := ReadStream(I, Max(1, Trunc(Native[I].W * Scale)), Max(1, Trunc(Native[I].H * Scale)),
+      Frames[I], Seqs[I], Ignored, IgnoredTime, IgnoredChange);
+    if Result <> lsOk then
+      Exit;
+    Inc(TotalW, Frames[I].Width);
+    Tallest := Max(Tallest, Frames[I].Height);
+    Changed := Changed or (Seqs[I] <> Streams[I].Merged);
+  end;
+  if Geometry <> WaylandGeometry then
+    Exit(lsAgain);
+  if (TotalW > MaxW) or (Tallest > MaxH) or (Int64(TotalW) * Tallest > LDMaxPixels) then
+    Exit(lsInvalid);
+  Placement := SurfaceLayout(TotalW, Tallest);
+  SetLength(Placement.Items, Count);
+  Left := 0;
+  for I := 0 to Count - 1 do
+  begin
+    Placement.Items[I].Id := I + 1;
+    Placement.Items[I].Name := 'Portal display ' + IntToStr(I + 1);
+    Placement.Items[I].Bounds.X := Left;
+    Placement.Items[I].Bounds.W := Frames[I].Width;
+    Placement.Items[I].Bounds.H := Frames[I].Height;
+    Placement.Items[I].PixelWidth := Native[I].W;
+    Placement.Items[I].PixelHeight := Native[I].H;
+    Inc(Left, Frames[I].Width);
+  end;
+  if not ValidDisplayLayout(Placement) then
+    Exit(lsInvalid);
+  Changed := Changed or (MontageGeometry <> Geometry) or not SameDisplayLayout(FLayout, Placement);
+  if Changed then
+  begin
+    Image := Default(TRgbFrame);
+    if not AllocateFrame(Image, TotalW, Tallest) then
+      Exit(lsInvalid);
+    FillChar(Image.RGB[1], Length(Image.RGB), 0);
+    for I := 0 to Count - 1 do
+      for Y := 0 to Frames[I].Height - 1 do
+        Move(Frames[I].RGB[1 + Y * Frames[I].Width * 3],
+          Image.RGB[1 + (Y * TotalW + Placement.Items[I].Bounds.X) * 3], Frames[I].Width * 3);
+    if Geometry <> WaylandGeometry then
+      Exit(lsAgain);
+    Montage := Image;
+    MontageGeometry := Geometry;
+    FLayout := Placement;
+    for I := 0 to Count - 1 do
+      Streams[I].Merged := Seqs[I];
+    Inc(MontageSequence);
+  end;
+  if not WaylandAlive then
+    Exit(lsDenied);
+  FDamageCount := 0;
+  for I := 0 to Count - 1 do
+  begin
+    if Streams[I].DamageCount < 0 then
+    begin
+      FDamageCount := -1;  // unknown for one stream: unknown for the montage
+      Break;
+    end;
+    Inc(FDamageCount, Streams[I].DamageCount);
+  end;
+  Frame := Montage;
+  Seq := MontageSequence;
+  Result := lsOk;
 end;
 
 function TKvmWaylandCapture.CaptureWaylandSample(MaxW, MaxH: Integer; out Frame: TRgbFrame;
   out Seq, Geometry, TimeNs: QWord; out Changed: Boolean): TLdStatus;
 var
-  N,I,J,Y,W,H,TotalW,Tallest,Status: Integer;
-  Ws,Hs: array[0..3] of Integer;
-  Frames: array[0..3] of TRgbFrame;
-  Seqs: array[0..3] of QWord;
-  G,T,Before: QWord;
-  Ignored: Boolean;
-  Scale: Double;
-  Err: array[0..511] of AnsiChar;
-  Candidate: TRgbFrame;
-  L: TLdDisplayLayout;
+  Count: Integer;
+  Before: QWord;
 begin
   Frame := Default(TRgbFrame);
-  Seq := 0; Geometry := 0; TimeNs := 0; Changed := False;
-  if not WaylandAlive then Exit(lsDenied);
-  if not Active then begin NativeActive(Handle,1); Active := True; end;
-  N := NativeCount(Handle);
-  if (N<1) or (N>Length(Slots)) then Exit(lsDenied);
-  Before := WaylandGeometry;
-  if Before=0 then Exit(lsDenied);
-  if N=1 then
+  Seq := 0;
+  Geometry := 0;
+  TimeNs := 0;
+  Changed := False;
+  if not WaylandAlive then
+    Exit(lsDenied);
+  if not Active then
   begin
-    Result := ReadSingle(0,MaxW,MaxH,Frame,Seq,Geometry,TimeNs,Changed);
-    if Result<>lsOk then Exit;
-    if (Geometry<>Before) or (WaylandGeometry<>Before) then begin
-      Frame:=Default(TRgbFrame); Exit(lsAgain);
-    end;
-    FLayout := SurfaceLayout(Frame.Width,Frame.Height);
-    FCursor:=Slots[0].Cursor; FDamageCount:=Slots[0].DamageCount;
+    NativeActive(Handle, 1);
+    Active := True;
+  end;
+  Count := NativeCount(Handle);
+  Before := WaylandGeometry;
+  if (Count < 1) or (Count > KVM_PORTAL_STREAMS) or (Before = 0) then
+    Exit(lsDenied);
+  if Count > 1 then
+  begin
+    // The streams have no common clock: TimeNs stays unknown.
+    Result := ReadMontage(Count, MaxW, MaxH, Before, Frame, Seq, Changed);
+    if Result = lsOk then
+      Geometry := Before;
     Exit;
   end;
-  // Probe all producer dimensions before allocating the bounded composite.
-  TotalW:=0; Tallest:=0;
-  for I:=0 to N-1 do
+  Result := ReadStream(0, MaxW, MaxH, Frame, Seq, Geometry, TimeNs, Changed);
+  if Result <> lsOk then
+    Exit;
+  if (Geometry <> Before) or (WaylandGeometry <> Before) then
   begin
-    Status:=NativeReadSample(NativeAt(Handle,I),nil,0,LDMaxSide,LDMaxSide,
-      W,H,@Err[0],SizeOf(Err),0,G,T,TimeNs);
-    case Status of
-      -4: Exit(lsDenied);
-      -3: Exit(lsSuspended);
-      -1: Exit(lsFailed);
-      0: Exit(lsAgain);
-      -2: ;
-    else Exit(lsFailed);
-    end;
-    if (W<1) or (H<1) or (W>LDMaxSide) or (H>LDMaxSide) then Exit(lsInvalid);
-    Ws[I]:=W; Hs[I]:=H; Inc(TotalW,W); Tallest:=Max(Tallest,H);
+    Frame := Default(TRgbFrame);
+    Exit(lsAgain);
   end;
-  if (MaxW<N) or (MaxH<1) then Exit(lsInvalid);
-  Scale:=Min(1.0,Min(MaxW/TotalW,MaxH/Tallest));
-  Scale:=Min(Scale,Sqrt(LDMaxPixels/((TotalW*1.0)*Tallest)));
-  TotalW:=0; Tallest:=0; Changed:=False;
-  for I:=0 to N-1 do
-  begin
-    W:=Max(1,Trunc(Ws[I]*Scale)); H:=Max(1,Trunc(Hs[I]*Scale));
-    Result:=ReadSingle(I,W,H,Frames[I],Seqs[I],G,T,Ignored);
-    if Result<>lsOk then Exit;
-    Inc(TotalW,Frames[I].Width); Tallest:=Max(Tallest,Frames[I].Height);
-    Changed:=Changed or (Seqs[I]<>Delivered[I]);
-  end;
-  if Before<>WaylandGeometry then Exit(lsAgain);
-  if (TotalW>MaxW) or (Tallest>MaxH) or (Int64(TotalW)*Tallest>LDMaxPixels) then Exit(lsInvalid);
-  L:=SurfaceLayout(TotalW,Tallest);
-  SetLength(L.Items,N);
-  J:=0;
-  for I:=0 to N-1 do
-  begin
-    L.Items[I].Id:=I+1; L.Items[I].Name:='Portal display '+IntToStr(I+1);
-    L.Items[I].Bounds.X:=J; L.Items[I].Bounds.W:=Frames[I].Width;
-    L.Items[I].Bounds.H:=Frames[I].Height;
-    L.Items[I].PixelWidth:=Ws[I]; L.Items[I].PixelHeight:=Hs[I];
-    Inc(J,Frames[I].Width);
-  end;
-  if not ValidDisplayLayout(L) then Exit(lsInvalid);
-  Changed:=Changed or (GroupGeometry<>Before) or not SameDisplayLayout(FLayout,L);
-  if Changed then
-  begin
-    if not AllocateFrame(Candidate,TotalW,Tallest) then Exit(lsInvalid);
-    FillChar(Candidate.RGB[1],Length(Candidate.RGB),0);
-    for I:=0 to N-1 do
-      for Y:=0 to Frames[I].Height-1 do
-        Move(Frames[I].RGB[1+Y*Frames[I].Width*3],
-          Candidate.RGB[1+(Y*TotalW+L.Items[I].Bounds.X)*3],Frames[I].Width*3);
-    if Before<>WaylandGeometry then Exit(lsAgain);
-    Cached:=Candidate; FLayout:=L; GroupGeometry:=Before;
-    for I:=0 to N-1 do Delivered[I]:=Seqs[I];
-    Inc(GroupSequence);
-  end;
-  if not WaylandAlive then Exit(lsDenied);
-  FDamageCount:=0;
-  for I:=0 to N-1 do
-    if Slots[I].DamageCount<0 then begin FDamageCount:=-1; Break; end
-    else Inc(FDamageCount,Slots[I].DamageCount);
-  Frame:=Cached; Seq:=GroupSequence; Geometry:=Before; TimeNs:=0;
-  Result:=lsOk;
+  FLayout := SurfaceLayout(Frame.Width, Frame.Height);
+  FCursor := Streams[0].Cursor;
+  FDamageCount := Streams[0].DamageCount;
 end;
 
 procedure TKvmWaylandCapture.WaylandMouse(Action, Button: Byte; X, Y: Word);
@@ -487,7 +610,7 @@ begin
   // NotifyKeyboardKeysym expects the logical XKB AltGr modifier, not Alt_R
   // (which may be absent or act as ordinary Alt in the remote layout).
   if VKey = $a5 then
-    Sym := $fe03;  // ISO_Level3_Shift
+    Sym := ISOLevel3Shift;
   if Sym = 0 then
     raise Exception.Create('Portal: key has no Wayland keysym mapping.');
   if not WaylandAlive then
@@ -517,19 +640,15 @@ procedure TKvmWaylandCapture.WaylandWheel(Notches: SmallInt; Horizontal: Boolean
 begin
   if not WaylandAlive then
     raise Exception.Create('Portal unavailable');
-  if Assigned(NativeWheelAxis) then
-  begin
-    if NativeWheelAxis(Handle, Notches, Ord(Horizontal)) <> 0 then Exit;
-  end
-  else if not Horizontal then
-    if NativeWheel(Handle, Notches) <> 0 then Exit;
-  raise Exception.Create('Portal: mouse wheel command rejected.');
+  if NativeWheelAxis(Handle, Notches, Ord(Horizontal)) = 0 then
+    raise Exception.Create('Portal: mouse wheel command rejected.');
 end;
 
 destructor TKvmWaylandCapture.Destroy;
 begin
   CloseWayland;
-  if Lib <> NilHandle then UnloadLibrary(Lib);
+  if Lib <> NilHandle then
+    UnloadLibrary(Lib);
   inherited Destroy;
 end;
 

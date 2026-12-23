@@ -109,6 +109,14 @@
         <UnitName Value="lazdesk.sharing" />
       </Item>
       <Item>
+        <Filename Value="../src/session/lazdesk.sharing.peer.pas" />
+        <UnitName Value="lazdesk.sharing.peer" />
+      </Item>
+      <Item>
+        <Filename Value="../src/session/lazdesk.sharing.source.pas" />
+        <UnitName Value="lazdesk.sharing.source" />
+      </Item>
+      <Item>
         <Filename Value="../src/capture/lazdesk.source.pas" />
         <UnitName Value="lazdesk.source" />
       </Item>

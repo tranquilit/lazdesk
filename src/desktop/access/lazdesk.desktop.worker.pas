@@ -16,13 +16,28 @@ uses
   lazdesk.metrics;
 
 type
-  /// All services are created, called and destroyed on ONE worker thread.
+  /// Input and clipboard that can work while a capture is running.
+  // Offer it only when CheckInteraction is safe from any thread and when the
+  // native input does not depend on the capture thread.
+  ILdDesktopInteraction = interface
+    ['{0B7D2C55-6E0F-4B0B-9D11-3F1B0C5E7A62}']
+    /// Called once on the interaction thread, which then calls and releases the
+    // returned services before the capture is closed.
+    procedure OpenInteraction(NeedClipboard: Boolean; out Input: ILdInputInjector;
+      out Clipboard: ILdClipboard);
+    /// Current access decision and revision of the captured desktop.
+    function CheckInteraction(out Revision: QWord): TLdStatus;
+  end;
+
+  /// Services are created, called and destroyed on ONE worker thread.
   // The factory must not return previously created thread-affine resources.
   TLdDesktopServices = record
     Capture: ILdCapture;
     Cursor: ILdCursorProvider;
     Input: ILdInputInjector;
     Clipboard: ILdClipboard;
+    /// Replaces Input and Clipboard: a slow capture no longer delays them.
+    Interaction: ILdDesktopInteraction;
   end;
 
   /// Factory invoked on the native worker thread to construct its desktop services.
@@ -162,16 +177,20 @@ begin
 end;
 
 procedure TLdCaptureEngine.Pause;
-var I: Integer;
+var
+  I: Integer;
 begin
   fPaused := True;
-  for I := 0 to High(fSources) do fSources[I].Source.Drive.SetCaptureRate(0);
+  for I := 0 to High(fSources) do
+    fSources[I].Source.Drive.SetCaptureRate(0);
 end;
 
 procedure TLdCaptureEngine.Resume;
-var I: Integer;
+var
+  I: Integer;
 begin
-  if fClosed then Exit;
+  if fClosed then
+    Exit;
   for I := 0 to High(fSources) do
   begin
     fSources[I].LastPublishUs := 0;
@@ -181,30 +200,40 @@ begin
 end;
 
 procedure TLdCaptureEngine.Close;
-var I: Integer;
+var
+  I: Integer;
 begin
-  if fClosed then Exit;
+  if fClosed then
+    Exit;
   fClosed := True;
-  if fRevocation <> nil then fRevocation.Revoke('Capture engine closed');
+  if fRevocation <> nil then
+    fRevocation.Revoke('Capture engine closed');
   for I := 0 to High(fSources) do
-    if fSources[I].Source.Capture <> nil then fSources[I].Source.Capture.Close;
+    if fSources[I].Source.Capture <> nil then
+      fSources[I].Source.Capture.Close;
   SetLength(fSources, 0);
 end;
 
 function TLdCaptureEngine.SetRate(Index, FPS: Integer): TLdStatus;
 begin
-  if fClosed then Exit(lsClosed);
-  if not ValidIndex(Index) or (FPS < 1) or (FPS > 60) then Exit(lsInvalid);
+  if fClosed then
+    Exit(lsClosed);
+  if not ValidIndex(Index) or (FPS < 1) or (FPS > 60) then
+    Exit(lsInvalid);
   fSources[Index].Rate := FPS;
-  if not fPaused then fSources[Index].Source.Drive.SetCaptureRate(FPS);
+  if not fPaused then
+    fSources[Index].Source.Drive.SetCaptureRate(FPS);
   Result := lsOk;
 end;
 
 function TLdCaptureEngine.SetSize(Index, MaxWidth, MaxHeight: Integer): TLdStatus;
 begin
-  if fClosed then Exit(lsClosed);
-  if not ValidIndex(Index) then Exit(lsInvalid);
-  if fSources[Index].Source.Size = nil then Exit(lsUnsupported);
+  if fClosed then
+    Exit(lsClosed);
+  if not ValidIndex(Index) then
+    Exit(lsInvalid);
+  if fSources[Index].Source.Size = nil then
+    Exit(lsUnsupported);
   Result := fSources[Index].Source.Size.SetCaptureSize(MaxWidth, MaxHeight);
 end;
 
@@ -214,21 +243,29 @@ var
   Reason: string;
 begin
   Sample := Default(TLdCaptureSample);
-  if fClosed then Exit(lsClosed);
-  if fRevocation.Revoked(Reason) then Exit(lsDenied);
-  if not ValidIndex(Index) or (PublishFPS < 1) or (PublishFPS > 60) then Exit(lsInvalid);
+  if fClosed then
+    Exit(lsClosed);
+  if fRevocation.Revoked(Reason) then
+    Exit(lsDenied);
+  if not ValidIndex(Index) or (PublishFPS < 1) or (PublishFPS > 60) then
+    Exit(lsInvalid);
   Result := fSources[Index].Source.Poll.PollAccess;
-  if (Result <> lsOk) and not (fSources[Index].Attested and (Result = lsUnsupported)) then Exit;
-  if fPaused then Exit(lsSuspended);
+  if (Result <> lsOk) and not (fSources[Index].Attested and (Result = lsUnsupported)) then
+    Exit;
+  if fPaused then
+    Exit(lsSuspended);
   NowUs := GetTickCount64 * 1000;
   if (fSources[Index].LastPublishUs <> 0) and
-     (NowUs - fSources[Index].LastPublishUs < QWord((1000000+PublishFPS-1) div PublishFPS)) then Exit(lsAgain);
+     (NowUs - fSources[Index].LastPublishUs < QWord((1000000 + PublishFPS - 1) div PublishFPS)) then
+    Exit(lsAgain);
   Result := fSources[Index].Source.Samples.NextSample(Sample);
-  if Result <> lsOk then Exit;
+  if Result <> lsOk then
+    Exit;
   if not fSources[Index].Source.Poll.IsCurrent or fRevocation.Revoked(Reason) then
   begin
     Sample := Default(TLdCaptureSample);
-    if fRevocation.Revoked(Reason) then Exit(lsDenied);
+    if fRevocation.Revoked(Reason) then
+      Exit(lsDenied);
     Exit(lsAgain);
   end;
   if not ValidCaptureSample(Sample) then
@@ -244,10 +281,13 @@ function TLdCaptureEngine.Stats(Index: Integer; out Backend: string;
 begin
   Backend := '';
   Value := Default(TLdDesktopWorkerStats);
-  if fClosed then Exit(lsClosed);
-  if not ValidIndex(Index) then Exit(lsInvalid);
+  if fClosed then
+    Exit(lsClosed);
+  if not ValidIndex(Index) then
+    Exit(lsInvalid);
   Backend := fSources[Index].Source.Capture.Backend;
-  if fSources[Index].Metrics = nil then Exit(lsUnsupported);
+  if fSources[Index].Metrics = nil then
+    Exit(lsUnsupported);
   Value := fSources[Index].Metrics.WorkerStats;
   Result := lsOk;
 end;
@@ -292,6 +332,33 @@ type
   end;
   TLdDesktopCaptureState = (dcsIdle, dcsQueued, dcsRunning, dcsDone);
 
+const
+  /// Commands which never touch the capture source.
+  InteractionCommands = [dcInject, dcRelease, dcRecover, dcClipPump, dcClipRead,
+    dcClipWrite, dcClipCancel];
+
+type
+  TLdDesktopThread = class;
+
+  /// Serves input and clipboard commands next to the capture thread. It shares
+  // the guard of the capture and publishes nothing itself.
+  TLdInteractionThread = class(TThread)
+  private
+    fOwner: TLdDesktopThread;
+    fServices: TLdDesktopServices;
+    fWake, fReady: TEvent;
+    fStarted: Boolean;
+    fError: string;
+    function CheckGuard(out Revision: QWord): TLdStatus;
+    procedure Release;
+  protected
+    procedure Execute; override;
+  public
+    constructor Create(Owner: TLdDesktopThread; const Interaction: ILdDesktopInteraction);
+    /// Stops the thread after it released its services.
+    destructor Destroy; override;
+  end;
+
   TLdDesktopThread = class(TThread)
   private
     fLock: TRTLCriticalSection;
@@ -314,6 +381,12 @@ type
     fAutoReady: Boolean;
     fCaptureResult: TLdDesktopCaptureResult;
     fStats: TLdDesktopWorkerStats;
+    fInteraction: TLdInteractionThread;
+    function Allowed(Status: TLdStatus): Boolean;
+    function TakeRequest(Interaction: Boolean; out Request: TLdDesktopRequest): Boolean;
+    procedure CompleteRequest(const Reply: TLdDesktopReply; StartedMs: QWord);
+    procedure WakeWorkers;
+    procedure RequestRefresh;
     function Snapshot(out R: TLdDesktopReply; Poll: Boolean): TLdStatus;
     function Revoked: Boolean;
   protected
@@ -379,24 +452,29 @@ type
   end;
 
 type
-  TWorkerRevocation = class(TInterfacedObject,ILdDesktopRevocation)
+  TWorkerRevocation = class(TInterfacedObject, ILdDesktopRevocation)
   private
-    FParent,FLocal: ILdDesktopRevocation;
+    FParent, FLocal: ILdDesktopRevocation;
   public
     constructor Create(const Parent: ILdDesktopRevocation);
     procedure Revoke(const Reason: string);
-    function Revoked(out Reason: string):Boolean;
+    function Revoked(out Reason: string): Boolean;
   end;
 
 constructor TWorkerRevocation.Create(const Parent: ILdDesktopRevocation);
 begin
   inherited Create;
-  FParent:=Parent; FLocal:=CreateDesktopRevocation;
+  FParent := Parent;
+  FLocal := CreateDesktopRevocation;
 end;
-procedure TWorkerRevocation.Revoke(const Reason:string);
-begin FLocal.Revoke(Reason); end;
-function TWorkerRevocation.Revoked(out Reason:string):Boolean;
-begin Result:=FLocal.Revoked(Reason) or ((FParent<>nil) and FParent.Revoked(Reason)); end;
+procedure TWorkerRevocation.Revoke(const Reason: string);
+begin
+  FLocal.Revoke(Reason);
+end;
+function TWorkerRevocation.Revoked(out Reason: string): Boolean;
+begin
+  Result := FLocal.Revoked(Reason) or ((FParent <> nil) and FParent.Revoked(Reason));
+end;
 
 constructor TLdDesktopThread.Create(const Options: TLdCaptureOptions;
   Factory: TLdDesktopServicesFactory; NeedClipboard, AllowUnverified, RequireGuard: Boolean);
@@ -408,7 +486,8 @@ begin
     raise ELazDesk.Create('Missing desktop services factory');
   if not ValidCaptureOptions(Options) then raise ELazDesk.Create('Invalid worker capture options');
   fOptions := Options;
-  if Options.Isolated then fOptions.Revocation:=TWorkerRevocation.Create(Options.Revocation);
+  if Options.Isolated then
+    fOptions.Revocation := TWorkerRevocation.Create(Options.Revocation);
   fFactory := Factory;
   fNeedClipboard := NeedClipboard;
   fAllowUnverified := AllowUnverified;
@@ -431,7 +510,8 @@ begin
     EnterCriticalSection(fLock);
     try
       fClosing := True;
-      if fOptions.Isolated and (fOptions.Revocation<>nil) then fOptions.Revocation.Revoke('worker closing');
+      if fOptions.Isolated and (fOptions.Revocation <> nil) then
+        fOptions.Revocation.Revoke('worker closing');
       fWake.SetEvent;
     finally
       LeaveCriticalSection(fLock);
@@ -446,7 +526,8 @@ begin
 end;
 
 function TLdDesktopThread.Revoked: Boolean;
-var Reason: string;
+var
+  Reason: string;
 begin
   EnterCriticalSection(fLock);
   try
@@ -457,13 +538,245 @@ begin
   end;
 end;
 
+function TLdDesktopThread.Allowed(Status: TLdStatus): Boolean;
+begin
+  Result := (Status = lsOk) or (fAllowUnverified and (Status = lsUnsupported));
+end;
+
+// Call with fLock held.
+procedure TLdDesktopThread.WakeWorkers;
+begin
+  fWake.SetEvent;
+  if fInteraction <> nil then
+    fInteraction.fWake.SetEvent;
+end;
+
+// Call with fLock held. The date of the first pending request bounds the wait.
+procedure TLdDesktopThread.RequestRefresh;
+begin
+  if fRefresh then
+    Exit;
+  fRefreshAt := GetTickCount64;
+  fRefresh := True;
+  fWake.SetEvent;
+end;
+
+// Call with fLock held. Each thread only takes the commands it serves.
+function TLdDesktopThread.TakeRequest(Interaction: Boolean;
+  out Request: TLdDesktopRequest): Boolean;
+begin
+  Request := Default(TLdDesktopRequest);
+  Result := fRpcPending and not fClosing and (Interaction =
+    ((fInteraction <> nil) and (fRequest.Command in InteractionCommands)));
+  if not Result then
+    Exit;
+  Request := fRequest;
+  fRequest := Default(TLdDesktopRequest);
+  fRpcPending := False;
+end;
+
+procedure TLdDesktopThread.CompleteRequest(const Reply: TLdDesktopReply; StartedMs: QWord);
+begin
+  EnterCriticalSection(fLock);
+  try
+    ObserveTiming(fStats.CommandTime, GetTickCount64 - StartedMs);
+    if not (Reply.Status in [lsOk, lsAgain, lsUnsupported]) then
+      Inc(fStats.CommandFailures);
+    if not fClosing then
+      fReply := Reply;
+    fReplied.SetEvent;
+  finally
+    LeaveCriticalSection(fLock);
+  end;
+end;
+
+// Runs on the thread owning these services, after access was checked.
+procedure RunInteraction(const Services: TLdDesktopServices; const Request: TLdDesktopRequest;
+  var Reply: TLdDesktopReply);
+var
+  Recovery: ILdInputRecovery;
+  Cancel: ILdClipboardCancel;
+begin
+  Reply.Status := lsUnsupported;
+  if Request.Command in [dcInject, dcRelease, dcRecover] then
+  begin
+    if Services.Input = nil then
+      Exit;
+    Reply.Status := lsOk;
+    case Request.Command of
+      dcInject:
+        Reply.Status := Services.Input.Inject(Request.Input);
+      dcRelease:
+        Services.Input.ReleaseAll;
+      dcRecover:
+        if Supports(Services.Input, ILdInputRecovery, Recovery) then
+          Reply.Status := Recovery.RetryRelease;
+    end;
+    Exit;
+  end;
+  if Services.Clipboard = nil then
+    Exit;
+  case Request.Command of
+    dcClipPump:
+      begin
+        Services.Clipboard.Pump;
+        Reply.Status := lsOk;
+      end;
+    dcClipRead:
+      Reply.Status := Services.Clipboard.ReadText(Reply.Text);
+    dcClipWrite:
+      Reply.Status := Services.Clipboard.WriteText(Request.Text);
+    dcClipCancel:
+      if Supports(Services.Clipboard, ILdClipboardCancel, Cancel) then
+      begin
+        Cancel.CancelRead;
+        Reply.Status := lsOk;
+      end;
+  end;
+end;
+
+constructor TLdInteractionThread.Create(Owner: TLdDesktopThread;
+  const Interaction: ILdDesktopInteraction);
+begin
+  inherited Create(True);
+  fOwner := Owner;
+  fServices.Interaction := Interaction;
+  fWake := TEvent.Create(nil, False, False, '');
+  fReady := TEvent.Create(nil, True, False, '');
+  Start;
+  fStarted := True;
+  fReady.WaitFor(High(Cardinal));
+  if fError <> '' then
+    raise ELazDesk.Create(fError);
+end;
+
+destructor TLdInteractionThread.Destroy;
+begin
+  if fStarted then
+  begin
+    Terminate;
+    fWake.SetEvent;
+    WaitFor;
+  end;
+  inherited Destroy;
+  fReady.Free;
+  fWake.Free;
+end;
+
+function TLdInteractionThread.CheckGuard(out Revision: QWord): TLdStatus;
+begin
+  Revision := 0;
+  if fOwner.Revoked then
+    Exit(lsDenied);
+  Result := fServices.Interaction.CheckInteraction(Revision);
+  if fOwner.Revoked then
+    Result := lsDenied;
+  if fOwner.Allowed(Result) then
+    Exit;
+  // The capture thread owns the published state: ask it to look now.
+  EnterCriticalSection(fOwner.fLock);
+  try
+    fOwner.RequestRefresh;
+  finally
+    LeaveCriticalSection(fOwner.fLock);
+  end;
+end;
+
+procedure TLdInteractionThread.Release;
+var
+  Revision: QWord;
+begin
+  try
+    if (fServices.Input <> nil) and fOwner.Allowed(CheckGuard(Revision)) then
+      fServices.Input.ReleaseAll;
+  except
+    // Access was lost: nothing more may be sent to this desktop.
+  end;
+  fServices.Input := nil;
+  fServices.Clipboard := nil;
+  fServices.Interaction := nil;
+end;
+
+procedure TLdInteractionThread.Execute;
+var
+  Request: TLdDesktopRequest;
+  Reply: TLdDesktopReply;
+  Started: QWord;
+  Taken: Boolean;
+
+  procedure Run;
+  begin
+    Reply := Default(TLdDesktopReply);
+    if not fOwner.Allowed(CheckGuard(Reply.Revision)) then
+    begin
+      Reply.Status := lsDenied;
+      Exit;
+    end;
+    // Coordinates and private text belong to one geometry only.
+    Reply.Status := lsAgain;
+    if (Request.Command in [dcInject, dcClipRead, dcClipWrite]) and
+      (Request.Revision <> Reply.Revision) then
+      Exit;
+    RunInteraction(fServices, Request, Reply);
+    // Do not return private data after access changed while reading it.
+    if not fOwner.Allowed(CheckGuard(Reply.Revision)) then
+      Reply.Status := lsDenied
+    else if (Request.Command = dcClipRead) and (Request.Revision <> Reply.Revision) then
+      Reply.Status := lsAgain;
+    if Reply.Status <> lsOk then
+      Reply.Text := '';
+  end;
+
+begin
+  try
+    try
+      fServices.Interaction.OpenInteraction(fOwner.fNeedClipboard, fServices.Input,
+        fServices.Clipboard);
+    except
+      on E: Exception do
+        fError := E.Message;
+    end;
+    fReady.SetEvent;
+    if fError <> '' then
+      Exit;
+    while not Terminated do
+    begin
+      EnterCriticalSection(fOwner.fLock);
+      try
+        Taken := fOwner.TakeRequest(True, Request);
+      finally
+        LeaveCriticalSection(fOwner.fLock);
+      end;
+      if not Taken then
+      begin
+        fWake.WaitFor(High(Cardinal));
+        Continue;
+      end;
+      Started := GetTickCount64;
+      try
+        Run;
+      except
+        on E: Exception do
+        begin
+          Reply := Default(TLdDesktopReply);
+          Reply.Status := lsFailed;
+          Reply.Diagnostic := E.ClassName + ': ' + E.Message;
+        end;
+      end;
+      fOwner.CompleteRequest(Reply, Started);
+      Request := Default(TLdDesktopRequest);
+      Reply := Default(TLdDesktopReply);
+    end;
+  finally
+    Release;
+  end;
+end;
+
 procedure TLdDesktopThread.Execute;
 var
   Services: TLdDesktopServices;
   Source: TLdCaptureFeatures;
   RequestedRate, AppliedRate: Integer;
-  Recovery: ILdInputRecovery;
-  Cancel: ILdClipboardCancel;
   Req: TLdDesktopRequest;
   Reply: TLdDesktopReply;
   Captured: TLdDesktopCaptureResult;
@@ -471,6 +784,7 @@ var
   StartRevision, Started, DriveGeneration, NowUs, Period: QWord;
   WaitMs: Cardinal;
   GuardStatus, ControlStatus: TLdStatus;
+  Interaction: TLdInteractionThread;
 
   function CurrentRevision: QWord;
   begin
@@ -492,7 +806,8 @@ var
       R.Status := lsOk;
       if Revoked then
         R.Status := lsDenied
-      else if Source.Guard <> nil then R.Status := Source.Guard.CheckAccess;
+      else if Source.Guard <> nil then
+        R.Status := Source.Guard.CheckAccess;
       Metadata(R);
       if Revoked then
       begin
@@ -500,7 +815,8 @@ var
         R.Access.Revoked := True;
         R.Diagnostic := 'Desktop access revoked by host';
       end;
-      if R.Access.Revoked then R.Status := lsDenied;
+      if R.Access.Revoked then
+        R.Status := lsDenied;
     except
       on E: Exception do
       begin
@@ -524,13 +840,16 @@ var
         end;
         fPublished := R;
         fCheckedAt := Stamp;
-        if R.Access.NativeCheckKnown then fCheckedAt := R.Access.NativeCheckedAt;
-        if R.Status = lsSuspended then fSuspendPending := True;
+        if R.Access.NativeCheckKnown then
+          fCheckedAt := R.Access.NativeCheckedAt;
+        if R.Status = lsSuspended then
+          fSuspendPending := True;
         if fLost or fSuspendPending then
         begin
           fCaptureResult := Default(TLdDesktopCaptureResult);
           fAutoReady := False;
-          if fCaptureState <> dcsRunning then fCaptureState := dcsIdle;
+          if fCaptureState <> dcsRunning then
+            fCaptureState := dcsIdle;
         end;
       end;
       Result := fPublished.Status;
@@ -539,17 +858,13 @@ var
     end;
   end;
 
-  function Allowed(S: TLdStatus): Boolean;
-  begin
-    Result := (S = lsOk) or (fAllowUnverified and (S = lsUnsupported));
-  end;
-
   procedure Metadata(var R: TLdDesktopReply);
   begin
     R.Revision := CurrentRevision;
     R.Backend := Services.Capture.Backend;
     R.Capabilities := Services.Capture.Capabilities;
-    if Services.Clipboard <> nil then
+    if (Services.Clipboard <> nil) or
+      ((fInteraction <> nil) and (fInteraction.fServices.Clipboard <> nil)) then
       Include(R.Capabilities, capClipboard);
     if Source.Diagnostics <> nil then
       R.Diagnostic := Source.Diagnostics.GuardDiagnostic;
@@ -582,45 +897,11 @@ var
       dcCursor:
         if Services.Cursor <> nil then
           Reply.Status := Services.Cursor.ReadCursor(Reply.Cursor);
-      dcInject:
-        if Services.Input <> nil then
-          Reply.Status := Services.Input.Inject(Req.Input);
-      dcRelease:
-        if Services.Input <> nil then
-        begin
-          Services.Input.ReleaseAll;
-          Reply.Status := lsOk;
-        end;
-      dcRecover:
-        if Services.Input <> nil then
-        begin
-          Reply.Status := lsOk;
-          if Supports(Services.Input, ILdInputRecovery, Recovery) then
-            Reply.Status := Recovery.RetryRelease;
-          Recovery := nil;
-        end;
       dcSize:
         if Source.Size <> nil then
           Reply.Status := Source.Size.SetCaptureSize(Req.Width, Req.Height);
-      dcClipPump:
-        if Services.Clipboard <> nil then
-        begin
-          Services.Clipboard.Pump;
-          Reply.Status := lsOk;
-        end;
-      dcClipRead:
-        if Services.Clipboard <> nil then
-          Reply.Status := Services.Clipboard.ReadText(Reply.Text);
-      dcClipWrite:
-        if Services.Clipboard <> nil then
-          Reply.Status := Services.Clipboard.WriteText(Req.Text);
-      dcClipCancel:
-        if Supports(Services.Clipboard, ILdClipboardCancel, Cancel) then
-        begin
-          Cancel.CancelRead;
-          Cancel := nil;
-          Reply.Status := lsOk;
-        end;
+    else
+      RunInteraction(Services, Req, Reply);
     end;
     // Do not return private data after authorization changes while reading.
     GuardStatus := CheckGuard;
@@ -702,9 +983,13 @@ begin
       AppliedRate := -1;
       if fRequireGuard and (Source.Guard = nil) then
         raise ELazDesk.Create('Native desktop worker requires a guard');
-      if fOptions.AllowInput and (Services.Input = nil) then
+      if Services.Interaction <> nil then
+        fInteraction := TLdInteractionThread.Create(Self, Services.Interaction);
+      if fOptions.AllowInput and (Services.Input = nil) and
+        ((fInteraction = nil) or (fInteraction.fServices.Input = nil)) then
         raise ELazDesk.Create('Desktop factory returned no requested input');
-      if fNeedClipboard and (Services.Clipboard = nil) then
+      if fNeedClipboard and (Services.Clipboard = nil) and
+        ((fInteraction = nil) or (fInteraction.fServices.Clipboard = nil)) then
         raise ELazDesk.Create('Desktop factory returned no requested clipboard');
       fInitial.Status := CheckGuard;
       Metadata(fInitial);
@@ -722,40 +1007,40 @@ begin
       try
         Closing := fClosing or Revoked;
         RequestedRate := fCaptureRate;
-        if not fDriveConfigured then RequestedRate := fOptions.FPS;
-        if fLost then RequestedRate := 0;
-        HaveRpc := not Closing and fRpcPending;
+        if not fDriveConfigured then
+          RequestedRate := fOptions.FPS;
+        if fLost then
+          RequestedRate := 0;
+        HaveRpc := not Closing and TakeRequest(False, Req);
         Refresh := not Closing and not HaveRpc and
           (fRefresh or (GetTickCount64 - fCheckedAt >= 100));
-        NowUs := GetTickCount64*1000;
+        NowUs := GetTickCount64 * 1000;
         AutoCapture := fCaptureRate > 0;
         DriveGeneration := fDriveGeneration;
         WaitMs := 50; // bound idle host-revocation observation
         if AutoCapture and not fLost and (fPublished.Status <> lsSuspended) and not fSuspendPending then
         begin
-          if NowUs >= fDueUs then WaitMs := 0
-          else if (fDueUs-NowUs+999) div 1000 < WaitMs then
-            WaitMs := (fDueUs-NowUs+999) div 1000;
+          if NowUs >= fDueUs then
+            WaitMs := 0
+          else if (fDueUs - NowUs + 999) div 1000 < WaitMs then
+            WaitMs := (fDueUs - NowUs + 999) div 1000;
         end;
         HaveCapture := not Closing and not HaveRpc and not Refresh and
           ((AutoCapture and not fLost and (fPublished.Status <> lsSuspended) and not fSuspendPending and (WaitMs = 0)) or
            (not AutoCapture and not fDriveConfigured and (fCaptureState = dcsQueued)));
-        if HaveRpc then
-        begin
-          Req := fRequest;
-          fRequest := Default(TLdDesktopRequest);
-          fRpcPending := False;
-        end
-        else if HaveCapture then
+        if HaveCapture then
         begin
           fCaptureState := dcsRunning;
-          if fLastCaptureAt<>0 then ObserveTiming(fStats.CaptureInterval,GetTickCount64-fLastCaptureAt);
+          if fLastCaptureAt <> 0 then
+            ObserveTiming(fStats.CaptureInterval, GetTickCount64 - fLastCaptureAt);
           fLastCaptureAt := GetTickCount64;
           if AutoCapture then
           begin
-            Period := (1000000+fCaptureRate-1) div fCaptureRate;
-            if (fDueUs = 0) or (NowUs-fDueUs >= Period) then fDueUs := NowUs+Period
-            else Inc(fDueUs,Period);
+            Period := (1000000 + fCaptureRate - 1) div fCaptureRate;
+            if (fDueUs = 0) or (NowUs - fDueUs >= Period) then
+              fDueUs := NowUs + Period
+            else
+              Inc(fDueUs, Period);
           end;
         end;
       finally
@@ -771,7 +1056,8 @@ begin
         except
           ControlStatus := lsFailed;
         end;
-        if ControlStatus = lsOk then AppliedRate := RequestedRate
+        if ControlStatus = lsOk then
+          AppliedRate := RequestedRate
         else
         begin
           EnterCriticalSection(fLock);
@@ -814,17 +1100,7 @@ begin
             Reply.Diagnostic := E.ClassName + ': ' + E.Message;
           end;
         end;
-        EnterCriticalSection(fLock);
-        try
-          ObserveTiming(fStats.CommandTime, GetTickCount64 - Started);
-          if not (Reply.Status in [lsOk, lsAgain, lsUnsupported]) then
-            Inc(fStats.CommandFailures);
-          if not fClosing then
-            fReply := Reply;
-          fReplied.SetEvent;
-        finally
-          LeaveCriticalSection(fLock);
-        end;
+        CompleteRequest(Reply, Started);
         Req := Default(TLdDesktopRequest);
         Reply := Default(TLdDesktopReply);
       end
@@ -843,13 +1119,16 @@ begin
         try
           ObserveTiming(fStats.CaptureTime, GetTickCount64 - Started);
           Inc(fStats.CaptureAttempts);
-          if Captured.Status = lsAgain then Inc(fStats.NoFrameResults);
+          if Captured.Status = lsAgain then
+            Inc(fStats.NoFrameResults);
           if Captured.Status = lsOk then
           begin
             Inc(fStats.CapturedSamples);
             if Captured.Sample.NativeSequence <> 0 then
-              if Captured.Sample.NewNativeImage then Inc(fStats.NewNativeImages)
-              else Inc(fStats.UnchangedImages);
+              if Captured.Sample.NewNativeImage then
+                Inc(fStats.NewNativeImages)
+              else
+                Inc(fStats.UnchangedImages);
           end;
           if not (Captured.Status in [lsOk, lsAgain]) then
             Inc(fStats.CaptureFailures);
@@ -879,7 +1158,13 @@ begin
             if (Captured.Status <> lsAgain) and
               (not fAutoReady or (fCaptureResult.Status = lsOk)) then
             begin
-              if fAutoReady then Inc(fStats.SupersededCaptures);
+              if fAutoReady then
+              begin
+                Inc(fStats.SupersededCaptures);
+                // The unread image may be the one that brought new pixels.
+                if fCaptureResult.Sample.NewNativeImage and (Captured.Status = lsOk) then
+                  Captured.Sample.NewNativeImage := True;
+              end;
               fCaptureResult := Captured;
               fAutoReady := True;
             end;
@@ -899,15 +1184,25 @@ begin
     until False;
   finally
     // All native resources (including interface destructor calls) stay here.
+    // The interaction thread releases held keys while the guard still exists.
     try
+      Interaction := nil;
+      EnterCriticalSection(fLock);
+      try
+        fClosing := True;
+        Interaction := fInteraction;
+        fInteraction := nil;
+      finally
+        LeaveCriticalSection(fLock);
+      end;
+      Interaction.Free;
       try
         Authorized := Allowed(CheckGuard);
         if Authorized and (Services.Input <> nil) then
           Services.Input.ReleaseAll;
       except
       end;
-      Recovery := nil;
-      Cancel := nil;
+      Services.Interaction := nil;
       Services.Input := nil;
       Services.Clipboard := nil;
       Services.Cursor := nil;
@@ -937,27 +1232,30 @@ begin
   R := Default(TLdDesktopReply);
   EnterCriticalSection(fLock);
   try
-    if Revoked then Exit(lsDenied);
-    if fClosing or fEnded then Exit(lsClosed);
-    if Poll then Inc(fStats.GuardPolls);
+    if Revoked then
+      Exit(lsDenied);
+    if fClosing or fEnded then
+      Exit(lsClosed);
+    if Poll then
+      Inc(fStats.GuardPolls);
     R := fPublished;
-    if fLost then Exit(R.Status);
+    if fLost then
+      Exit(R.Status);
     NowMs := GetTickCount64;
     if fSuspendPending then
     begin
-      if Poll then fSuspendPending := False;
+      if Poll then
+        fSuspendPending := False;
       Exit(lsSuspended);
     end;
     if (NowMs < fCheckedAt) or (NowMs - fCheckedAt >= 100) then
     begin
-      if Poll and not fRefresh then
-      begin
-        fRefreshAt := NowMs;
-        fRefresh := True;
-        fWake.SetEvent;
-      end;
-      if fRefresh and (NowMs - fRefreshAt >= 5000) then Exit(lsFailed);
-      if R.Status = lsSuspended then Exit(lsSuspended);
+      if Poll then
+        RequestRefresh;
+      if fRefresh and (NowMs - fRefreshAt >= 5000) then
+        Exit(lsFailed);
+      if R.Status = lsSuspended then
+        Exit(lsSuspended);
       Exit(lsAgain);
     end;
     Result := R.Status;
@@ -970,7 +1268,8 @@ function TLdDesktopProxy.PollAccess: TLdStatus;
 var
   R: TLdDesktopReply;
 begin
-  if fWorker = nil then Exit(lsClosed);
+  if fWorker = nil then
+    Exit(lsClosed);
   Result := fWorker.Snapshot(R, True);
   fRevision := R.Revision;
   fBackend := R.Backend;
@@ -985,7 +1284,8 @@ var
   R: TLdDesktopReply;
   S: TLdStatus;
 begin
-  if fWorker = nil then Exit(False);
+  if fWorker = nil then
+    Exit(False);
   S := fWorker.Snapshot(R, False);
   Result := ((S = lsOk) or (fWorker.fAllowUnverified and (S = lsUnsupported))) and
     (R.Revision = fRevision) and (R.Capabilities = fCapabilities);
@@ -997,7 +1297,8 @@ begin
   Reply := Default(TLdDesktopReply);
   EnterCriticalSection(fLock);
   try
-    if Revoked then Exit(lsDenied);
+    if Revoked then
+      Exit(lsDenied);
     if fClosing or fEnded then
       Exit(lsClosed);
     // Single owner only; never queue an unbounded native command list.
@@ -1006,7 +1307,7 @@ begin
     fReplied.ResetEvent;
     fRequest := Request;
     fRpcPending := True;
-    fWake.SetEvent;
+    WakeWorkers;
   finally
     LeaveCriticalSection(fLock);
   end;
@@ -1018,13 +1319,14 @@ begin
     try
       Inc(fStats.CommandTimeouts);
       fClosing := True;
-      if fOptions.Isolated and (fOptions.Revocation<>nil) then fOptions.Revocation.Revoke('worker command timeout');
+      if fOptions.Isolated and (fOptions.Revocation <> nil) then
+        fOptions.Revocation.Revoke('worker command timeout');
       fRpcPending := False;
       fRequest := Default(TLdDesktopRequest);
       fReply := Default(TLdDesktopReply);
       fCaptureResult := Default(TLdDesktopCaptureResult);
       fCaptureState := dcsIdle;
-      fWake.SetEvent;
+      WakeWorkers;
       Reply.Status := lsFailed;
       Reply.Diagnostic := 'Native desktop command deadline exceeded (5000 ms)';
     finally
@@ -1034,7 +1336,8 @@ begin
   end;
   EnterCriticalSection(fLock);
   try
-    if Revoked then Exit(lsDenied);
+    if Revoked then
+      Exit(lsDenied);
     if fEnded or fClosing then
       Exit(lsClosed);
     Reply := fReply;
@@ -1050,15 +1353,19 @@ begin
   Value := Default(TLdDesktopCaptureResult);
   EnterCriticalSection(fLock);
   try
-    if Revoked then Exit(lsDenied);
+    if Revoked then
+      Exit(lsDenied);
     if fClosing or fEnded then
       Exit(lsClosed);
     if not ((fPublished.Status = lsOk) or (fAllowUnverified and (fPublished.Status = lsUnsupported))) then
       Exit(fPublished.Status);
     Result := lsAgain;
-    if fLost then Exit(fPublished.Status);
-    if fSuspendPending then Exit(lsSuspended);
-    if fDriveConfigured and (fCaptureRate = 0) then Exit(lsAgain);
+    if fLost then
+      Exit(fPublished.Status);
+    if fSuspendPending then
+      Exit(lsSuspended);
+    if fDriveConfigured and (fCaptureRate = 0) then
+      Exit(lsAgain);
     if fCaptureRate > 0 then
     begin
       if fAutoReady then
@@ -1067,7 +1374,8 @@ begin
         fCaptureResult := Default(TLdDesktopCaptureResult);
         fAutoReady := False;
         Result := Value.Status;
-        if Result = lsOk then Inc(fStats.PublishedBytes, Length(Value.Sample.Frame.Pixels));
+        if Result = lsOk then
+          Inc(fStats.PublishedBytes, Length(Value.Sample.Frame.Pixels));
       end;
       Exit;
     end;
@@ -1083,7 +1391,8 @@ begin
           fCaptureResult := Default(TLdDesktopCaptureResult);
           fCaptureState := dcsIdle;
           Result := Value.Status;
-          if Result = lsOk then Inc(fStats.PublishedBytes, Length(Value.Sample.Frame.Pixels));
+          if Result = lsOk then
+            Inc(fStats.PublishedBytes, Length(Value.Sample.Frame.Pixels));
         end;
     end;
   finally
@@ -1096,7 +1405,8 @@ begin
   if (FPS < 0) or (FPS > 60) then raise ELazDesk.Create('Invalid capture rate');
   EnterCriticalSection(fLock);
   try
-    if fDriveConfigured and (fCaptureRate = FPS) then Exit;
+    if fDriveConfigured and (fCaptureRate = FPS) then
+      Exit;
     fDriveConfigured := True;
     fCaptureRate := FPS;
     Inc(fDriveGeneration);
@@ -1127,7 +1437,8 @@ end;
 
 procedure TLdDesktopProxy.BindRevocation(const Signal: ILdDesktopRevocation);
 begin
-  if fWorker <> nil then fWorker.BindRevocation(Signal);
+  if fWorker <> nil then
+    fWorker.BindRevocation(Signal);
 end;
 
 function TLdDesktopProxy.SetCaptureSize(MaxWidth, MaxHeight: Integer): TLdStatus;
@@ -1135,7 +1446,8 @@ var
   Req: TLdDesktopRequest;
   Reply: TLdDesktopReply;
 begin
-  if fWorker = nil then Exit(lsClosed);
+  if fWorker = nil then
+    Exit(lsClosed);
   if (MaxWidth < 0) or (MaxHeight < 0) or (MaxWidth > LDMaxSide) or (MaxHeight > LDMaxSide) then
     Exit(lsInvalid);
   EnterCriticalSection(fWorker.fLock);
@@ -1152,12 +1464,14 @@ begin
   Req.Width := MaxWidth;
   Req.Height := MaxHeight;
   Result := fWorker.Call(Req, Reply);
-  if Result = lsOk then PollAccess;
+  if Result = lsOk then
+    PollAccess;
 end;
 
 procedure TLdDesktopProxy.SetCaptureRate(FPS: Integer);
 begin
-  if fWorker <> nil then fWorker.SetCaptureRate(FPS);
+  if fWorker <> nil then
+    fWorker.SetCaptureRate(FPS);
 end;
 
 function TLdDesktopThread.Pending: Boolean;
@@ -1244,7 +1558,8 @@ begin
   Result := fWorker.Next(Captured);
   if Result <> lsOk then
   begin
-    if Result = lsSuspended then PollAccess;
+    if Result = lsSuspended then
+      PollAccess;
     Exit;
   end;
   // The session checks access again before publication. This snapshot can

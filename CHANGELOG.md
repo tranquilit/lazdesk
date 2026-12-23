@@ -2,6 +2,14 @@
 
 ## Unreleased — capture P0/P1 implementation candidate
 
+- Input and clipboard no longer wait for a capture on GDI, DXGI and X11.
+- A new image is still reported as new when an identical capture replaced it
+  before being read.
+- Native capture split into guard, portable context and system backends; one
+  owner for the access checks; see [native units](docs/CAPTURE_ENGINE.md).
+- `kvm_monitors` no longer keeps a process-wide selected monitor.
+- A bridge library lacking an export is refused with the name of that export.
+- `build.py test` runs the X11 backend and its input on a private Xvfb server.
 - Faster filtered scaling on X11, DXGI and Wayland; X11 filters only
   changed rows.
 - Auto mode falls back to GDI when DXGI cannot open an output; temporary DXGI

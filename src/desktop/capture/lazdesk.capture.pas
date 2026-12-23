@@ -32,7 +32,7 @@ type
   // Wayland uses a session-relative source id, not a physical OS monitor id.
   TLdCaptureSourceMetrics = packed record
     DisplayId: QWord;
-    Width,Height: Cardinal;
+    Width, Height: Cardinal;
     /// Native observations; includes cached reads for DXGI, producer buffers for PipeWire.
     Observations: QWord;
     /// Pixel conversions or changed-image observations, as reported by backend.
@@ -273,77 +273,103 @@ implementation
 
 function CaptureMetadata(const Sample: TLdCaptureSample): TLdCaptureInfo;
 begin
-  Result:=Default(TLdCaptureInfo);
-  Result.Frame:=Sample.Frame.Info;
-  Result.Layout:=Sample.Layout;
-  Result.Layout.Items:=Copy(Sample.Layout.Items);
-  Result.DesktopRevision:=Sample.DesktopRevision;
-  Result.ShareRevision:=Sample.ShareRevision;
-  Result.SourceGeneration:=Sample.SourceGeneration;
-  Result.NativeSequence:=Sample.NativeSequence;
-  Result.NativeTimeNs:=Sample.NativeTimeNs;
-  Result.PublishedAtMs:=Sample.PublishedAtMs;
-  Result.NewNativeImage:=Sample.NewNativeImage;
-  Result.ProtectedMasked:=Sample.ProtectedMasked;
-  Result.NativeDamageKnown:=Sample.NativeDamageKnown;
-  Result.NativeDamageCount:=Sample.NativeDamageCount;
-  Result.Sources:=Copy(Sample.Sources);
-  Result.Damage:=Sample.Damage;
-  Result.Damage.Areas:=Copy(Sample.Damage.Areas);
+  Result := Default(TLdCaptureInfo);
+  Result.Frame := Sample.Frame.Info;
+  Result.Layout := Sample.Layout;
+  Result.Layout.Items := Copy(Sample.Layout.Items);
+  Result.DesktopRevision := Sample.DesktopRevision;
+  Result.ShareRevision := Sample.ShareRevision;
+  Result.SourceGeneration := Sample.SourceGeneration;
+  Result.NativeSequence := Sample.NativeSequence;
+  Result.NativeTimeNs := Sample.NativeTimeNs;
+  Result.PublishedAtMs := Sample.PublishedAtMs;
+  Result.NewNativeImage := Sample.NewNativeImage;
+  Result.ProtectedMasked := Sample.ProtectedMasked;
+  Result.NativeDamageKnown := Sample.NativeDamageKnown;
+  Result.NativeDamageCount := Sample.NativeDamageCount;
+  Result.Sources := Copy(Sample.Sources);
+  Result.Damage := Sample.Damage;
+  Result.Damage.Areas := Copy(Sample.Damage.Areas);
 end;
 
 function CompareCaptureDamage(const Previous, Current: TLdFrame): TLdFrameDamage;
-const Tile=64;
-var X,Y,TX,TY,W,H,Bpp,OffsetA,OffsetB,N: Integer;
+const
+  Tile = 64;
+var
+  X, Y, TX, TY, W, H, Bpp, OffsetA, OffsetB, N: Integer;
   Different: Boolean;
   DirtyPixels: Int64;
   Areas: TLdRects;
 begin
-  Result:=Default(TLdFrameDamage);
+  Result := Default(TLdFrameDamage);
   if not ValidFrame(Previous) or not ValidFrame(Current) or
-    (Previous.Info.Sequence=0) or (Previous.Info.Sequence>=Current.Info.Sequence) or
-    (Previous.Info.Width<>Current.Info.Width) or (Previous.Info.Height<>Current.Info.Height) or
-    (Previous.Info.Format<>Current.Info.Format) then Exit;
-  Bpp:=BytesPerPixel(Current.Info.Format);
-  SetLength(Areas,LDMaxPatches);
-  N:=0; DirtyPixels:=0; TY:=0;
-  while TY<Current.Info.Height do
+    (Previous.Info.Sequence = 0) or (Previous.Info.Sequence >= Current.Info.Sequence) or
+    (Previous.Info.Width <> Current.Info.Width) or (Previous.Info.Height <> Current.Info.Height) or
+    (Previous.Info.Format <> Current.Info.Format) then
+    Exit;
+  Bpp := BytesPerPixel(Current.Info.Format);
+  SetLength(Areas, LDMaxPatches);
+  N := 0;
+  DirtyPixels := 0;
+  TY := 0;
+  while TY < Current.Info.Height do
   begin
-    H:=Current.Info.Height-TY; if H>Tile then H:=Tile;
-    TX:=0;
-    while TX<Current.Info.Width do
+    H := Current.Info.Height - TY;
+    if H > Tile then
+      H := Tile;
+    TX := 0;
+    while TX < Current.Info.Width do
     begin
-      W:=Current.Info.Width-TX; if W>Tile then W:=Tile;
-      Different:=False;
-      for Y:=TY to TY+H-1 do
+      W := Current.Info.Width - TX;
+      if W > Tile then
+        W := Tile;
+      Different := False;
+      for Y := TY to TY + H - 1 do
       begin
-        OffsetA:=Y*Previous.Info.Stride+TX*Bpp+1;
-        OffsetB:=Y*Current.Info.Stride+TX*Bpp+1;
-        if not CompareMem(@Previous.Pixels[OffsetA],@Current.Pixels[OffsetB],W*Bpp) then
-        begin Different:=True; Break; end;
+        OffsetA := Y * Previous.Info.Stride + TX * Bpp + 1;
+        OffsetB := Y * Current.Info.Stride + TX * Bpp + 1;
+        if not CompareMem(@Previous.Pixels[OffsetA], @Current.Pixels[OffsetB], W * Bpp) then
+        begin
+          Different := True;
+          Break;
+        end;
       end;
       if Different then
       begin
-        Inc(DirtyPixels,Int64(W)*H);
-        if (N=LDMaxPatches) or (DirtyPixels*2>Int64(Current.Info.Width)*Current.Info.Height) then
-        begin Result.Kind:=dkFull; Exit; end;
+        Inc(DirtyPixels, Int64(W) * H);
+        if (N = LDMaxPatches) or
+          (DirtyPixels * 2 > Int64(Current.Info.Width) * Current.Info.Height) then
+        begin
+          Result.Kind := dkFull;
+          Exit;
+        end;
         // Only merge horizontally adjacent tiles in the same row.
-        X:=N-1;
-        if (X>=0) and (Areas[X].Y=TY) and (Areas[X].X+Areas[X].W=TX) then
-          Inc(Areas[X].W,W)
-        else begin
-          Areas[N].X:=TX; Areas[N].Y:=TY; Areas[N].W:=W; Areas[N].H:=H; Inc(N);
+        X := N - 1;
+        if (X >= 0) and (Areas[X].Y = TY) and (Areas[X].X + Areas[X].W = TX) then
+          Inc(Areas[X].W, W)
+        else
+        begin
+          Areas[N].X := TX;
+          Areas[N].Y := TY;
+          Areas[N].W := W;
+          Areas[N].H := H;
+          Inc(N);
         end;
       end;
-      Inc(TX,W);
+      Inc(TX, W);
     end;
-    Inc(TY,H);
+    Inc(TY, H);
   end;
-  Result.BaseSequence:=Previous.Info.Sequence;
-  if N=0 then Result.Kind:=dkUnchanged
-  else begin SetLength(Areas,N); Result.Kind:=dkRegions; Result.Areas:=Areas; end;
+  Result.BaseSequence := Previous.Info.Sequence;
+  if N = 0 then
+    Result.Kind := dkUnchanged
+  else
+  begin
+    SetLength(Areas, N);
+    Result.Kind := dkRegions;
+    Result.Areas := Areas;
+  end;
 end;
-
 
 function ValidCaptureSample(const Sample: TLdCaptureSample): Boolean;
 begin
@@ -522,7 +548,8 @@ begin
 end;
 
 function ValidCaptureOptions(const O: TLdCaptureOptions; AllowDemandFPS: Boolean): Boolean;
-var HasRegion: Boolean;
+var
+  HasRegion: Boolean;
 begin
   HasRegion := (O.Region.X <> 0) or (O.Region.Y <> 0) or
     (O.Region.W <> 0) or (O.Region.H <> 0);
@@ -532,10 +559,11 @@ begin
     (O.MaxHeight >= 0) and (O.MaxHeight <= LDMaxSide) and
     (not HasRegion or ((O.Region.X >= 0) and (O.Region.Y >= 0) and
       (O.Region.W > 0) and (O.Region.H > 0) and
-      (Int64(O.Region.X)+O.Region.W <= LDMaxSide) and
-      (Int64(O.Region.Y)+O.Region.H <= LDMaxSide))) and
-    (not O.PortalMultiple or (not HasRegion and not O.AllowInput and (O.Monitor=0) and
-      (SameText(O.Backend,'auto') or SameText(O.Backend,'wayland')) and (O.CursorMode<>ncmSeparate))) and
+      (Int64(O.Region.X) + O.Region.W <= LDMaxSide) and
+      (Int64(O.Region.Y) + O.Region.H <= LDMaxSide))) and
+    (not O.PortalMultiple or (not HasRegion and not O.AllowInput and (O.Monitor = 0) and
+      (SameText(O.Backend, 'auto') or SameText(O.Backend, 'wayland')) and
+      (O.CursorMode <> ncmSeparate))) and
     (not (O.Isolated or HasRegion) or not O.AllowInput) and
     ((O.StartupTimeoutMs = 0) or ((O.StartupTimeoutMs >= 1000) and (O.StartupTimeoutMs <= 300000))) and
     ((O.OperationTimeoutMs = 0) or ((O.OperationTimeoutMs >= 100) and (O.OperationTimeoutMs <= 30000)));

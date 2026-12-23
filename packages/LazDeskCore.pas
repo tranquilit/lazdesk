@@ -26,6 +26,8 @@ uses
   lazdesk.serialization,
   lazdesk.session.loop,
   lazdesk.sharing,
+  lazdesk.sharing.peer,
+  lazdesk.sharing.source,
   lazdesk.source,
   lazdesk.surface.pool,
   lazdesk.tiles,

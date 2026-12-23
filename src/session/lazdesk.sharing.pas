@@ -23,38 +23,23 @@ uses
   lazdesk.video.planner,
   lazdesk.render,
   lazdesk.security,
-  lazdesk.audit;
+  lazdesk.audit,
+  lazdesk.sharing.peer,
+  lazdesk.sharing.source;
 
 type
-  TLdPeerMetrics = record
-    AckTime: TLdTiming;
-    FullFrames, DeltaFrames, DisplayFrames, ParallelFullFrames, AckedFrames, NackedFrames, FragmentsSent,
-      SentBytes, SendRetries, RateLimited, StaleDrops: QWord;
-  end;
-
-  TLdSharingMetrics = record
-    StepTime, StepInterval, GuardTime, AuditTime, SendTime, ReadTime,
-      FlushTime, ScheduleTime, AcquireTime, CaptureTime, TileTime,
-      EncodeTime, SelectionTime, PreviewTime, InputTime, AckTime,
-      CaptureRequestInterval, CaptureWaitTime, VideoCaptureInterval, DeltaPlanTime,
-      EncoderQueueTime, EncoderWorkTime: TLdTiming;
-    GuardPending, Suspensions, Resumptions, DamageHints, DeltaRejected,
-      DeltaBytesSaved, EstimatedDeltaBytesSaved, AvoidedFullEncodes,
-      FullSizeEstimate, SupersededEncodingJobs, CancelledEncodingJobs, EncodingJobs, StaleVideoDrops, CursorMessages, CursorModeChanges, AdaptiveChanges: QWord;
-    CapturedFrames, VideoFrames, FullFrames, DeltaFrames, AckedFrames,
-      NackedFrames, FragmentsSent, SentBytes, SendRetries, CaptureAgain: QWord;
-    CaptureRequests, CapturePolls, DiscardedCaptures, MultiScreenDeltaFrames,
-      DisplayFrames, ParallelFullFrames: QWord;
-  end;
+  /// Counters of one viewer.
+  TLdPeerMetrics = lazdesk.sharing.peer.TLdPeerMetrics;
+  /// Counters of the whole sharing.
+  TLdSharingMetrics = lazdesk.sharing.source.TLdSharingMetrics;
+  /// Explicit host attestation only when the OS guard cannot verify access.
+  // Never overrides a denial. Default nil fails closed.
+  TLdVerifyDesktop = lazdesk.sharing.source.TLdVerifyDesktop;
 
   /// Sharing lifecycle, independent of the operation result TLdStatus.
   // Created is the zero-initialized state; Stopped, Revoked and Failed are terminal.
   TLdSharingStatus = (lssCreated, lssStarting, lssRunning, lssPaused,
     lssStopping, lssStopped, lssRevoked, lssFailed, lssSuspended);
-
-  /// Explicit host attestation only when the OS guard cannot verify access.
-  // Never overrides a denial. Default nil fails closed.
-  TLdVerifyDesktop = function: Boolean of object;
 
   /// Read-only peer summary; IDs are never reused by a sharing instance.
   TLdPeerInfo = record
@@ -73,48 +58,12 @@ type
   /// Snapshot of the attached clients.
   TLdPeers = array of TLdPeerInfo;
 
-  { Internal session state. No public factory or independent lifecycle. }
-  TLdSharePeer = class
-    ID, Base, Presented, Cancelled, Epoch, LayoutEpoch, LastSeen, Started, LastFull: QWord;
-    Metrics: TLdPeerMetrics;
-    Network: TLdNetworkMeter;
-    Probe: TLdRttProbe;
-    StateEpoch, CursorSerial, LastScheduled: QWord;
-    LastCursor: TLdCursor;
-    LastState: RawByteString;
-    FeedbackAt, FeedbackMs, LastVideoSentAt: QWord;
-    SubscriptionMask, SubscriptionRevision: QWord;
-    SubscribedDisplays: Boolean;
-    DisplayAt: array[0..LDMaxDisplays-1] of QWord;
-    AppliedHistory: array[0..LDPresentationHistory-1] of QWord;
-    AppliedIndex: Integer;
-    VideoCredit: Double;
-    CreditAt: QWord;
-    CreditRate: Integer;
-    Deferred: TLdMessage;
-    HasDeferred: Boolean;
-    Connection: ILdConnection;
-    Transport: ILdTransport;
-    Auth: ILdAuthenticator;
-    Identity: string;
-    Audit: TLdAuditLog;
-    Permissions: TLdPermissions;
-    Accepted, Requested, Dead: Boolean;
-    Flights: array[0..LDMaxFramesInFlight-1] of record
-      Transfer: TLdVideoTransfer;
-      StartedAt, CaptureAt: QWord;
-    end;
-    FlightCount, BufferedBytes: Integer;
-    Recovering: Boolean;
-    function WasApplied(Seq: QWord): Boolean;
-    procedure RecordApplied(Seq: QWord);
-    procedure ClearApplied;
-    function OutstandingBytes: Integer;
-    function CanSchedule(Limit: Integer): Boolean;
-    function AcceptProgress(const Body: RawByteString): Boolean;
-    procedure RetireFirst;
-    procedure CancelVideo;
-    destructor Destroy; override;
+  /// The part of a captured sample chosen for one consumer.
+  TLdSelection = record
+    Valid: Boolean;
+    Frame: TLdFrame;
+    Area: TLdRect;
+    Layout: TLdDisplayLayout;
   end;
 
   /// One capture and planner, independent peer references and display subscriptions.
@@ -128,30 +77,16 @@ type
     fLastStepAt: QWord;
     fHasStep: Boolean;
     fOptions: TLdOptions;
-    fNativeOptions: TLdCaptureOptions;
-    fHasNativeOptions: Boolean;
-    fLastSourceGeneration: QWord;
-    fCaptureFailedAt, fCaptureFailureSeen: QWord;
-    fLastCaptureInfo: TLdCaptureInfo;
-    fServices: TLdDesktopServices;
-    fSource: ILdCapture;
-    fCapturePending: ILdCapturePending;
-    fCaptureDrive: ILdCaptureDrive;
-    fDriveRate: Integer;
-    fGuard: ILdDesktopGuard;
-    fPoll: ILdDesktopPoll;
-    fAccessInfo: TLdDesktopAccessInfo;
-    fInStep, fAuthorized, fWasPaused, fReleasePending, fSeparateWasActive: Boolean;
+    fSource: TLdShareSource;
+    fWasPaused, fReleasePending, fSeparateWasActive: Boolean;
     fEffectiveFPS: Integer;
     fAdaptAt, fLastDamageBase, fCursorSerial: QWord;
     fCursor: TLdCursor;
     fStreamMessage: RawByteString;
 
-    fRevision: ILdDesktopRevision;
     fRevocation: ILdDesktopRevocation;
     fStatus: LongInt; // atomic Ord(TLdSharingStatus), written only by the owner
-    fTrustedSource, fBusy, fClipboardEnabled: Boolean;
-    fVerifyDesktop: TLdVerifyDesktop;
+    fBusy, fClipboardEnabled: Boolean;
     fProtocol: ILdProtocol;
     fPlanEngine: TLdPlanEngine;
     fPlanWorker: TLdPlanWorker;
@@ -160,11 +95,8 @@ type
     fJpegBackend: string;
     fPlanDamage: TLdFrameDamage;
     fPeers: array of TLdSharePeer;
-    fPeerID, fControlID, fSeq, fEpoch, fNativeRevision, fCaptureAt: QWord;
-    // Cadence deadlines in microseconds on the monotonic millisecond clock.
-    fNextCapture, fNextPreview: QWord;
-    fCaptureRequestAt, fCaptureRequestEpoch, fLastCaptureRequestAt: QWord;
-    fRequestedVideo, fRequestedPreview, fHasCaptureRequest, fHasVideoCapture: Boolean;
+    fPeerID, fControlID, fSeq, fEpoch, fCaptureAt: QWord;
+    fHasVideoCapture: Boolean;
     fLastVideoCaptureAt: QWord;
     fFrame: TLdFrame;
     fLayout, fSourceLayout: TLdDisplayLayout;
@@ -176,13 +108,13 @@ type
     fAuditDirectory, fLastError: string;
     function GetStatus: TLdSharingStatus;
     function GetNativeCaptureOptions: TLdCaptureOptions;
-    function CaptureFailurePersists(NowMs: QWord): Boolean;
     procedure SetStatus(Value: TLdSharingStatus);
     procedure CheckOwnerOperation;
     procedure CheckConfigurable;
     procedure SetVerifyDesktop(Value: TLdVerifyDesktop);
     function AccessAllowed: Boolean;
-    function PollAccess: TLdStatus;
+    function GetAccessInfo: TLdDesktopAccessInfo;
+    function GetVerifyDesktop: TLdVerifyDesktop;
     procedure SuspendDesktop;
     procedure AdjustRate(NowMs: QWord);
     procedure PublishCursor(P: TLdSharePeer);
@@ -204,7 +136,18 @@ type
     procedure CancelPlan;
     procedure AdmitVideo(P: TLdSharePeer; Kind: TLdMessageKind;
       const Data: RawByteString; Seq, CaptureAt, NowMs: QWord);
+    function CaptureDemand(NowMs: QWord; NeedVideo: Boolean): TLdCaptureDemand;
+    procedure RestartCadence(AndPreview: Boolean);
     function Acquire(NowMs: QWord; NeedVideo: Boolean): TLdStatus;
+    function OverlayCursor(var Sample: TLdCaptureSample; out Cursor: TLdCursor;
+      out Painted: TLdRect): Boolean;
+    function CurrentSelection(const Sample: TLdCaptureSample): TLdSelection;
+    function SelectPreview(const Sample: TLdCaptureSample; const Reusable: TLdSelection;
+      out Shared: Boolean): TLdSelection;
+    procedure PublishPreview(const Sample: TLdCaptureSample; const Selection: TLdSelection;
+      const Cursor: TLdCursor);
+    procedure PublishVideo(const Sample: TLdCaptureSample; const Selection: TLdSelection;
+      const Cursor: TLdCursor; const Painted: TLdRect; NowMs: QWord);
     function GetMonitor: Integer;
     function GetFPS: Integer;
     function GetQuality: Integer;
@@ -227,7 +170,7 @@ type
     function StreamInfo: TLdStreamInfo;
     function SeparateCursorActive: Boolean;
     property EffectiveFPS: Integer read fEffectiveFPS;
-    property DesktopAccess: TLdDesktopAccessInfo read fAccessInfo;
+    property DesktopAccess: TLdDesktopAccessInfo read GetAccessInfo;
     property ControllerID: QWord read fControlID;
     property Epoch: QWord read fEpoch;
     /// Native backend is opened by Start; link lazdesk.platform.native.
@@ -296,7 +239,7 @@ type
     /// Signal loss from any thread; Step performs coordinated teardown.
     property Revocation: ILdDesktopRevocation read fRevocation;
     /// Optional host attestation for a platform with an incomplete native guard.
-    property VerifyDesktop: TLdVerifyDesktop read fVerifyDesktop write SetVerifyDesktop;
+    property VerifyDesktop: TLdVerifyDesktop read GetVerifyDesktop write SetVerifyDesktop;
     /// Local private directory for per-peer JSONL files; set before Start.
     property AuditDirectory: string read fAuditDirectory write SetAuditDirectory;
     /// Current validated options.
@@ -341,84 +284,6 @@ begin
   Result := Names[Value];
 end;
 
-function TLdSharePeer.WasApplied(Seq: QWord): Boolean;
-var V: QWord;
-begin
-  if Seq=0 then Exit(False);
-  for V in AppliedHistory do if V=Seq then Exit(True);
-  Result := False;
-end;
-
-procedure TLdSharePeer.RecordApplied(Seq: QWord);
-begin
-  AppliedHistory[AppliedIndex] := Seq;
-  AppliedIndex := (AppliedIndex+1) mod Length(AppliedHistory);
-end;
-
-procedure TLdSharePeer.ClearApplied;
-begin
-  FillChar(AppliedHistory,SizeOf(AppliedHistory),0);
-  AppliedIndex := 0;
-  Presented := 0;
-end;
-
-function TLdSharePeer.OutstandingBytes: Integer;
-var I: Integer;
-begin
-  Result := 0;
-  for I := 0 to FlightCount-1 do
-    with Flights[I].Transfer do Inc(Result, Sent-Acked);
-end;
-
-function TLdSharePeer.CanSchedule(Limit: Integer): Boolean;
-begin
-  Result := Accepted and not Dead and (FlightCount < Limit);
-  if not Result or (FlightCount = 0) then Exit;
-  // A single assembly per viewer. Only the tail may still be sending.
-  with Flights[FlightCount-1].Transfer do
-    Result := not Recovering and (Sent = Length(Data)) and
-      (BufferedBytes < LDMaxVideoBody);
-end;
-
-function TLdSharePeer.AcceptProgress(const Body: RawByteString): Boolean;
-var I: Integer;
-begin
-  // Progress can lead presentation by several frames, but is strictly FIFO.
-  for I := 0 to FlightCount-1 do
-    if not VideoTransferComplete(Flights[I].Transfer) then
-      Exit(AcceptVideoProgress(Flights[I].Transfer, Body));
-  Result := False;
-end;
-
-procedure TLdSharePeer.RetireFirst;
-var I: Integer;
-begin
-  Dec(BufferedBytes,Length(Flights[0].Transfer.Data));
-  Dec(FlightCount);
-  for I := 0 to FlightCount-1 do Flights[I] := Flights[I+1];
-  Flights[FlightCount].Transfer := Default(TLdVideoTransfer);
-end;
-
-procedure TLdSharePeer.CancelVideo;
-begin
-  Cancelled := LastScheduled;
-  while FlightCount > 0 do RetireFirst;
-  Recovering := False;
-  LastVideoSentAt := 0;
-  Base := 0;
-  ClearApplied;
-  SubscribedDisplays := False;
-  SubscriptionMask := 0;
-  Inc(SubscriptionRevision);
-  FillChar(DisplayAt,SizeOf(DisplayAt),0);
-end;
-
-destructor TLdSharePeer.Destroy;
-begin
-  Audit.Free;
-  inherited Destroy;
-end;
-
 constructor TLdSharing.Create;
 begin
   Create(DefaultOptions);
@@ -427,12 +292,13 @@ end;
 constructor TLdSharing.Create(const Options: TLdOptions);
 begin
   inherited Create;
+  fRevocation := CreateDesktopRevocation;
+  fSource := TLdShareSource.Create(fRevocation, @fMetrics);
   if not ValidOptions(Options) then
     raise ELazDesk.Create('Invalid sharing options');
   fOptions := Options;
   fEffectiveFPS := Options.FPS;
   fProtocol := CreateProtocol;
-  fRevocation := CreateDesktopRevocation;
   fAuditDirectory := IncludeTrailingPathDelimiter(GetAppConfigDir(False)) + 'sessions';
   fEpoch := 1;
 end;
@@ -443,11 +309,7 @@ begin
   Create(Options);
   if Source = nil then
     raise ELazDesk.Create('Missing host capture');
-  fTrustedSource := True;
-  fServices.Capture := Source;
-  Supports(Source, ILdCursorProvider, fServices.Cursor);
-  fServices.Input := Input;
-  fServices.Clipboard := Clipboard;
+  fSource.Adopt(Source, Input, Clipboard);
 end;
 
 destructor TLdSharing.Destroy;
@@ -455,6 +317,7 @@ begin
   try
     StopInternal('destroyed', lssStopped);
   finally
+    fSource.Free;
     inherited Destroy;
   end;
 end;
@@ -485,7 +348,17 @@ end;
 procedure TLdSharing.SetVerifyDesktop(Value: TLdVerifyDesktop);
 begin
   CheckConfigurable;
-  fVerifyDesktop := Value;
+  fSource.VerifyDesktop := Value;
+end;
+
+function TLdSharing.GetVerifyDesktop: TLdVerifyDesktop;
+begin
+  Result := fSource.VerifyDesktop;
+end;
+
+function TLdSharing.GetAccessInfo: TLdDesktopAccessInfo;
+begin
+  Result := fSource.AccessInfo;
 end;
 
 procedure TLdSharing.SetAuditDirectory(const Value: string);
@@ -501,117 +374,48 @@ begin
   CheckOwnerOperation;
   if Status <> lssCreated then
     raise ELazDesk.Create('Enable clipboard before Start');
-  if fHasNativeOptions and (fNativeOptions.Isolated or fNativeOptions.PortalMultiple) then
-    raise ELazDesk.Create('This mode cannot enable clipboard');
+  fSource.CheckCompatible(fOptions, True);
   fClipboardEnabled := True;
 end;
 
 procedure TLdSharing.ConfigureNativeCapture(const Options: TLdCaptureOptions);
 begin
   CheckOwnerOperation;
-  if (Status <> lssCreated) or (fServices.Capture <> nil) then
+  if Status <> lssCreated then
     raise ELazDesk.Create('Native source must be configured before Start');
-  if not ValidCaptureOptions(Options,True) or
-     (Options.Revocation <> nil) or Options.AllowUnverifiedGuard or Options.DisableSessionGuard then
-    raise ELazDesk.Create('Invalid native source configuration');
-  if ((Options.Region.W <> 0) or (Options.Region.H <> 0)) and
-     ((fOptions.Monitor > 0) or fOptions.AllowControl) then
-    raise ELazDesk.Create('Region sharing requires view-only and Monitor=0 or -1');
-  if (Options.FPS>0) and not fOptions.AsyncCapture then
-    raise ELazDesk.Create('Independent native cadence requires AsyncCapture');
-  if (Options.PortalMultiple or Options.Isolated) and fOptions.AllowControl then
-    raise ELazDesk.Create('This native capture mode is viewing-only');
-  if (Options.Isolated or Options.PortalMultiple) and fClipboardEnabled then
-    raise ELazDesk.Create('This capture mode cannot enable clipboard');
-  fNativeOptions := Options;
-  fOptions.Backend:=Options.Backend;
-  fNativeOptions.AllowInput := False; // actual grant is always supplied by TLdSharing
-  fHasNativeOptions := True;
+  fSource.Configure(Options, fOptions, fClipboardEnabled);
+  fOptions.Backend := Options.Backend;
 end;
 
 function TLdSharing.GetNativeCaptureOptions: TLdCaptureOptions;
 begin
-  if fHasNativeOptions then Result := fNativeOptions
-  else
-  begin
-    Result := DefaultCaptureOptions;
-    Result.Backend := fOptions.Backend;
-    Result.FPS := 0;
-    Result.SeparateCursor := True;
-  end;
+  Result := fSource.NativeOptions(fOptions);
 end;
 
 function TLdSharing.SetNativeCaptureRate(FPS: Integer): TLdStatus;
 begin
   CheckConfigurable;
-  if (FPS < 0) or (FPS > 60) then Exit(lsInvalid);
-  if (FPS>0) and not fOptions.AsyncCapture then Exit(lsUnsupported);
-  if (Status <> lssCreated) and (fCaptureDrive = nil) then Exit(lsUnsupported);
-  if not fHasNativeOptions then fNativeOptions := GetNativeCaptureOptions;
-  fHasNativeOptions := True;
-  fNativeOptions.FPS := FPS;
-  // No capture without demand. The next Step applies the new ceiling.
-  if (fCaptureDrive <> nil) and (fDriveRate > 0) then
-  begin
-    if FPS > 0 then
-    begin
-      fCaptureDrive.SetCaptureRate(FPS);
-      fDriveRate := FPS;
-    end
-    // FPS=0 follows demand on the next Step; it is not a permanent pause.
-  end;
-  Result := lsOk;
+  Result := fSource.SetRate(FPS, fOptions, Status <> lssCreated);
 end;
 
 function TLdSharing.CaptureInfo: TLdCaptureInfo;
-var Reason:string;
 begin
   Result := Default(TLdCaptureInfo);
   CheckOwnerOperation;
-  if not (Status in [lssRunning,lssPaused]) or (fRevocation=nil) or
-    fRevocation.Revoked(Reason) then Exit;
-  if fPoll<>nil then
-  begin
-    if not fPoll.IsCurrent then Exit;
-    if (fRevision<>nil) and (fLastCaptureInfo.DesktopRevision<>fRevision.Revision) then Exit;
-  end
-  else if not AccessAllowed then Exit;
-  begin
-    Result := fLastCaptureInfo;
-    Result.Layout.Items := Copy(fLastCaptureInfo.Layout.Items);
-    Result.Damage.Areas := Copy(fLastCaptureInfo.Damage.Areas);
-    Result.Sources:=Copy(fLastCaptureInfo.Sources);
-  end;
+  if Status in [lssRunning, lssPaused] then
+    Result := fSource.LastInfo;
 end;
 
 function TLdSharing.SetNativeCaptureSize(MaxWidth, MaxHeight: Integer): TLdStatus;
-var C: ILdCaptureSize;
 begin
   CheckConfigurable;
-  if (MaxWidth < 0) or (MaxHeight < 0) or (MaxWidth > LDMaxSide) or
-     (MaxHeight > LDMaxSide) then Exit(lsInvalid);
-  if Status=lssCreated then
-  begin
-    if fServices.Capture<>nil then Exit(lsUnsupported);
-    if not fHasNativeOptions then fNativeOptions:=GetNativeCaptureOptions;
-    fHasNativeOptions:=True;
-    fNativeOptions.MaxWidth:=MaxWidth; fNativeOptions.MaxHeight:=MaxHeight;
-    Exit(lsOk);
-  end;
-  if not Supports(fSource,ILdCaptureSize,C) then Exit(lsUnsupported);
   fBusy := True;
   try
-    if not AccessAllowed then Exit(lsDenied);
-    Result := C.SetCaptureSize(MaxWidth,MaxHeight);
-    if Result = lsOk then
-    begin
-      if not fHasNativeOptions then fNativeOptions := GetNativeCaptureOptions;
-      fHasNativeOptions := True;
-      fNativeOptions.MaxWidth := MaxWidth;
-      fNativeOptions.MaxHeight := MaxHeight;
-      Invalidate('native capture output size changed',False);
-      if fRevision <> nil then fNativeRevision := fRevision.Revision;
-    end;
+    Result := fSource.SetSize(MaxWidth, MaxHeight, fOptions, Status <> lssCreated);
+    if (Result <> lsOk) or (Status = lssCreated) then
+      Exit;
+    Invalidate('native capture output size changed', False);
+    fSource.SyncRevision;
   finally
     fBusy := False;
   end;
@@ -619,9 +423,7 @@ end;
 
 procedure TLdSharing.Start;
 var
-  O: TLdCaptureOptions;
   Engine: TLdPlanEngine;
-  Binding: ILdCaptureRevocation;
 begin
   CheckOwnerOperation;
   if Status <> lssCreated then
@@ -629,52 +431,13 @@ begin
   fNetwork.Reset(GetTickCount64);
   SetStatus(lssStarting);
   try
-    O := GetNativeCaptureOptions;
-    O.AllowUnverifiedGuard := False;
-    O.Revocation := fRevocation;
-    // Explicit, local host attestation. The owner still rechecks the callback
-    // on every guard poll; a native denial is never overridable.
-    if Assigned(fVerifyDesktop) then
-      O.AllowUnverifiedGuard := fVerifyDesktop();
-    if O.FPS = 0 then
-    begin
-      O.FPS := fOptions.FPS;
-      if fPreviewIndependent then O.FPS := Max(O.FPS, fPreviewFPS);
-    end;
-    if not fHasNativeOptions then O.Monitor := 0; // default authorized virtual desktop
-    O.AllowInput := fOptions.AllowControl;
-    if fHasNativeOptions and (O.Region.W <> 0) and (O.AllowInput or (fOptions.Monitor > 0)) then
-      raise ELazDesk.Create('Region sharing requires view-only and Monitor=0 or -1');
-    if (O.Isolated or O.PortalMultiple) and (O.AllowInput or fClipboardEnabled) then
-      raise ELazDesk.Create('This capture mode does not support input or clipboard');
-    if not fOptions.IncludeCursor then O.CursorMode := ncmHidden;
-    if O.CursorMode = ncmAuto then O.SeparateCursor := True
-    else O.SeparateCursor := O.CursorMode <> ncmEmbedded;
-    if fServices.Capture = nil then
-      if SameText(O.Backend, 'synthetic') or SameText(O.Backend, 'synthetic-dual') then
-      begin
-        fServices.Capture := CreateCapture(O);
-        fTrustedSource := True;
-      end
-      else
-        OpenDesktopServices(O, fClipboardEnabled, fServices);
-    fSource := fServices.Capture;
-    if Supports(fSource, ILdCaptureRevocation, Binding) then Binding.BindRevocation(fRevocation);
-    Supports(fSource, ILdCapturePending, fCapturePending);
-    if fOptions.AsyncCapture then
-    begin
-      Supports(fSource, ILdCaptureDrive, fCaptureDrive);
-      if fCaptureDrive <> nil then fCaptureDrive.SetCaptureRate(0)
-      else if fHasNativeOptions and (fNativeOptions.FPS>0) then
-        raise ELazDesk.Create('Capture source does not support autonomous rate');
-    end;
-    Supports(fSource, ILdDesktopGuard, fGuard);
-    Supports(fSource, ILdDesktopPoll, fPoll);
-    Supports(fSource, ILdDesktopRevision, fRevision);
+    if fPreviewIndependent then
+      fSource.Open(fOptions, Max(fOptions.FPS, fPreviewFPS), fClipboardEnabled)
+    else
+      fSource.Open(fOptions, fOptions.FPS, fClipboardEnabled);
     if not AccessAllowed then
       raise ELazDesk.Create('Desktop authorization unavailable');
-    if fRevision <> nil then
-      fNativeRevision := fRevision.Revision;
+    fSource.SyncRevision;
     Engine := TLdPlanEngine.Create(fOptions);
     fPlanEngine := Engine;
     fJpegBackend := Engine.Backend;
@@ -696,63 +459,16 @@ begin
   end;
 end;
 
-function TLdSharing.PollAccess: TLdStatus;
-var
-  T: QWord;
-  D: ILdDesktopAccessDetails;
-  Reason: string;
-begin
-  T := GetTickCount64;
-  fAccessInfo := Default(TLdDesktopAccessInfo);
-  Result := lsDenied;
-  try
-    if (fRevocation = nil) or fRevocation.Revoked(Reason) then
-    begin
-      fAccessInfo.Revoked := True;
-      Exit;
-    end;
-    if fGuard = nil then
-    begin
-      if fTrustedSource then Result := lsOk;
-      Exit;
-    end;
-    if fInStep and (fPoll <> nil) then Result := fPoll.PollAccess
-    else Result := fGuard.CheckAccess;
-    if Supports(fGuard, ILdDesktopAccessDetails, D) then fAccessInfo := D.AccessDetails;
-    if fAccessInfo.Revoked then Result := lsDenied;
-    if (Result = lsUnsupported) and Assigned(fVerifyDesktop) and fVerifyDesktop() then
-      Result := lsOk;
-  finally
-    case Result of
-      lsOk: fAccessInfo.Reason := darNone;
-      lsDenied: fAccessInfo.Reason := darDenied;
-      lsClosed: fAccessInfo.Reason := darClosed;
-      lsUnsupported,lsAgain,lsSuspended: fAccessInfo.Reason := darUnavailable;
-    else fAccessInfo.Reason := darNativeError;
-    end;
-    fAccessInfo.Status := Result;
-    fAccessInfo.CheckedAt := T;
-    ObserveTiming(fMetrics.GuardTime, GetTickCount64 - T);
-  end;
-end;
-
 function TLdSharing.AccessAllowed: Boolean;
-var
-  Reason: string;
 begin
-  Result := (Status in [lssStarting,lssRunning,lssPaused]) and
-    (fRevocation <> nil) and not fRevocation.Revoked(Reason);
-  if not Result then Exit;
-  if not fInStep then Exit(PollAccess = lsOk);
-  // Only test the latch and the current publication. Never dispatch another RPC.
-  Result := fAuthorized and ((fPoll = nil) or fPoll.IsCurrent);
+  Result := (Status in [lssStarting, lssRunning, lssPaused]) and fSource.Allowed;
 end;
 
 procedure TLdSharing.SuspendDesktop;
 begin
   if Status = lssSuspended then Exit;
   fWasPaused := Status = lssPaused;
-  fAuthorized := False;
+  fSource.Withdraw;
   fReleasePending := fControlID <> 0;
   SetStatus(lssSuspended);
   Inc(fMetrics.Suspensions);
@@ -804,23 +520,21 @@ begin
   if Old <> fEffectiveFPS then
   begin
     Inc(fMetrics.AdaptiveChanges);
-    fNextCapture := 0;
-    fRequestedVideo := False;
-    if not fPreviewIndependent then
-    begin
-      fNextPreview := 0;
-      fRequestedPreview := False;
-    end;
+    RestartCadence(not fPreviewIndependent);
   end;
 end;
 
+procedure TLdSharing.RestartCadence(AndPreview: Boolean);
+begin
+  fSource.ResetDeadline(ccVideo);
+  if AndPreview then
+    fSource.ResetDeadline(ccPreview);
+end;
+
 function TLdSharing.WorkerMetrics: TLdDesktopWorkerStats;
-var
-  W: ILdDesktopWorkerMetrics;
 begin
   CheckOwnerOperation;
-  Result := Default(TLdDesktopWorkerStats);
-  if Supports(fSource, ILdDesktopWorkerMetrics, W) then Result := W.WorkerStats;
+  Result := fSource.WorkerStats;
 end;
 
 function TLdSharing.TileMetrics: TLdTileCacheStats;
@@ -840,13 +554,12 @@ begin
     not Result.IndependentDisplays;
   Result.ParallelFullFrames := fOptions.ParallelFullFrames;
   Result.AsyncEncoding := fPlanWorker <> nil;
-  Result.AsyncCapture := fCaptureDrive <> nil;
+  Result.AsyncCapture := fSource.Autonomous;
   Result.DeltaPolicy := Ord(fOptions.DeltaPolicy);
   Result.DeltaEstimatePercent := fOptions.DeltaEstimatePercent;
   Result.VideoKbps := fOptions.VideoKbps;
   Result.MaxVideoAgeMs := fOptions.MaxVideoAgeMs;
-  Result.IncludeCursor := fOptions.IncludeCursor and
-    not (fHasNativeOptions and (fNativeOptions.CursorMode=ncmHidden));
+  Result.IncludeCursor := fOptions.IncludeCursor and not fSource.CursorHidden;
   Result.SeparateCursor := SeparateCursorActive;
   Result.FPS := fOptions.FPS;
   Result.EffectiveFPS := fEffectiveFPS;
@@ -859,47 +572,7 @@ end;
 function TLdSharing.SeparateCursorActive: Boolean;
 begin
   Result := fOptions.SeparateCursor and fOptions.IncludeCursor and
-    not (fHasNativeOptions and (fNativeOptions.CursorMode=ncmHidden)) and
-    (fServices.Cursor <> nil) and (fSource <> nil) and
-    not (capCursorEmbedded in fSource.Capabilities);
-end;
-
-// Keep the hotspot inside the selected display. Never send the position
-// or shape of a cursor that belongs to a different display.
-function ProjectCursor(const Value: TLdCursor; SourceW, SourceH: Integer;
-  const Area: TLdRect; const Dest: TLdFrameInfo): TLdCursor;
-var
-  X, Y, W, H, SX, SY: Integer;
-begin
-  Result := Default(TLdCursor);
-  if not ValidCursor(Value) then Exit;
-  Result.VisibilityKnown := Value.VisibilityKnown;
-  if not Value.Visible then Exit;
-  X := (Int64(Value.X)*(SourceW-1)+32767) div 65535 - Area.X;
-  Y := (Int64(Value.Y)*(SourceH-1)+32767) div 65535 - Area.Y;
-  if (X < 0) or (Y < 0) or (X >= Area.W) or (Y >= Area.H) then Exit;
-  Result := Value;
-  Result.X := Int64(X)*65535 div Max(1,Area.W-1);
-  Result.Y := Int64(Y)*65535 div Max(1,Area.H-1);
-  W := Max(1,(Value.Width*Dest.Width + Area.W div 2) div Area.W);
-  H := Max(1,(Value.Height*Dest.Height + Area.H div 2) div Area.H);
-  if (W = Value.Width) and (H = Value.Height) then Exit;
-  Result.Width := W;
-  Result.Height := H;
-  Result.HotX := Value.HotX*W div Value.Width;
-  Result.HotY := Value.HotY*H div Value.Height;
-  Result.PremultipliedBGRA := '';
-  SetLength(Result.PremultipliedBGRA,W*H*4);
-  for Y := 0 to H-1 do
-  begin
-    SY := Y*Value.Height div H;
-    for X := 0 to W-1 do
-    begin
-      SX := X*Value.Width div W;
-      Move(Value.PremultipliedBGRA[1+4*(SY*Value.Width+SX)],
-        Result.PremultipliedBGRA[1+4*(Y*W+X)],4);
-    end;
-  end;
+    fSource.CursorAvailable;
 end;
 
 procedure TLdSharing.UpdateCursor(const Value: TLdCursor);
@@ -1030,9 +703,9 @@ begin
     finally
       fPeers[I].Permissions := fPeers[I].Permissions - [lpMouse,lpKeyboard];
       fPeers[I].Requested := False;
-      if (fServices.Input <> nil) and not fReleasePending then
+      if (fSource.Input <> nil) and not fReleasePending then
         try
-          fServices.Input.ReleaseAll;
+          fSource.Input.ReleaseAll;
         except
           fLastError := 'Native input release failed';
           fPeers[I].Dead := True;
@@ -1057,10 +730,10 @@ begin
     Exit;
   end;
   try
-    if (fServices.Input = nil) or not AccessAllowed then
+    if (fSource.Input = nil) or not AccessAllowed then
       raise ELazDesk.Create('Input reset unavailable');
-    fServices.Input.ReleaseAll;
-    if Supports(fServices.Input, ILdInputRecovery, Recovery) then
+    fSource.Input.ReleaseAll;
+    if Supports(fSource.Input, ILdInputRecovery, Recovery) then
       Require(Recovery.RetryRelease, 'Release input');
     if not Log(P, 'input.reset', 'remote', 'keys/buttons', 'released') then
       ReleaseControl('audit failure');
@@ -1121,7 +794,7 @@ begin
       ShutdownFailed('Revocation signal failed');
     end;
     try
-      if fCaptureDrive<>nil then fCaptureDrive.SetCaptureRate(0);
+      fSource.StopDrive;
     except
       ShutdownFailed('Capture drive shutdown failed');
     end;
@@ -1150,30 +823,13 @@ begin
       ClearFrameSink(fPreview);
       fPreview := nil;
       fFrame := Default(TLdFrame);
-      fLastCaptureInfo:=Default(TLdCaptureInfo);
       fLayout := Default(TLdDisplayLayout);
       fSourceLayout := Default(TLdDisplayLayout);
       FreeAndNil(fPlanWorker);
       FreeAndNil(fPlanEngine);
       fPlanDamage := Default(TLdFrameDamage);
-      fServices.Input := nil;
-      fServices.Cursor := nil;
-      fServices.Clipboard := nil;
-      fPoll := nil;
-      fGuard := nil;
-      fCaptureDrive := nil;
-      fCapturePending := nil;
-      fRevision := nil;
     finally
-      try
-        if fSource <> nil then
-          fSource.Close
-        else if fServices.Capture <> nil then
-          fServices.Capture.Close;
-      finally
-        fSource := nil;
-        fServices.Capture := nil;
-      end;
+      fSource.Close;
     end;
   except
     on E: Exception do
@@ -1196,12 +852,9 @@ var
 begin
   Inc(fEpoch);
   if StopCapture then
-  begin
-    if fCaptureDrive <> nil then fCaptureDrive.SetCaptureRate(0);
-    fDriveRate := 0;
-  end;
+    fSource.StopDrive;
+  fSource.Forget;
   fLastDamageBase := 0;
-  fLastCaptureInfo := Default(TLdCaptureInfo);
   fPreviousOverlay := Default(TLdRect);
   fCursorSerial := 0;
   fCursor := Default(TLdCursor);
@@ -1209,10 +862,7 @@ begin
   ClearFrameSink(fPreview);
   fFrame := Default(TLdFrame);
   CancelPlan;
-  fNextCapture := 0;
-  fNextPreview := 0;
-  fRequestedVideo := False;
-  fRequestedPreview := False;
+  RestartCadence(True);
   // Any pending worker result retains its original request epoch. It is
   // drained but never published after this invalidation.
   for P in fPeers do
@@ -1230,22 +880,12 @@ end;
 procedure TLdSharing.Configure(const Options: TLdOptions);
 var
   Changed: Boolean;
-  Candidate: TLdCaptureOptions;
 begin
   CheckConfigurable;
   fBusy := True;
   try
     if not ValidOptions(Options) then
       raise ELazDesk.Create('Invalid sharing options');
-    if fHasNativeOptions and (Options.Backend<>fOptions.Backend) then
-    begin
-      if Status<>lssCreated then raise ELazDesk.Create('Backend is initial-only');
-      Candidate:=fNativeOptions; Candidate.Backend:=Options.Backend;
-      if not ValidCaptureOptions(Candidate,True) then
-        raise ELazDesk.Create('Backend incompatible with native options');
-    end;
-    if fHasNativeOptions and (fNativeOptions.FPS>0) and not Options.AsyncCapture then
-      raise ELazDesk.Create('Independent native cadence requires AsyncCapture');
     if (Status <> lssCreated) and ((Options.Backend <> fOptions.Backend) or
       (Options.IncludeCursor <> fOptions.IncludeCursor) or
       (Options.SeparateCursor <> fOptions.SeparateCursor) or
@@ -1255,11 +895,7 @@ begin
       (Options.AsyncCapture <> fOptions.AsyncCapture) or
       (Options.AsyncEncoding <> fOptions.AsyncEncoding)) then
       raise ELazDesk.Create('Backend, cursor, native control, transport policy, tile size and worker modes are initial-only');
-    if fHasNativeOptions and (fNativeOptions.Region.W <> 0) and
-      ((Options.Monitor > 0) or Options.AllowControl) then
-      raise ELazDesk.Create('Region sharing requires Monitor=0 or -1');
-    if fHasNativeOptions and (fNativeOptions.PortalMultiple or fNativeOptions.Isolated)
-      and Options.AllowControl then raise ELazDesk.Create('This native capture mode is viewing-only');
+    fSource.CheckCompatible(Options, fClipboardEnabled);
     Changed := (Options.Monitor <> fOptions.Monitor) or
       (Options.MaxWidth <> fOptions.MaxWidth) or (Options.MaxHeight <> fOptions.MaxHeight) or
       (Options.Quality <> fOptions.Quality) or (Options.EnableDelta <> fOptions.EnableDelta) or
@@ -1272,15 +908,9 @@ begin
     begin
       fEffectiveFPS := Options.FPS;
       fAdaptAt := 0;
-      fNextCapture := 0;
-      fRequestedVideo := False;
-      if not fPreviewIndependent then
-      begin
-        fNextPreview := 0;
-        fRequestedPreview := False;
-      end;
+      RestartCadence(not fPreviewIndependent);
     end;
-    if fHasNativeOptions then fNativeOptions.Backend:=Options.Backend;
+    fSource.SetBackend(Options.Backend);
     fOptions := Options;
     if Changed and (Status <> lssCreated) then
       Invalidate('local video configuration changed');
@@ -1340,8 +970,7 @@ begin
     ClearFrameSink(fPreview);
     fPreview := Sink;
     fPreviewIndependent := False;
-    fNextPreview := 0;
-    fRequestedPreview := False;
+    fSource.ResetDeadline(ccPreview);
   finally
     fBusy := False;
   end;
@@ -1462,11 +1091,11 @@ begin
       RemoveAt(I, 'view consent withdrawn');
       Exit;
     end;
-    if not fOptions.AllowControl or (fServices.Input = nil) then
+    if not fOptions.AllowControl or (fSource.Input = nil) then
       Permissions := Permissions - [lpMouse, lpKeyboard];
     if fControlID <> ID then
       Permissions := Permissions - [lpMouse, lpKeyboard];
-    if fServices.Clipboard = nil then
+    if fSource.Clipboard = nil then
       Permissions := Permissions - [lpClipboardRead, lpClipboardWrite];
     if not Log(P, 'permission.changed', 'local', IntToStr(PermissionBits(Permissions)), 'consented') then
       Exit;
@@ -1503,7 +1132,7 @@ begin
       Exit;
     end;
     if P.Dead or not P.Accepted or not P.Requested or (P.Presented = 0) or (P.SubscribedDisplays and (P.SubscriptionMask=0)) or (P.Epoch <> fEpoch) or (Status <> lssRunning) or not fOptions.AllowControl or
-      (fServices.Input = nil) or not AccessAllowed then
+      (fSource.Input = nil) or not AccessAllowed then
       raise ELazDesk.Create('No eligible control request');
     ReleaseControl('control transferred');
     if not Log(P, 'control.consent', 'local', 'whole native session keyboard/mouse', 'granted') then
@@ -1614,10 +1243,10 @@ var
   Text: RawByteString;
   function CanInput: Boolean;
   begin
-    Result := not P.Dead and (Status = lssRunning) and (fControlID = P.ID) and (fServices.Input <> nil) and
+    Result := not P.Dead and (Status = lssRunning) and (fControlID = P.ID) and (fSource.Input <> nil) and
       (P.Epoch = fEpoch) and (P.Presented <> 0) and not (P.SubscribedDisplays and (P.SubscriptionMask=0)) and (Length(Msg.Data) >= 8) and
       (Get64(Msg.Data, 1) = P.Presented) and AccessAllowed and
-      ((fRevision = nil) or (fRevision.Revision = fNativeRevision));
+      fSource.RevisionCurrent;
   end;
   function InjectOne(const Value: TLdInputEvent): Boolean;
   var V: TLdInputEvent;
@@ -1648,7 +1277,7 @@ var
     begin
       StageAt := GetTickCount64;
       try
-        S := fServices.Input.Inject(V);
+        S := fSource.Input.Inject(V);
       finally
         ObserveTiming(fMetrics.InputTime, GetTickCount64 - StageAt);
       end;
@@ -1713,7 +1342,7 @@ begin
           if fControlID = P.ID then
             ReleaseControl('remote release');
         end
-        else if fOptions.AllowControl and (fServices.Input <> nil) and (Status = lssRunning) and not (P.SubscribedDisplays and (P.SubscriptionMask=0)) then
+        else if fOptions.AllowControl and (fSource.Input <> nil) and (Status = lssRunning) and not (P.SubscribedDisplays and (P.SubscriptionMask=0)) then
         begin
           P.Requested := Log(P, 'control.request', 'remote', 'keyboard/mouse', 'pending local consent');
           if Send(P, mkControlState, #2) <> lsOk then P.Dead := True;
@@ -1862,15 +1491,15 @@ begin
         if Msg.Kind = mkClipboardRead then Kind := 'clipboard.read' else Kind := 'clipboard.write';
         Text := '';
         S := lsDenied;
-        if (Status = lssRunning) and (fServices.Clipboard <> nil) and AccessAllowed and
+        if (Status = lssRunning) and (fSource.Clipboard <> nil) and AccessAllowed and
           (((Msg.Kind = mkClipboardRead) and (Msg.Data = '') and (lpClipboardRead in P.Permissions)) or
            ((Msg.Kind = mkClipboardWrite) and (lpClipboardWrite in P.Permissions) and ValidText(Msg.Data))) then
         begin
           if not Log(P, Kind, 'remote', 'bytes=' + IntToStr(Length(Msg.Data)), 'requested') then Exit;
-          fServices.Clipboard.Pump;
+          fSource.Clipboard.Pump;
           if AccessAllowed and not P.Dead then
-            if Msg.Kind = mkClipboardRead then S := fServices.Clipboard.ReadText(Text)
-            else S := fServices.Clipboard.WriteText(Msg.Data);
+            if Msg.Kind = mkClipboardRead then S := fSource.Clipboard.ReadText(Text)
+            else S := fSource.Clipboard.WriteText(Msg.Data);
           if (S <> lsOk) or not ValidText(Text) then Text := '';
         end;
         if Msg.Kind = mkClipboardWrite then Detail := 'bytes=' + IntToStr(Length(Msg.Data))
@@ -2279,302 +1908,229 @@ begin
   end;
 end;
 
-// TransformFrame samples floor(destination * source / size). Project both
-// edges with ceil and include both footprints when the cursor is painted.
-function ProjectDamage(const Source: TLdFrameDamage; const Crop: TLdRect;
-  const Info: TLdFrameInfo; const OldCursor, NewCursor: TLdRect;
-  Base: QWord): TLdFrameDamage;
+function TLdSharing.CaptureDemand(NowMs: QWord; NeedVideo: Boolean): TLdCaptureDemand;
 var
-  N, I: Integer;
-  Areas: TLdRects;
-  procedure Add(const R: TLdRect);
-  var
-    A, D: TLdRect;
-  begin
-    if (R.W = 0) or not IntersectArea(R,Crop,A) then Exit;
-    Dec(A.X,Crop.X);
-    Dec(A.Y,Crop.Y);
-    D.X := (Int64(A.X)*Info.Width+Crop.W-1) div Crop.W;
-    D.Y := (Int64(A.Y)*Info.Height+Crop.H-1) div Crop.H;
-    D.W := (Int64(A.X+A.W)*Info.Width+Crop.W-1) div Crop.W - D.X;
-    D.H := (Int64(A.Y+A.H)*Info.Height+Crop.H-1) div Crop.H - D.Y;
-    if (D.W = 0) or (D.H = 0) then Exit;
-    Areas[N] := D;
-    Inc(N);
-  end;
+  P: TLdSharePeer;
 begin
-  Result := Default(TLdFrameDamage);
-  SetLength(Areas,Length(Source.Areas)+2);
-  N := 0;
-  for I := 0 to High(Source.Areas) do Add(Source.Areas[I]);
-  Add(OldCursor);
-  Add(NewCursor);
-  if N > LDMaxPatches then Exit;
-  Result.BaseSequence := Base;
-  if N = 0 then Result.Kind := dkUnchanged else Result.Kind := dkRegions;
-  SetLength(Areas,N);
-  Result.Areas := Areas;
+  Result := Default(TLdCaptureDemand);
+  Result.NowMs := NowMs;
+  Result.Epoch := fEpoch;
+  Result.Needed[ccVideo] := NeedVideo;
+  Result.Needed[ccPreview] := fPreview <> nil;
+  Result.FPS[ccVideo] := fEffectiveFPS;
+  Result.FPS[ccPreview] := fEffectiveFPS;
+  if fPreviewIndependent then
+    Result.FPS[ccPreview] := fPreviewFPS;
+  if Status = lssRunning then
+    for P in fPeers do
+      if P.Accepted and not P.Dead and (not P.SubscribedDisplays or (P.SubscriptionMask <> 0)) then
+        Result.Viewers := True;
 end;
 
-// Preserve the requested phase despite Step timer quantization. After an
-// idle/stalled period, re-anchor instead of replaying missed capture slots.
-// The scheduler never submits a second request in order to catch up.
-procedure AdvanceCaptureDeadline(var Deadline: QWord; NowMs: QWord; FPS: Integer);
-var NowUs, Period: QWord;
+// Read the cursor of this sample and paint it when viewers cannot draw it.
+function TLdSharing.OverlayCursor(var Sample: TLdCaptureSample; out Cursor: TLdCursor;
+  out Painted: TLdRect): Boolean;
+var
+  Patch: TLdFrame;
 begin
-  NowUs := NowMs*1000;
-  Period := (1000000+FPS-1) div FPS;
-  if (Deadline=0) or ((NowUs>=Deadline) and (NowUs-Deadline>=Period)) then
-    Deadline := NowUs+Period
-  else if NowUs>=Deadline then
-    Inc(Deadline,Period);
+  Cursor := Default(TLdCursor);
+  Painted := Default(TLdRect);
+  Result := fOptions.IncludeCursor and fSource.CursorAvailable;
+  if not Result then
+    Exit;
+  if Sample.CursorSampled then
+    Cursor := Sample.Cursor
+  else
+    Result := fSource.Cursor.ReadCursor(Cursor) = lsOk;
+  if not Result or SeparateCursorActive then
+    Exit;
+  if CursorPatch(Sample.Frame, Cursor, Painted, Patch) = lsOk then
+    Require(ApplyPatch(Sample.Frame, Painted, Patch), 'cursor overlay')
+  else
+    Painted := Default(TLdRect);
+end;
+
+// The current video selection when this sample did not change any of its pixels.
+function TLdSharing.CurrentSelection(const Sample: TLdCaptureSample): TLdSelection;
+begin
+  Result := Default(TLdSelection);
+  Result.Valid := ValidFrame(fFrame) and (Sample.Damage.Kind = dkUnchanged) and
+    (Sample.Damage.BaseSequence = fLastDamageBase) and
+    ValidDamage(Sample.Damage, Sample.Frame.Info) and
+    (fSourceW = Sample.Frame.Info.Width) and (fSourceH = Sample.Frame.Info.Height) and
+    (fPreviousOverlay.W = 0);
+  if not Result.Valid then
+    Exit;
+  Result.Frame := fFrame;
+  Result.Frame.Info.Sequence := Sample.Frame.Info.Sequence;
+  Result.Frame.Info.TimeMs := Sample.Frame.Info.TimeMs;
+  Result.Area := fArea;
+  Result.Layout := fLayout;
+end;
+
+// Shared tells that viewers receive exactly the same selection.
+function TLdSharing.SelectPreview(const Sample: TLdCaptureSample; const Reusable: TLdSelection;
+  out Shared: Boolean): TLdSelection;
+var
+  Target, W, H: Integer;
+begin
+  Target := fOptions.Monitor;
+  W := fOptions.MaxWidth;
+  H := fOptions.MaxHeight;
+  if fPreviewIndependent then
+  begin
+    Target := fPreviewMonitor;
+    W := fPreviewW;
+    H := fPreviewH;
+  end;
+  Shared := (Target = fOptions.Monitor) and (W = fOptions.MaxWidth) and (H = fOptions.MaxHeight);
+  if Shared and Reusable.Valid then
+    Exit(Reusable);
+  Result := Default(TLdSelection);
+  Result.Valid := SelectFrame(Sample, Target, W, H, Result.Frame, Result.Area, Result.Layout) = lsOk;
+end;
+
+procedure TLdSharing.PublishPreview(const Sample: TLdCaptureSample; const Selection: TLdSelection;
+  const Cursor: TLdCursor);
+var
+  CursorSink: ILdCursorSink;
+  Started: QWord;
+  Published: Boolean;
+begin
+  Published := Selection.Valid;
+  if Published and AccessAllowed then
+  begin
+    Started := GetTickCount64;
+    try
+      Published := fPreview.Consume(Selection.Frame) = lsOk;
+      if Published and SeparateCursorActive and Supports(fPreview, ILdCursorSink, CursorSink) then
+        CursorSink.ConsumeCursor(ProjectCursor(Cursor, Sample.Frame.Info.Width,
+          Sample.Frame.Info.Height, Selection.Area, Selection.Frame.Info));
+    finally
+      ObserveTiming(fMetrics.PreviewTime, GetTickCount64 - Started);
+    end;
+  end;
+  if not Published then
+    ClearFrameSink(fPreview);
+end;
+
+// Make this selection the reference of the next video plan.
+procedure TLdSharing.PublishVideo(const Sample: TLdCaptureSample; const Selection: TLdSelection;
+  const Cursor: TLdCursor; const Painted: TLdRect; NowMs: QWord);
+var
+  PreviousSeq: QWord;
+begin
+  if ValidFrame(fFrame) and ((fFrame.Info.Width <> Selection.Frame.Info.Width) or
+    (fFrame.Info.Height <> Selection.Frame.Info.Height) or
+    (fArea.X <> Selection.Area.X) or (fArea.Y <> Selection.Area.Y) or
+    (fArea.W <> Selection.Area.W) or (fArea.H <> Selection.Area.H) or
+    (fSourceW <> Sample.Frame.Info.Width) or (fSourceH <> Sample.Frame.Info.Height) or
+    not SameDisplayLayout(fLayout, Selection.Layout)) then
+    Invalidate('capture geometry changed');
+  PreviousSeq := fFrame.Info.Sequence;
+  Inc(fSeq);
+  fFrame := Selection.Frame;
+  fFrame.Info.Sequence := fSeq;
+  fCaptureAt := NowMs;
+  fArea := Selection.Area;
+  fLayout := Selection.Layout;
+  fSourceW := Sample.Frame.Info.Width;
+  fSourceH := Sample.Frame.Info.Height;
+  if SeparateCursorActive then
+    UpdateCursor(Cursor);
+  fPlanDamage := Default(TLdFrameDamage);
+  if (PreviousSeq <> 0) and (Sample.Damage.BaseSequence = fLastDamageBase) and
+    (Sample.Damage.Kind in [dkUnchanged, dkRegions]) and
+    ValidDamage(Sample.Damage, Sample.Frame.Info) then
+  begin
+    fPlanDamage := ProjectDamage(Sample.Damage, fArea, fFrame.Info, fPreviousOverlay,
+      Painted, PreviousSeq);
+    if fPlanDamage.Kind <> dkUnknown then
+      Inc(fMetrics.DamageHints);
+  end;
+  fPreviousOverlay := Painted;
+  fLastDamageBase := Sample.Frame.Info.Sequence;
+  Inc(fMetrics.VideoFrames);
+  if fHasVideoCapture then
+    ObserveTiming(fMetrics.VideoCaptureInterval, NowMs - fLastVideoCaptureAt);
+  fHasVideoCapture := True;
+  fLastVideoCaptureAt := NowMs;
 end;
 
 function TLdSharing.Acquire(NowMs: QWord; NeedVideo: Boolean): TLdStatus;
 var
-  MetricStarted, StageAt: QWord;
+  Started, SelectionAt: QWord;
+  Demand: TLdCaptureDemand;
+  Due: TLdCaptureDue;
   Sample: TLdCaptureSample;
-  F, Patch, PreviewFrame: TLdFrame;
-  A, PreviewArea, CursorRect: TLdRect;
-  Layout: TLdDisplayLayout;
-  C: TLdCursor;
-  S: TLdStatus;
-  PreviewMonitor, W, H, PreviewRate: Integer;
-  PreviewDue, VideoDue, ReuseSelection, HasCursor, ReusePixels, Pending: Boolean;
-  CursorSink: ILdCursorSink;
-  Damage: TLdFrameDamage;
-  PreviousSeq: QWord;
-  Peer: TLdSharePeer;
+  Cursor: TLdCursor;
+  Painted: TLdRect;
+  Reusable, Preview, Video: TLdSelection;
+  Shared: Boolean;
 begin
-  MetricStarted := GetTickCount64;
+  Started := GetTickCount64;
   try
-    PreviewRate := fEffectiveFPS;
-    if fPreviewIndependent then PreviewRate := fPreviewFPS;
-    PreviewDue := (fPreview <> nil) and (NowMs*1000 >= fNextPreview);
-    VideoDue := NeedVideo and (NowMs*1000 >= fNextCapture);
-    if fCaptureDrive <> nil then
+    Demand := CaptureDemand(NowMs, NeedVideo);
+    Result := fSource.Acquire(Demand, Sample, Due);
+    if Result <> lsOk then
+      Exit;
+    if fSource.LacksDisplays(Sample) and (fOptions.Monitor = 0) then
+      Exit(lsUnsupported);
+    if fSource.AcceptRevision(Sample.DesktopRevision) then
+      Invalidate('native desktop revision changed', False);
+    if fSource.AcceptGeneration(Sample.SourceGeneration) then
     begin
-      W := 0;
-      if Status = lssRunning then
-        for Peer in fPeers do
-          if Peer.Accepted and not Peer.Dead and
-            (not Peer.SubscribedDisplays or (Peer.SubscriptionMask<>0)) then
-          begin
-            W := fEffectiveFPS;
-            Break;
-          end;
-      if fPreview <> nil then W := Max(W,PreviewRate);
-      if (W>0) and fHasNativeOptions and (fNativeOptions.FPS>0) then W := fNativeOptions.FPS;
-      if fDriveRate <> W then
-      begin
-        fCaptureDrive.SetCaptureRate(W);
-        fDriveRate := W;
-      end;
-      if not (PreviewDue or VideoDue) then Exit(lsAgain);
-      fCaptureRequestAt := NowMs;
-      fCaptureRequestEpoch := fEpoch;
-      fRequestedVideo := False;
-      fRequestedPreview := False;
-      Pending := True;
-    end
-    else Pending := (fCapturePending<>nil) and fCapturePending.Pending;
-    if Pending then
+      // A native restart can keep the same layout. Never reuse the damage or
+      // video references of the previous producer. Keep the authorized one
+      // running to avoid pause/reopen feedback loops.
+      Invalidate('native source generation changed', False);
+      Exit(lsAgain);
+    end;
+    if not fOptions.IncludeCursor and fSource.CursorEmbedded then
+      Exit(lsUnsupported);
+    OverlayCursor(Sample, Cursor, Painted);
+    if ValidDisplayLayout(fSourceLayout) and
+      not SameDisplayLayout(fSourceLayout, Sample.Layout) then
+      Invalidate('source display layout changed', False);
+    fSourceLayout := Sample.Layout;
+    fSource.Remember(Sample);
+    Reusable := Default(TLdSelection);
+    if Painted.W = 0 then
+      Reusable := CurrentSelection(Sample);
+    Shared := False;
+    if Due[ccPreview] then
     begin
-      // Poll immediately on the next Step, even before the next deadline.
-      // Also drain results whose consumer vanished or whose epoch ended.
-      Inc(fMetrics.CapturePolls);
-      PreviewDue := (fPreview<>nil) and (PreviewDue or fRequestedPreview);
-      VideoDue := NeedVideo and (VideoDue or fRequestedVideo);
-    end
+      Preview := SelectPreview(Sample, Reusable, Shared);
+      PublishPreview(Sample, Preview, Cursor);
+      fSource.AnchorDeadline(ccPreview, Demand);
+    end;
+    if not Due[ccVideo] then
+      Exit(lsOk);
+    SelectionAt := GetTickCount64;
+    if Shared and Preview.Valid then
+      Video := Preview
+    else if Reusable.Valid then
+      Video := Reusable
     else
     begin
-      if not (PreviewDue or VideoDue) then Exit(lsAgain);
-      fCaptureRequestAt := NowMs;
-      fCaptureRequestEpoch := fEpoch;
-      fRequestedPreview := PreviewDue;
-      fRequestedVideo := VideoDue;
-      if fHasCaptureRequest then
-        ObserveTiming(fMetrics.CaptureRequestInterval,NowMs-fLastCaptureRequestAt);
-      fHasCaptureRequest := True;
-      fLastCaptureRequestAt := NowMs;
-      Inc(fMetrics.CaptureRequests);
-      // Rate-limit requests, not completed captures. The same schedule
-      // applies to synchronous and worker-backed capture implementations.
-      if VideoDue then AdvanceCaptureDeadline(fNextCapture,NowMs,fEffectiveFPS);
-      if PreviewDue then AdvanceCaptureDeadline(fNextPreview,NowMs,PreviewRate);
+      Video := Default(TLdSelection);
+      Video.Valid := SelectFrame(Sample, fOptions.Monitor, fOptions.MaxWidth,
+        fOptions.MaxHeight, Video.Frame, Video.Area, Video.Layout) = lsOk;
     end;
-    StageAt := GetTickCount64;
-    try
-      Result := AcquireSample(fSource, Sample, Assigned(fVerifyDesktop), @AccessAllowed);
-    finally
-      ObserveTiming(fMetrics.CaptureTime, GetTickCount64 - StageAt);
-    end;
-    if Result = lsAgain then Inc(fMetrics.CaptureAgain);
-    if Result <> lsOk then Exit;
-    Inc(fMetrics.CapturedFrames);
-    ObserveTiming(fMetrics.CaptureWaitTime,GetTickCount64-fCaptureRequestAt);
-    if (fCaptureRequestEpoch<>fEpoch) or not AccessAllowed or
-      not (PreviewDue or VideoDue) then
-    begin
-      Inc(fMetrics.DiscardedCaptures);
-      Exit(lsAgain);
-    end;
-    // A faster independent preview (or a freed video window) can share
-    // this sample if its own deadline arrived while a request was pending.
-    if PreviewDue and not fRequestedPreview then
-      AdvanceCaptureDeadline(fNextPreview,NowMs,PreviewRate);
-    if VideoDue and not fRequestedVideo then
-      AdvanceCaptureDeadline(fNextCapture,NowMs,fEffectiveFPS);
-    if (Length(Sample.Layout.Items) = 0) and (fOptions.Monitor = 0) and
-      not (fHasNativeOptions and (fNativeOptions.Region.W>0)) and
-      ((fSource.Backend = 'gdi') or (fSource.Backend = 'dxgi') or (fSource.Backend = 'x11')) then Exit(lsUnsupported);
-    if (fRevision <> nil) and (Sample.DesktopRevision <> fNativeRevision) then
-    begin
-      fNativeRevision := Sample.DesktopRevision;
-      Invalidate('native desktop revision changed',False);
-    end;
-    if (fLastSourceGeneration <> 0) and (Sample.SourceGeneration <> fLastSourceGeneration) then
-    begin
-      // Source generation may change on a native restart without layout change.
-      // Never reuse the previous source's damage or video references. Keep the
-      // already authorized producer running (avoid pause/reopen feedback loops).
-      fLastSourceGeneration := Sample.SourceGeneration;
-      Invalidate('native source generation changed',False);
-      Exit(lsAgain);
-    end;
-    fLastSourceGeneration := Sample.SourceGeneration;
-    if not fOptions.IncludeCursor and (capCursorEmbedded in fSource.Capabilities) then
-      Exit(lsUnsupported);
-    CursorRect := Default(TLdRect);
-    C := Default(TLdCursor);
-    HasCursor := fOptions.IncludeCursor and not (capCursorEmbedded in fSource.Capabilities) and
-      (fServices.Cursor <> nil);
-    if HasCursor then
-      if Sample.CursorSampled then C := Sample.Cursor
-      else HasCursor := fServices.Cursor.ReadCursor(C) = lsOk;
-    if HasCursor and not SeparateCursorActive then
-    begin
-      S := CursorPatch(Sample.Frame,C,CursorRect,Patch);
-      if S = lsOk then Require(ApplyPatch(Sample.Frame,CursorRect,Patch),'cursor overlay')
-      else CursorRect := Default(TLdRect);
-    end;
-    if ValidDisplayLayout(fSourceLayout) and
-       not SameDisplayLayout(fSourceLayout, Sample.Layout) then
-      Invalidate('source display layout changed',False);
-    fSourceLayout := Sample.Layout;
-    fLastCaptureInfo := CaptureMetadata(Sample);
-    ReuseSelection := False;
-    ReusePixels := ValidFrame(fFrame) and (Sample.Damage.Kind = dkUnchanged) and
-      (Sample.Damage.BaseSequence = fLastDamageBase) and ValidDamage(Sample.Damage,Sample.Frame.Info) and
-      (fSourceW = Sample.Frame.Info.Width) and (fSourceH = Sample.Frame.Info.Height) and
-      (fPreviousOverlay.W = 0) and (CursorRect.W = 0);
-    if PreviewDue then
-    begin
-      PreviewMonitor := fOptions.Monitor; W := fOptions.MaxWidth; H := fOptions.MaxHeight;
-      if fPreviewIndependent then begin PreviewMonitor := fPreviewMonitor; W := fPreviewW; H := fPreviewH; end;
-      ReuseSelection := (PreviewMonitor = fOptions.Monitor) and
-        (W = fOptions.MaxWidth) and (H = fOptions.MaxHeight);
-      if ReuseSelection and ReusePixels then
-      begin
-        PreviewFrame := fFrame;
-        PreviewFrame.Info.Sequence := Sample.Frame.Info.Sequence;
-        PreviewFrame.Info.TimeMs := Sample.Frame.Info.TimeMs;
-        PreviewArea := fArea;
-        Layout := fLayout;
-        S := lsOk;
-      end
-      else S := SelectFrame(Sample,PreviewMonitor,W,H,PreviewFrame,PreviewArea,Layout);
-      ReuseSelection := ReuseSelection and (S = lsOk);
-      if (S = lsOk) and AccessAllowed then
-      begin
-        StageAt := GetTickCount64;
-        try
-          S := fPreview.Consume(PreviewFrame);
-          if (S = lsOk) and SeparateCursorActive and Supports(fPreview,ILdCursorSink,CursorSink) then
-            CursorSink.ConsumeCursor(ProjectCursor(C, Sample.Frame.Info.Width,
-              Sample.Frame.Info.Height, PreviewArea, PreviewFrame.Info));
-        finally
-          ObserveTiming(fMetrics.PreviewTime, GetTickCount64 - StageAt);
-        end;
-      end;
-      if S <> lsOk then ClearFrameSink(fPreview);
-      if fNextPreview=0 then AdvanceCaptureDeadline(fNextPreview,NowMs,PreviewRate);
-    end;
-    if not VideoDue then Exit(lsOk);
-    StageAt := GetTickCount64;
-    try
-      if ReuseSelection then
-      begin
-        F := PreviewFrame;
-        A := PreviewArea;
-        S := lsOk;
-      end
-      else if ReusePixels then
-      begin
-        F := fFrame;
-        F.Info.TimeMs := Sample.Frame.Info.TimeMs;
-        A := fArea;
-        Layout := fLayout;
-        S := lsOk;
-      end
-      else S := SelectFrame(Sample, fOptions.Monitor, fOptions.MaxWidth,
-        fOptions.MaxHeight, F, A, Layout);
-    finally
-      ObserveTiming(fMetrics.SelectionTime, GetTickCount64 - StageAt);
-    end;
-    if S <> lsOk then
+    ObserveTiming(fMetrics.SelectionTime, GetTickCount64 - SelectionAt);
+    if not Video.Valid then
     begin
       Invalidate('selection unavailable');
-      fNextCapture := (NowMs+250)*1000;
+      fSource.DelayDeadline(ccVideo, NowMs + 250);
       Exit(lsAgain);
     end;
-    if ValidFrame(fFrame) and ((fFrame.Info.Width <> F.Info.Width) or (fFrame.Info.Height <> F.Info.Height) or
-      (fArea.X <> A.X) or (fArea.Y <> A.Y) or (fArea.W <> A.W) or (fArea.H <> A.H) or
-      (fSourceW <> Sample.Frame.Info.Width) or (fSourceH <> Sample.Frame.Info.Height) or
-      not SameDisplayLayout(fLayout, Layout)) then
-      Invalidate('capture geometry changed');
-    PreviousSeq := fFrame.Info.Sequence;
-    Inc(fSeq);
-    F.Info.Sequence := fSeq;
-    fFrame := F;
-    fCaptureAt := NowMs;
-    fArea := A;
-    fSourceW := Sample.Frame.Info.Width;
-    fSourceH := Sample.Frame.Info.Height;
-    fLayout := Layout;
-    if SeparateCursorActive then UpdateCursor(C);
-    Damage := Default(TLdFrameDamage);
-    if (PreviousSeq <> 0) and (Sample.Damage.BaseSequence = fLastDamageBase) and
-       (Sample.Damage.Kind in [dkUnchanged,dkRegions]) and
-       ValidDamage(Sample.Damage,Sample.Frame.Info) then
-    begin
-      Damage := ProjectDamage(Sample.Damage,A,F.Info,fPreviousOverlay,CursorRect,PreviousSeq);
-      if Damage.Kind <> dkUnknown then Inc(fMetrics.DamageHints);
-    end;
-    fPreviousOverlay := CursorRect;
-    fLastDamageBase := Sample.Frame.Info.Sequence;
-    fPlanDamage := Damage;
-    Inc(fMetrics.VideoFrames);
-    if fHasVideoCapture then ObserveTiming(fMetrics.VideoCaptureInterval,NowMs-fLastVideoCaptureAt);
-    fHasVideoCapture := True;
-    fLastVideoCaptureAt := NowMs;
-    // Geometry changes inside this acquisition reset the cadence too.
-    if fNextCapture=0 then AdvanceCaptureDeadline(fNextCapture,NowMs,fEffectiveFPS);
+    PublishVideo(Sample, Video, Cursor, Painted, NowMs);
+    // An invalidation during this acquisition also reset the cadence.
+    fSource.AnchorDeadline(ccVideo, Demand);
     Result := lsOk;
   finally
-    ObserveTiming(fMetrics.AcquireTime, GetTickCount64 - MetricStarted);
+    ObserveTiming(fMetrics.AcquireTime, GetTickCount64 - Started);
   end;
-end;
-
-function TLdSharing.CaptureFailurePersists(NowMs: QWord): Boolean;
-const
-  ToleranceMs = 5000;
-begin
-  // Unrelated failures separated by a quiet period are not one outage.
-  if (fCaptureFailedAt = 0) or (NowMs - fCaptureFailureSeen > 2000) then
-    fCaptureFailedAt := NowMs;
-  fCaptureFailureSeen := NowMs;
-  Result := NowMs - fCaptureFailedAt >= ToleranceMs;
 end;
 
 function TLdSharing.Step: TLdStatus;
@@ -2598,11 +2154,9 @@ begin
   fHasStep := True;
   try
     fBusy := True;
-    fInStep := True;
     try
       try
-        GuardResult := PollAccess;
-        fAuthorized := GuardResult = lsOk;
+        GuardResult := fSource.BeginStep;
         case GuardResult of
           lsAgain:
             begin
@@ -2623,15 +2177,15 @@ begin
           lsOk:
             if Status = lssSuspended then
             begin
-              if fReleasePending and (fServices.Input <> nil) then
+              if fReleasePending and (fSource.Input <> nil) then
               begin
-                fServices.Input.ReleaseAll;
-                if Supports(fServices.Input, ILdInputRecovery, Recovery) then
+                fSource.Input.ReleaseAll;
+                if Supports(fSource.Input, ILdInputRecovery, Recovery) then
                   Require(Recovery.RetryRelease, 'Resume input cleanup');
               end;
               fReleasePending := False;
               if fWasPaused then SetStatus(lssPaused) else SetStatus(lssRunning);
-              if fRevision <> nil then fNativeRevision := fRevision.Revision;
+              fSource.SyncRevision;
               Invalidate('verified desktop returned');
               Inc(fMetrics.Resumptions);
             end;
@@ -2642,12 +2196,8 @@ begin
           else StopInternal('desktop access revoked', lssRevoked);
           Exit(GuardResult);
         end;
-        if (Status <> lssSuspended) and (fRevision <> nil) and
-          (fRevision.Revision <> fNativeRevision) then
-        begin
-          fNativeRevision := fRevision.Revision;
+        if (Status <> lssSuspended) and fSource.SyncRevision then
           Invalidate('native revision changed');
-        end;
         if fSeparateWasActive <> SeparateCursorActive then
         begin
           fSeparateWasActive := SeparateCursorActive;
@@ -2685,13 +2235,10 @@ begin
           SuspendDesktop;
           Result := lsAgain;
         end;
-        if (Result = lsDenied) and (fPoll <> nil) and not fPoll.IsCurrent then
+        if (Result = lsDenied) and fSource.DecisionPending then
           Result := lsAgain; // consume the worker's published decision next Step
-        if Result = lsOk then fCaptureFailedAt := 0;
-        // A native worker keeps retrying a failed acquisition. Tolerate a
-        // short outage (display mode change, GPU reset), never a denial.
-        if (Result = lsFailed) and (fCaptureDrive <> nil) and
-          not CaptureFailurePersists(NowMs) then Result := lsAgain;
+        if fSource.Tolerates(Result, NowMs) then
+          Result := lsAgain;
         if not (Result in [lsOk,lsAgain]) then
         begin
           fLastError := 'Capture unavailable: ' + StatusText(Result);
@@ -2734,7 +2281,7 @@ begin
         end;
       end;
     finally
-      fInStep := False;
+      fSource.EndStep;
       fBusy := False;
     end;
   finally
@@ -2778,15 +2325,14 @@ begin
     P.Probe.Cancel;
   end;
   fHasStep := False;
-  fHasCaptureRequest := False;
+  fSource.ResetRequestStatistics;
   fHasVideoCapture := False;
 end;
 
 function TLdSharing.CaptureBackend: string;
 begin
   CheckOwnerOperation;
-  Result := '';
-  if fSource <> nil then Result := fSource.Backend;
+  Result := fSource.Backend;
 end;
 
 function TLdSharing.JpegBackend: string;

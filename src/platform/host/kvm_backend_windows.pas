@@ -57,6 +57,7 @@ type
     function CreateSessionProbe(DisableSessionGuard: Boolean): TLdSessionProbe; override;
     function CreateInjector: TLdNativeInjector; override;
     function NeedsFreshCheck: Boolean; override;
+    function ParallelInput: Boolean; override;
     function ReadCursor(const Surface: TKvmMonitor; out Cursor: TLdCursor): TLdStatus; override;
   end;
 
@@ -125,6 +126,11 @@ end;
 function TLdWindowsBackend.NeedsFreshCheck: Boolean;
 begin
   Result := True;
+end;
+
+function TLdWindowsBackend.ParallelInput: Boolean;
+begin
+  Result := True;  // SendInput does not depend on the capture handles
 end;
 
 function TLdWindowsBackend.ReadCursor(const Surface: TKvmMonitor; out Cursor: TLdCursor): TLdStatus;
@@ -221,9 +227,9 @@ begin
     Exit(lsOk);
   end;
   case FDxgi.LastStatus of
-    -4: Result := lsDenied;
-    -3: Result := lsUnsupported;
-    -1: Result := lsFailed;
+    DXGI_DENIED: Result := lsDenied;
+    DXGI_UNAVAILABLE: Result := lsUnsupported;
+    DXGI_FAILED: Result := lsFailed;
   else
     Result := lsAgain;  // no new frame yet, or access lost and being reopened
   end;

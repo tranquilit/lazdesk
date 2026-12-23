@@ -6,7 +6,8 @@ interface
 
 uses
   lazdesk.core,
-  lazdesk.capture;
+  lazdesk.capture,
+  lazdesk.cursor;
 
 /// Select and resize a sample without publishing any pixels outside its crop.
 // Monitor 0 selects the display containing the desktop origin, -1 selects all
@@ -24,6 +25,14 @@ procedure MapPosition(const Area: TLdRect; W, H, FrameW, FrameH: Integer;
   var X, Y: Word); overload;
 /// Map a normalized position in an unscaled crop to the source geometry.
 procedure MapPosition(const Area: TLdRect; W, H: Integer; var X, Y: Word); overload;
+/// Cursor of the whole source as seen inside one selected area.
+function ProjectCursor(const Value: TLdCursor; SourceW, SourceH: Integer;
+  const Area: TLdRect; const Dest: TLdFrameInfo): TLdCursor;
+/// Damage of the whole source as seen inside one selected and scaled area.
+// Both cursor footprints are included when the cursor is painted in the pixels.
+function ProjectDamage(const Source: TLdFrameDamage; const Crop: TLdRect;
+  const Info: TLdFrameInfo; const OldCursor, NewCursor: TLdRect;
+  Base: QWord): TLdFrameDamage;
 
 implementation
 
@@ -144,6 +153,92 @@ end;
 procedure MapPosition(const Area: TLdRect; W, H: Integer; var X, Y: Word);
 begin
   MapPosition(Area, W, H, Area.W, Area.H, X, Y);
+end;
+
+// Keep the hotspot inside the selected display. Never send the position
+// or shape of a cursor that belongs to a different display.
+function ProjectCursor(const Value: TLdCursor; SourceW, SourceH: Integer;
+  const Area: TLdRect; const Dest: TLdFrameInfo): TLdCursor;
+var
+  X, Y, W, H, SX, SY: Integer;
+begin
+  Result := Default(TLdCursor);
+  if not ValidCursor(Value) then
+    Exit;
+  Result.VisibilityKnown := Value.VisibilityKnown;
+  if not Value.Visible then
+    Exit;
+  X := (Int64(Value.X) * (SourceW - 1) + 32767) div 65535 - Area.X;
+  Y := (Int64(Value.Y) * (SourceH - 1) + 32767) div 65535 - Area.Y;
+  if (X < 0) or (Y < 0) or (X >= Area.W) or (Y >= Area.H) then
+    Exit;
+  Result := Value;
+  Result.X := Int64(X) * 65535 div Max(1, Area.W - 1);
+  Result.Y := Int64(Y) * 65535 div Max(1, Area.H - 1);
+  W := Max(1, (Value.Width * Dest.Width + Area.W div 2) div Area.W);
+  H := Max(1, (Value.Height * Dest.Height + Area.H div 2) div Area.H);
+  if (W = Value.Width) and (H = Value.Height) then
+    Exit;
+  Result.Width := W;
+  Result.Height := H;
+  Result.HotX := Value.HotX * W div Value.Width;
+  Result.HotY := Value.HotY * H div Value.Height;
+  Result.PremultipliedBGRA := '';
+  SetLength(Result.PremultipliedBGRA, W * H * 4);
+  for Y := 0 to H - 1 do
+  begin
+    SY := Y * Value.Height div H;
+    for X := 0 to W - 1 do
+    begin
+      SX := X * Value.Width div W;
+      Move(Value.PremultipliedBGRA[1 + 4 * (SY * Value.Width + SX)],
+        Result.PremultipliedBGRA[1 + 4 * (Y * W + X)], 4);
+    end;
+  end;
+end;
+
+// TransformFrame samples floor(destination * source / size). Project both
+// edges with ceil and include both footprints when the cursor is painted.
+function ProjectDamage(const Source: TLdFrameDamage; const Crop: TLdRect;
+  const Info: TLdFrameInfo; const OldCursor, NewCursor: TLdRect;
+  Base: QWord): TLdFrameDamage;
+var
+  N, I: Integer;
+  Areas: TLdRects;
+  procedure Add(const R: TLdRect);
+  var
+    A, D: TLdRect;
+  begin
+    if (R.W = 0) or not IntersectArea(R, Crop, A) then
+      Exit;
+    Dec(A.X, Crop.X);
+    Dec(A.Y, Crop.Y);
+    D.X := (Int64(A.X) * Info.Width + Crop.W - 1) div Crop.W;
+    D.Y := (Int64(A.Y) * Info.Height + Crop.H - 1) div Crop.H;
+    D.W := (Int64(A.X + A.W) * Info.Width + Crop.W - 1) div Crop.W - D.X;
+    D.H := (Int64(A.Y + A.H) * Info.Height + Crop.H - 1) div Crop.H - D.Y;
+    if (D.W = 0) or (D.H = 0) then
+      Exit;
+    Areas[N] := D;
+    Inc(N);
+  end;
+begin
+  Result := Default(TLdFrameDamage);
+  SetLength(Areas, Length(Source.Areas) + 2);
+  N := 0;
+  for I := 0 to High(Source.Areas) do
+    Add(Source.Areas[I]);
+  Add(OldCursor);
+  Add(NewCursor);
+  if N > LDMaxPatches then
+    Exit;
+  Result.BaseSequence := Base;
+  if N = 0 then
+    Result.Kind := dkUnchanged
+  else
+    Result.Kind := dkRegions;
+  SetLength(Areas, N);
+  Result.Areas := Areas;
 end;
 
 end.
