@@ -40,7 +40,29 @@ def compile_program(program, mormot=None, extra_flags=()):
     return out/(program.stem+('.exe' if os.name=='nt' else ''))
 
 
+def native():
+    # The portable tests do not reference the native adapters. Compile them for
+    # the host platform so that a broken adapter cannot pass unnoticed.
+    for name in ['applications/capturehelper/LazDeskCaptureHelper.lpr',
+                 'examples/capture_engine.lpr','examples/native_sharing.lpr']:
+        compile_program(ROOT/name)
+
+
+def test_portal():
+    if sys.platform != 'linux':
+        raise SystemExit('Linux only')
+    flags=subprocess.run([executable('pkg-config'),'--cflags','--libs','gio-2.0',
+                          'gio-unix-2.0','libpipewire-0.3'],
+                         check=True,capture_output=True,text=True).stdout.split()
+    out=ROOT/'build/test_portal_cadence'; out.parent.mkdir(exist_ok=True)
+    run([executable('cc'),'-std=c11','-O2','-Wall','-Wextra','tests/test_portal_cadence.c',
+         '-o',out,*flags,'-pthread'])
+    run([out])
+
+
 def test():
+    native()
+    run([compile_program(ROOT/'tests/test_bgrx_convert.lpr')])
     cli=compile_program(ROOT/'tests/test_cli.lpr')
     valid=['--host=127.0.0.1','--token=test=token','--no-tls']
     run([cli,*valid])
@@ -135,11 +157,13 @@ def ide(mormot, target):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('target',choices=['test','examples-smoke','apps','examples-ide','network','network-smoke','session','session-x11','capture-helper'])
+    ap.add_argument('target',choices=['test','examples-smoke','apps','examples-ide','network','network-smoke','session','session-x11','capture-helper','native','portal'])
     ap.add_argument('--mormot',type=lambda x:Path(x).resolve())
     args=ap.parse_args()
     if args.target=='capture-helper':
         compile_program(ROOT/'applications/capturehelper/LazDeskCaptureHelper.lpr')
+    elif args.target=='native': native()
+    elif args.target=='portal': test_portal()
     elif args.target=='test': test()
     elif args.target=='examples-smoke':
         with tempfile.TemporaryDirectory() as d:

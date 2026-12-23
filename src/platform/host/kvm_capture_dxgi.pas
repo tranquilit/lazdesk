@@ -246,7 +246,7 @@ begin
       FLastCaptureFailed := True;
       FFallbackAllowed := Status = -3;
       FLastStatus := Status;
-      RetryAfter := GetTickCount64 + 5000;
+      RetryAfter := GetTickCount64 + 1000;
       FLastError := string(PAnsiChar(@Err[0]));
       Exit;
     end;

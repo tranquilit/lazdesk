@@ -131,6 +131,7 @@ type
     fNativeOptions: TLdCaptureOptions;
     fHasNativeOptions: Boolean;
     fLastSourceGeneration: QWord;
+    fCaptureFailedAt, fCaptureFailureSeen: QWord;
     fLastCaptureInfo: TLdCaptureInfo;
     fServices: TLdDesktopServices;
     fSource: ILdCapture;
@@ -175,6 +176,7 @@ type
     fAuditDirectory, fLastError: string;
     function GetStatus: TLdSharingStatus;
     function GetNativeCaptureOptions: TLdCaptureOptions;
+    function CaptureFailurePersists(NowMs: QWord): Boolean;
     procedure SetStatus(Value: TLdSharingStatus);
     procedure CheckOwnerOperation;
     procedure CheckConfigurable;
@@ -2564,6 +2566,17 @@ begin
   end;
 end;
 
+function TLdSharing.CaptureFailurePersists(NowMs: QWord): Boolean;
+const
+  ToleranceMs = 5000;
+begin
+  // Unrelated failures separated by a quiet period are not one outage.
+  if (fCaptureFailedAt = 0) or (NowMs - fCaptureFailureSeen > 2000) then
+    fCaptureFailedAt := NowMs;
+  fCaptureFailureSeen := NowMs;
+  Result := NowMs - fCaptureFailedAt >= ToleranceMs;
+end;
+
 function TLdSharing.Step: TLdStatus;
 var
   MetricStarted: QWord;
@@ -2674,6 +2687,11 @@ begin
         end;
         if (Result = lsDenied) and (fPoll <> nil) and not fPoll.IsCurrent then
           Result := lsAgain; // consume the worker's published decision next Step
+        if Result = lsOk then fCaptureFailedAt := 0;
+        // A native worker keeps retrying a failed acquisition. Tolerate a
+        // short outage (display mode change, GPU reset), never a denial.
+        if (Result = lsFailed) and (fCaptureDrive <> nil) and
+          not CaptureFailurePersists(NowMs) then Result := lsAgain;
         if not (Result in [lsOk,lsAgain]) then
         begin
           fLastError := 'Capture unavailable: ' + StatusText(Result);

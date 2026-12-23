@@ -2,6 +2,12 @@
 
 ## Unreleased — capture P0/P1 implementation candidate
 
+- Faster filtered scaling on X11, DXGI and Wayland; X11 filters only
+  changed rows.
+- Auto mode falls back to GDI when DXGI cannot open an output; temporary DXGI
+  open errors are retried.
+- TLdSharing tolerates up to five seconds of native acquisition failures.
+- `build.py test` compiles the host's native adapters; portal cadence regression.
 - Autonomous capture workers on Windows, X11, Wayland and ScreenCaptureKit.
 - Shared revocation, guarded sample metadata, source/geometry generations,
   bounded mailboxes, independent source engine and native output controls.

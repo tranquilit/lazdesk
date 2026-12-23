@@ -7,7 +7,7 @@ unit kvm_capture_x11;
 interface
 
 uses
-  ctypes, Dynlibs, kvm_frame, kvm_monitors, kvm_x11_api;
+  ctypes, Dynlibs, kvm_frame, kvm_monitors, kvm_x11_api, kvm_bgrx_convert;
 
 type
   TKvmX11Capture = class
@@ -17,6 +17,7 @@ type
     Attached, Marked: Boolean;
     ImageW, ImageH: Integer;
     ScaleMap: TKvmScaleMap;
+    Converter: TKvmBgrxConverter;
     Embedded, SeparateCursor, FFastScaling: Boolean;
     Damage, Parts: CULong;
     DamageEvent: CInt;
@@ -100,11 +101,13 @@ constructor TKvmX11Capture.Create;
 begin
   inherited Create;
   Shared.shmid := -1;
+  Converter := TKvmBgrxConverter.Create;
 end;
 
 destructor TKvmX11Capture.Destroy;
 begin
   CloseCapture;
+  Converter.Free;
   inherited Destroy;
 end;
 
@@ -187,6 +190,7 @@ procedure TKvmX11Capture.DropDamage(D: Pointer);
 var OldHandler: TXErrorHandler;
 begin
   Cached := Default(TRgbFrame);
+  Converter.Reset;
   LastFull := 0;
   if (Damage = 0) and (Parts = 0) then Exit;
   OldHandler := XSetErrorHandler(@CaptureError);
@@ -421,11 +425,8 @@ end;
 function TKvmX11Capture.CaptureRegionRgb(const M: TKvmMonitor; MaxW, MaxH: Integer; var Frame: TRgbFrame): Boolean;
 var
   D: Pointer;
-  Screen, W, H, X, Y, SX, SY, At, SX1,SY1,C: Integer;
-  FX,FY,WX,WY,U,V:QWord;
-  P00,P01,P10,P11:PByte;
+  Screen, W, H, X, Y, SX, SY, At: Integer;
   Pixel: CULong;
-  P, SrcLine, DstLine: PByte;
   Fast: Boolean;
   OldHandler: TXErrorHandler;
 begin
@@ -474,61 +475,20 @@ begin
     Result := False;
     if (Image^.data = nil) or (Image^.bytes_per_line <= 0) then
       Exit;
-    if not AllocateFrame(Frame, W, H) then
-      Exit;
     Fast := (Image^.bits_per_pixel = 32) and (Image^.byte_order = 0) and
       (Image^.red_mask = $ff0000) and (Image^.green_mask = $00ff00) and
-      (Image^.blue_mask = $0000ff);
-    // Most desktop sessions capture at native resolution. Avoid millions
-    // of 64-bit scaling divisions on this common BGRA/X11 path.
-    if Fast and (W = M.Bounds.W) and (H = M.Bounds.H) and (Image^.bytes_per_line >= W * 4) then
+      (Image^.blue_mask = $0000ff) and (Image^.bytes_per_line >= M.Bounds.W * 4);
+    if Fast then
     begin
-      for Y := 0 to H - 1 do
-      begin
-        SrcLine := PByte(PtrUInt(Image^.data) + PtrUInt(Y) * PtrUInt(Image^.bytes_per_line));
-        DstLine := PByte(@Frame.RGB[Y * W * 3 + 1]);
-        for X := 0 to W - 1 do
-        begin
-          DstLine[0] := SrcLine[2];
-          DstLine[1] := SrcLine[1];
-          DstLine[2] := SrcLine[0];
-          Inc(SrcLine, 4);
-          Inc(DstLine, 3);
-        end;
-      end;
-    end
-    else if Fast and not FFastScaling and (Image^.bytes_per_line>=M.Bounds.W*4) then
-    begin
-      // Centre-aligned fixed-point bilinear filter over the mapped XImage.
-      for Y:=0 to H-1 do
-      begin
-        FY:=QWord(2*Y+1)*M.Bounds.H*32768 div H;
-        if FY>32768 then Dec(FY,32768) else FY:=0;
-        if FY>QWord(M.Bounds.H-1)*65536 then FY:=QWord(M.Bounds.H-1)*65536;
-        SY:=FY shr 16; SY1:=SY; if SY1<M.Bounds.H-1 then Inc(SY1); WY:=FY and 65535;
-        for X:=0 to W-1 do
-        begin
-          FX:=QWord(2*X+1)*M.Bounds.W*32768 div W;
-          if FX>32768 then Dec(FX,32768) else FX:=0;
-          if FX>QWord(M.Bounds.W-1)*65536 then FX:=QWord(M.Bounds.W-1)*65536;
-          SX:=FX shr 16; SX1:=SX; if SX1<M.Bounds.W-1 then Inc(SX1); WX:=FX and 65535;
-          P00:=PByte(Image^.data)+PtrUInt(SY)*Image^.bytes_per_line+SX*4;
-          P10:=PByte(Image^.data)+PtrUInt(SY)*Image^.bytes_per_line+SX1*4;
-          P01:=PByte(Image^.data)+PtrUInt(SY1)*Image^.bytes_per_line+SX*4;
-          P11:=PByte(Image^.data)+PtrUInt(SY1)*Image^.bytes_per_line+SX1*4;
-          At:=(Y*W+X)*3+1;
-          for C:=0 to 2 do
-          begin
-            U:=P00[2-C]*(65536-WX)+P10[2-C]*WX;
-            V:=P01[2-C]*(65536-WX)+P11[2-C]*WX;
-            Frame.RGB[At+C]:=AnsiChar((U*(65536-WY)+V*WY+$80000000) shr 32);
-          end;
-        end;
-      end;
+      // When scaling, only rows whose pixels changed are filtered again.
+      if not Converter.Convert(PByte(Image^.data), Image^.bytes_per_line, M.Bounds.W,
+        M.Bounds.H, W, H, FFastScaling, Frame) then
+        Exit;
     end
     else
     begin
-      if not PrepareScaleMap(M.Bounds.W, M.Bounds.H, W, H, ScaleMap) then
+      if not AllocateFrame(Frame, W, H) or
+         not PrepareScaleMap(M.Bounds.W, M.Bounds.H, W, H, ScaleMap) then
         Exit;
       for Y := 0 to H - 1 do
       begin
@@ -537,21 +497,10 @@ begin
         begin
           SX := ScaleMap.X[X];
           At := (Y * W + X) * 3 + 1;
-          if Fast then
-          begin
-            P := PByte(PtrUInt(Image^.data) + PtrUInt(SY) * PtrUInt(Image^.bytes_per_line) +
-              PtrUInt(SX) * 4);
-            Frame.RGB[At] := AnsiChar(P[2]);
-            Frame.RGB[At + 1] := AnsiChar(P[1]);
-            Frame.RGB[At + 2] := AnsiChar(P[0]);
-          end
-          else
-          begin
-            Pixel := ReadPixel(Image, SX, SY);
-            Frame.RGB[At] := AnsiChar(ExtractChannel(Pixel, Image^.red_mask));
-            Frame.RGB[At + 1] := AnsiChar(ExtractChannel(Pixel, Image^.green_mask));
-            Frame.RGB[At + 2] := AnsiChar(ExtractChannel(Pixel, Image^.blue_mask));
-          end;
+          Pixel := ReadPixel(Image, SX, SY);
+          Frame.RGB[At] := AnsiChar(ExtractChannel(Pixel, Image^.red_mask));
+          Frame.RGB[At + 1] := AnsiChar(ExtractChannel(Pixel, Image^.green_mask));
+          Frame.RGB[At + 2] := AnsiChar(ExtractChannel(Pixel, Image^.blue_mask));
         end;
       end;
     end;

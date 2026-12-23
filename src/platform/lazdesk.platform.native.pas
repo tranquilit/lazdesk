@@ -762,6 +762,8 @@ begin
     {$IFDEF DARWIN}
     // Upstream probe detects console/user transitions but does not prove that
     // the screen is unlocked. Report that limitation to the remote host.
+    FGuardDiagnostic := 'macOS does not expose the lock state; the host must check the ' +
+      'local session and confirm it (TLdSharing.VerifyDesktop)';
     State := FMac.MacSessionState(Id);
     if (State in [2, 3, 4]) or ((Id <> '') and (FSessionIdentity <> '') and
       (Id <> FSessionIdentity)) then

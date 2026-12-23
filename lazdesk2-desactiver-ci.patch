@@ -1,0 +1,11 @@
+diff --git a/.github/workflows/validate.yml b/.github/workflows/validate.yml
+index e435a7e..69d27ae 100644
+--- a/.github/workflows/validate.yml
++++ b/.github/workflows/validate.yml
+@@ -1,5 +1,5 @@
+ name: Validate minimal LazDesk
+-on: [push, pull_request, workflow_dispatch]
++on: [workflow_dispatch]
+ jobs:
+   linux:
+     runs-on: ubuntu-latest

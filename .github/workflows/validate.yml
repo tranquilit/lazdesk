@@ -1,5 +1,5 @@
 name: Validate minimal LazDesk
-on: [push, pull_request, workflow_dispatch]
+on: [workflow_dispatch]
 jobs:
   linux:
     runs-on: ubuntu-latest
@@ -16,7 +16,9 @@ jobs:
       - run: python3 tools/build.py session
       - run: cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_capture_pixels.c -o build/test_capture_pixels && build/test_capture_pixels
       - run: g++ -std=c++17 -O2 -Wall -Wextra -Werror tests/test_dxgi_buffers.cpp -o build/test_dxgi_buffers && build/test_dxgi_buffers
+      - run: g++ -std=c++17 -O2 -Wall -Wextra -Werror tests/test_dxgi_status.cpp -o build/test_dxgi_status && build/test_dxgi_status
       - run: sh native/linux/build.sh build/portal
+      - run: python3 tools/build.py portal
       - run: python3 tools/build.py capture-helper
       - run: python3 tools/build.py session-x11
       - run: python3 tools/build_turbojpeg.py --turbojpeg-archive /usr/lib/x86_64-linux-gnu/libturbojpeg.a

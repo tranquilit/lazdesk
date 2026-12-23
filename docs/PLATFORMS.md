@@ -21,7 +21,7 @@ The latter is **not required for X11**. Other optional native bridges use the
 build scripts in `native/windows`, `native/macos`, `native/codec`. Place the
 correct architecture's shared library beside the executable only when required
 by its adapter. The Wayland bridge
-requires ABI 2 and DXGI requires ABI 4. Rebuild the ScreenCaptureKit bridge
+requires ABI 3 and DXGI requires ABI 5. Rebuild the ScreenCaptureKit bridge
 for its new cancellable open/sample API. Rebuild all native bridges and the host
 together; do not mix older bridge binaries with the new Pascal adapters.
 No silent fallback to a different display is allowed. Monitor enumeration and

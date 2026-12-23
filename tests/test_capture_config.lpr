@@ -22,7 +22,7 @@ type
     function SetCaptureSize(MaxWidth,MaxHeight:Integer):TLdStatus;
     procedure Close;
   end;
-var Opened:TLdCaptureOptions;
+var Opened:TLdCaptureOptions; FailAcquisition:Boolean;
 constructor TSource.Create(const O:TLdCaptureOptions);
 begin inherited Create; W:=O.MaxWidth; H:=O.MaxHeight; Rev:=1; end;
 function TSource.Backend:string; begin Result:='test-native'; end;
@@ -33,7 +33,9 @@ function TSource.Next(out F:TLdFrame):TLdStatus;
 begin Inc(Seq); F:=NewFrame(W,H,pfRGB24,Seq,GetTickCount64); Result:=lsOk; end;
 function TSource.NextSample(out S:TLdCaptureSample):TLdStatus;
 begin
-  S:=Default(TLdCaptureSample); Result:=Next(S.Frame);
+  S:=Default(TLdCaptureSample);
+  if FailAcquisition then Exit(lsFailed);
+  Result:=Next(S.Frame);
   S.Layout:=SurfaceLayout(W,H); S.DesktopRevision:=Rev; S.SourceGeneration:=Rev;
   S.NativeSequence:=Seq; S.NativeDamageKnown:=True; S.NativeDamageCount:=2;
   SetLength(S.Sources,1); S.Sources[0].DisplayId:=123;
@@ -117,7 +119,19 @@ begin
     Require(S.SetNativeCaptureRate(20),'Native cadence update');
     C:=S.NativeCaptureOptions; Check(C.FPS=20,'FPS not persisted');
     Require(S.SetNativeCaptureRate(0),'Follow demand');
-    S.Stop;
+    // A short acquisition outage recovers, a persistent one is terminal.
+    FailAcquisition:=True; T:=GetTickCount64+700;
+    while GetTickCount64<T do
+    begin Check(S.Step in [lsOk,lsAgain],'Short outage ended sharing'); Sleep(5); end;
+    FailAcquisition:=False; Pump(S,64);
+    FailAcquisition:=True; T:=GetTickCount64;
+    while S.Status=lssRunning do
+    begin
+      S.Step; Sleep(5);
+      Check(GetTickCount64-T<9000,'Persistent outage never reported');
+    end;
+    Check((S.Status=lssFailed) and (GetTickCount64-T>=4000),'Unexpected outage result');
+    FailAcquisition:=False;
     Info:=S.CaptureInfo; Check(Info.Frame.Sequence=0,'Stopped metadata retained');
   finally S.Free; Sink:=nil; end;
   WriteLn('PASS: capture options, independent cadence, metadata, damage and resize');

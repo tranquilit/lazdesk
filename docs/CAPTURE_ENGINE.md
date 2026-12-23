@@ -24,6 +24,11 @@ finally
 end;
 ```
 
+On macOS this example is not sufficient: the system does not expose whether the
+screen is locked, so `Start` fails until the host checks the local session itself
+and confirms it. Assign `Sharing.VerifyDesktop` before `Start`; never return
+`True` without an actual check.
+
 The default native worker stays idle with no authorized video consumer or local
 preview. It acquires autonomously when needed, even if encoding/network delivery
 temporarily stalls. Default sharing selects the primary display at 15 FPS with
@@ -238,7 +243,7 @@ utilization; the 1 ms local clock limits scheduler precision.
 |---|---|---|
 | GDI | Instance-owned top-down BGR24 DIB, BitBlt or StretchBlt, HALFTONE/fast scaling, direct ROI, exact unchanged/damage | No producer damage/FPS metadata; layered-window policy unchanged |
 | DXGI | Per-output duplication, nonblocking AcquireNextFrame, cached pixels, dirty/move damage, QPC presentation timestamp, protected-content mask, guarded restart and explicit unsupported-only acquisition fallback, ROI-only staging copy with rotation, smooth/fast scaling, per-output counters | OS duplicates the entire selected output but copies only ROI to CPU; native cursor composition cannot be guaranteed or removed; HDR/10-bit and texture handoff are not implemented |
-| X11 | Independent caches, MIT-SHM with XGetSubImage fallback, source ROI, XDamage/XFixes hint, bounded 200 ms full acquisition fallback, exact damage, XRandR-triggered topology recheck, fast/filtered scaling on common 32-bit RGB visual, nearest on uncommon visuals | XDamage is not exact delta metadata; topology polling remains |
+| X11 | Independent caches, exact changed-row filtering (scaling retains one additional source-sized buffer), MIT-SHM with XGetSubImage fallback, source ROI, XDamage/XFixes hint, bounded 200 ms full acquisition fallback, exact damage, XRandR-triggered topology recheck, fast/filtered scaling on common 32-bit RGB visual, nearest on uncommon visuals | XDamage is not exact delta metadata; topology polling remains |
 | Wayland | Portal consent + separate PipeWire streams, same-consent group up to four, active/pause, newest buffer, format/crop geometry revision, logical ROI clipped inward, SPA PTS, negotiated FPS and conversion ceiling, filtered/fast CPU scaling, cursor metadata on a single stream, advisory VideoDamage and per-stream counters | Compositor owns source selection and native cadence. Explicit mode may be refused. Cursor bitmap formats bounded to BGRA/RGBA, composite uses embedded or hidden |
 | macOS | ScreenCaptureKit 12.3+, per-instance SCStream, source native size/output bounds, sourceRect, show/hide cursor, native sample PTS, latest buffer, minimumFrameInterval via updateConfiguration, blank/suspended gating, dirty-rect count | Local Screen Recording permission; incomplete session guard needs verified host attestation. OS-controlled scaling, no public separate cursor shape implementation. Window filters and live topology migration not included |
 
@@ -259,8 +264,12 @@ and delivery. A revoked or suspended sample cannot be republished. The owner
 clears downstream retained samples, transports, preview and peers; pixels
 already handed to an authorized consumer cannot be recalled.
 
-No fallback from a native denial, protected content or ambiguous runtime DXGI
-failure to GDI. A missing/incompatible optional bridge may select GDI only in
+In auto mode, GDI replaces DXGI, after a new guard check, when DXGI cannot open
+the output at all: no matching output, no usable D3D11 device, too many
+duplications or an unsupported format. No fallback from a native denial,
+protected content or ambiguous runtime DXGI failure to GDI. TLdSharing tolerates
+up to five seconds of consecutive native acquisition failures before stopping;
+a denial or revocation always stops immediately. A missing/incompatible optional bridge may select GDI only in
 auto mode. No fallback from Wayland to XWayland/X11 or from SCK to another
 screen-grabbing API. Never bypass logind or TCC. Keep executable and native
 bridge install directories trusted.
@@ -299,6 +308,9 @@ prevents an ordinary helper crash from killing the host.
 
 ## Build and qualification
 
+`build.py test` compiles the native adapters of the host platform first.
+`build.py portal` (Linux) checks the portal cadence with simulated buffers.
+
 Rebuild Pascal host, helper and native bridges together: DXGI ABI **5**,
 portal ABI **3**, matching ScreenCaptureKit configured open/rate/sample/damage
 exports. The wire format is unchanged.
@@ -308,7 +320,8 @@ python tools/check_sources.py
 python -m unittest discover -s tests -p 'test_*.py'
 python tools/build.py test
 python tools/build.py session
-python tools/build.py capture-helper
+python tools/build.py native
+python tools/build.py portal
 cc -std=c11 -O2 -Wall -Wextra -Werror tests/test_capture_pixels.c -o test_capture_pixels
 ./test_capture_pixels
 g++ -std=c++17 -O2 -Wall -Wextra -Werror tests/test_dxgi_buffers.cpp -o test_dxgi_buffers

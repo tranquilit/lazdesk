@@ -8,6 +8,7 @@
 #include <dxgi1_2.h>
 #include <wrl/client.h>
 #include "kvm_dxgi_buffers.h"
+#include "kvm_dxgi_status.h"
 #include <cstring>
 #include <algorithm>
 #include <memory>
@@ -109,7 +110,7 @@ static int open_output(uintptr_t monitor, void **out, char *error, int cap)
   if (!create_factory || !create_device)
   {
     message(error, cap, "DXGI or D3D11 unavailable");
-    return -1;
+    return -3;
   }
 #endif
   if (!kvm_dxgi_desktop_available())
@@ -122,13 +123,14 @@ static int open_output(uintptr_t monitor, void **out, char *error, int cap)
     return -1;
   HRESULT hr = S_OK;
   bool found = false;
+  DxgiStage stage = DxgiStage::find_output;
   ComPtr<IDXGIFactory1> factory;
   hr = CreateDXGIFactory1(IID_PPV_ARGS(&factory));
   if (FAILED(hr))
   {
     delete c;
     message(error, cap, "CreateDXGIFactory1", hr);
-    return -1;
+    return kvm_dxgi_open_status((uint32_t)hr, DxgiStage::create_device);
   }
   HMONITOR selected = reinterpret_cast<HMONITOR>(monitor);
   if (!selected)
@@ -158,11 +160,13 @@ static int open_output(uintptr_t monitor, void **out, char *error, int cap)
       hr = output.As(&output1);
       if (FAILED(hr))
         break;
+      stage = DxgiStage::create_device;
       hr = D3D11CreateDevice(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr,
                              D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION,
                              &c->device, nullptr, &c->context);
       if (FAILED(hr))
         break;
+      stage = DxgiStage::duplicate;
       hr = output1->DuplicateOutput(c->device.Get(), &c->duplication);
       if (FAILED(hr))
         break;
@@ -176,7 +180,7 @@ static int open_output(uintptr_t monitor, void **out, char *error, int cap)
   {
     message(error, cap, "Desktop duplication unavailable for selected monitor", hr);
     delete c;
-    return hr == E_ACCESSDENIED ? -4 : (hr == E_NOINTERFACE || hr == DXGI_ERROR_UNSUPPORTED) ? -3 : -1;
+    return kvm_dxgi_open_status((uint32_t)hr, stage);
   }
   const auto &d = c->description;
   if (!kvm_dimensions(d.ModeDesc.Width, d.ModeDesc.Height) ||
@@ -184,7 +188,7 @@ static int open_output(uintptr_t monitor, void **out, char *error, int cap)
   {
     message(error, cap, "Unsupported DXGI desktop dimensions/format");
     delete c;
-    return -1;
+    return -3;
   }
   D3D11_TEXTURE2D_DESC td{};
   td.Width = d.ModeDesc.Width;

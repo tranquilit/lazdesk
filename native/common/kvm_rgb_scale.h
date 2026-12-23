@@ -5,6 +5,7 @@
  */
 #ifndef KVM_RGB_SCALE_H
 #define KVM_RGB_SCALE_H
+#include <stddef.h>
 #include "kvm_pixels.h"
 
 /* Sample source-pixel CENTRES, using 16.16 fixed point and edge clamping.
@@ -19,30 +20,43 @@ static inline uint64_t kvm_rgb_sample_coord(uint32_t index, uint32_t src_length,
   return fixed > last ? last : fixed;
 }
 
-/* Map a pixel in the ROTATED view to the actual unrotated DXGI surface. */
-static inline const uint8_t *kvm_rgb_rotated_pixel(const uint8_t *src, uint32_t stride, uint32_t sw,
-                                                   uint32_t sh, unsigned rotation, uint32_t x,
-                                                   uint32_t y)
+/* Exact incremental form of kvm_rgb_sample_coord(), without a division per
+ * pixel. */
+typedef struct { uint64_t at, rest, step, step_rest, last; uint32_t length; } KvmRgbAxis;
+static inline KvmRgbAxis kvm_rgb_axis(uint32_t src_length, uint32_t dst_length)
 {
-  uint32_t sx = x, sy = y;
-  switch (rotation)
+  const uint64_t first = (uint64_t)src_length * 32768u, step = (uint64_t)src_length * 65536u;
+  KvmRgbAxis a;
+  a.at = first / dst_length;
+  a.rest = first % dst_length;
+  a.step = step / dst_length;
+  a.step_rest = step % dst_length;
+  a.last = ((uint64_t)(src_length - 1u)) << 16;
+  a.length = dst_length;
+  return a;
+}
+static inline uint64_t kvm_rgb_axis_next(KvmRgbAxis *a)
+{
+  const uint64_t value = a->at <= 32768u ? 0 : a->at - 32768u;
+  a->at += a->step;
+  a->rest += a->step_rest;
+  if (a->rest >= a->length)
   {
-  case 1:
-    sx = y;
-    sy = sh - 1u - x;
-    break;
-  case 2:
-    sx = sw - 1u - x;
-    sy = sh - 1u - y;
-    break;
-  case 3:
-    sx = sw - 1u - y;
-    sy = x;
-    break;
-  default:
-    break;
+    a->rest -= a->length;
+    ++a->at;
   }
-  return src + (size_t)sy * stride + (size_t)sx * 4u;
+  return value > a->last ? a->last : value;
+}
+
+/* Blend with four weights whose sum is exactly 65536 (8 bits per axis). */
+static inline void kvm_rgb_blend(uint8_t *out, const uint8_t *p00, const uint8_t *p10,
+                                 const uint8_t *p01, const uint8_t *p11, uint32_t wx, uint32_t wy,
+                                 unsigned red, unsigned blue)
+{
+  const uint32_t d = wx * wy, b = (wx << 8) - d, c = (wy << 8) - d, a = 65536u - b - c - d;
+  out[0] = (uint8_t)((p00[red] * a + p10[red] * b + p01[red] * c + p11[red] * d + 32768u) >> 16);
+  out[1] = (uint8_t)((p00[1] * a + p10[1] * b + p01[1] * c + p11[1] * d + 32768u) >> 16);
+  out[2] = (uint8_t)((p00[blue] * a + p10[blue] * b + p01[blue] * c + p11[blue] * d + 32768u) >> 16);
 }
 
 /* Bilinear downscaling: smoother text / diagonal edges than nearest-neighbour
@@ -58,28 +72,30 @@ static inline int kvm_rgb_bilinear_bgra(const uint8_t *src, size_t src_size, uin
       (uint64_t)(sh - 1u) * stride + (uint64_t)sw * 4u > src_size ||
       (uint64_t)dw * dh * 3u > dst_capacity)
     return 0;
+  /* Position in the ROTATED view = origin + x * across + y * down. */
+  const ptrdiff_t line = (ptrdiff_t)stride;
+  const ptrdiff_t bottom = (ptrdiff_t)(sh - 1u) * line, right = (ptrdiff_t)(sw - 1u) * 4;
+  const ptrdiff_t origin = rotation == 1 ? bottom : rotation == 2 ? bottom + right
+                         : rotation == 3 ? right : 0;
+  const ptrdiff_t across = rotation == 1 ? -line : rotation == 2 ? -4 : rotation == 3 ? line : 4;
+  const ptrdiff_t down = rotation == 1 ? 4 : rotation == 2 ? -line : rotation == 3 ? -4 : line;
+  KvmRgbAxis vertical = kvm_rgb_axis(rh, dh);
   for (y = 0; y < dh; ++y)
   {
-    const uint64_t fy = kvm_rgb_sample_coord(y, rh, dh);
+    const uint64_t fy = kvm_rgb_axis_next(&vertical);
     const uint32_t y0 = (uint32_t)(fy >> 16), y1 = (y0 + 1u < rh) ? y0 + 1u : y0;
-    const uint64_t wy = fy & 65535u;
+    const uint32_t wy = (uint32_t)(fy & 65535u) >> 8;
+    const uint8_t *row0 = src + origin + (ptrdiff_t)y0 * down;
+    const uint8_t *row1 = src + origin + (ptrdiff_t)y1 * down;
+    KvmRgbAxis horizontal = kvm_rgb_axis(rw, dw);
     for (x = 0; x < dw; ++x)
     {
-      const uint64_t fx = kvm_rgb_sample_coord(x, rw, dw);
+      const uint64_t fx = kvm_rgb_axis_next(&horizontal);
       const uint32_t x0 = (uint32_t)(fx >> 16), x1 = (x0 + 1u < rw) ? x0 + 1u : x0;
-      const uint64_t wx = fx & 65535u;
-      const uint8_t *p00 = kvm_rgb_rotated_pixel(src, stride, sw, sh, rotation, x0, y0);
-      const uint8_t *p10 = kvm_rgb_rotated_pixel(src, stride, sw, sh, rotation, x1, y0);
-      const uint8_t *p01 = kvm_rgb_rotated_pixel(src, stride, sw, sh, rotation, x0, y1);
-      const uint8_t *p11 = kvm_rgb_rotated_pixel(src, stride, sw, sh, rotation, x1, y1);
-      uint8_t *out = dst + ((size_t)y * dw + x) * 3u;
-      for (unsigned channel = 0; channel < 3u; ++channel)
-      {
-        unsigned in = channel == 0 ? 2u : (channel == 2 ? 0u : 1u);
-        uint64_t upper = (uint64_t)p00[in] * (65536u - wx) + (uint64_t)p10[in] * wx;
-        uint64_t lower = (uint64_t)p01[in] * (65536u - wx) + (uint64_t)p11[in] * wx;
-        out[channel] = (uint8_t)((upper * (65536u - wy) + lower * wy + 0x80000000ULL) >> 32);
-      }
+      const ptrdiff_t left = (ptrdiff_t)x0 * across, next = (ptrdiff_t)x1 * across;
+      kvm_rgb_blend(dst, row0 + left, row0 + next, row1 + left, row1 + next,
+                    (uint32_t)(fx & 65535u) >> 8, wy, 2, 0);
+      dst += 3;
     }
   }
   return 1;
@@ -90,17 +106,18 @@ static inline int kvm_rgb_bilinear_rgb24(const uint8_t *src,size_t srcsize,uint3
 {
   if (!src || !dst || !kvm_dimensions(sw,sh) || !kvm_dimensions(dw,dh) ||
       (uint64_t)sw*sh*3>srcsize || (uint64_t)dw*dh*3>cap) return 0;
+  KvmRgbAxis vertical = kvm_rgb_axis(sh, dh);
   for (uint32_t y=0;y<dh;++y) {
-    uint64_t fy=kvm_rgb_sample_coord(y,sh,dh), wy=fy&65535u;
-    uint32_t y0=fy>>16,y1=y0+1<sh?y0+1:y0;
+    const uint64_t fy=kvm_rgb_axis_next(&vertical);
+    const uint32_t y0=(uint32_t)(fy>>16), y1=y0+1<sh?y0+1:y0;
+    const uint8_t *row0=src+(size_t)y0*sw*3, *row1=src+(size_t)y1*sw*3;
+    KvmRgbAxis horizontal = kvm_rgb_axis(sw, dw);
     for (uint32_t x=0;x<dw;++x) {
-      uint64_t fx=kvm_rgb_sample_coord(x,sw,dw), wx=fx&65535u;
-      uint32_t x0=fx>>16,x1=x0+1<sw?x0+1:x0;
-      for (unsigned c=0;c<3;++c) {
-        uint64_t a=src[((size_t)y0*sw+x0)*3+c]*(65536u-wx)+src[((size_t)y0*sw+x1)*3+c]*wx;
-        uint64_t b=src[((size_t)y1*sw+x0)*3+c]*(65536u-wx)+src[((size_t)y1*sw+x1)*3+c]*wx;
-        dst[((size_t)y*dw+x)*3+c]=(uint8_t)((a*(65536u-wy)+b*wy+0x80000000ULL)>>32);
-      }
+      const uint64_t fx=kvm_rgb_axis_next(&horizontal);
+      const size_t x0=(size_t)(fx>>16)*3, x1=(fx>>16)+1<sw?x0+3:x0;
+      kvm_rgb_blend(dst,row0+x0,row0+x1,row1+x0,row1+x1,(uint32_t)(fx&65535u)>>8,
+                    (uint32_t)(fy&65535u)>>8,0,2);
+      dst+=3;
     }
   }
   return 1;
