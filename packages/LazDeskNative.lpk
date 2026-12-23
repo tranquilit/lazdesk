@@ -21,6 +21,26 @@
         <UnitName Value="lazdesk.platform.native" />
       </Item>
       <Item>
+        <Filename Value="../src/platform/lazdesk.platform.backend.pas" />
+        <UnitName Value="lazdesk.platform.backend" />
+      </Item>
+      <Item>
+        <Filename Value="../src/platform/lazdesk.platform.capture.pas" />
+        <UnitName Value="lazdesk.platform.capture" />
+      </Item>
+      <Item>
+        <Filename Value="../src/platform/lazdesk.platform.guard.pas" />
+        <UnitName Value="lazdesk.platform.guard" />
+      </Item>
+      <Item>
+        <Filename Value="../src/platform/lazdesk.platform.input.pas" />
+        <UnitName Value="lazdesk.platform.input" />
+      </Item>
+      <Item>
+        <Filename Value="../src/platform/lazdesk.platform.services.pas" />
+        <UnitName Value="lazdesk.platform.services" />
+      </Item>
+      <Item>
         <Filename Value="../src/platform/host/kvm_session_linux.pas" />
         <UnitName Value="kvm_session_linux" />
       </Item>

@@ -5,12 +5,13 @@ unit kvm_inject_x11;
 
 interface
 
+uses
+  kvm_geometry;
+
 /// Check the availability of the X11 input backend.
 function CheckX11Control(out Reason: string): Boolean;
-/// Read the pointer position normalized to the supplied X11 bounds.
-function GetCursorNormalized(out NX, NY: Word): Boolean;
 /// Inject a pointer action through the X11 backend.
-procedure InjectMouse(Action, Button: Byte; NX, NY: Word);
+procedure InjectMouse(Action, Button: Byte; NX, NY: Word; const Bounds: TKvmBounds);
 /// Inject a Unicode code point using the X11 keyboard mapping.
 procedure InjectText(CodePoint: Cardinal);
 /// Inject a virtual-key transition through the X11 backend.
@@ -25,8 +26,6 @@ uses
   ctypes,
   kvm_x11_api,
   kvm_x11_session,
-  kvm_monitors,
-  kvm_geometry,
   kvm_keysym;
 
 var
@@ -57,45 +56,18 @@ begin
   end;
 end;
 
-function GetCursorNormalized(out NX, NY: Word): Boolean;
-var
-  D: Pointer;
-  Scr, RX, RY, WX, WY: CInt;
-  Root, Child: CULong;
-  Mask: CUInt;
-  M: TKvmMonitor;
-begin
-  NX := 0;
-  NY := 0;
-  Result := False;
-  M := CaptureMonitor;
-  D := LockX11;
-  try
-    if D = nil then
-      Exit;
-    Scr := XDefaultScreen(D);
-    if XQueryPointer(D, XRootWindow(D, Scr), Root, Child, RX, RY, WX, WY, Mask) = 0 then
-      Exit;
-    Result := NormalizePoint(M.Bounds, RX, RY, NX, NY);
-  finally
-    UnlockX11;
-  end;
-end;
-
-procedure InjectMouse(Action, Button: Byte; NX, NY: Word);
+procedure InjectMouse(Action, Button: Byte; NX, NY: Word; const Bounds: TKvmBounds);
 var
   D: Pointer;
   Screen, X, Y: Integer;
   XB: CUInt;
-  M: TKvmMonitor;
 begin
-  M := CaptureMonitor;
   D := LockX11;
   try
     if D = nil then
       raise Exception.Create('X11 inaccessible');
     Screen := XDefaultScreen(D);
-    if DenormalizePoint(M.Bounds, NX, NY, X, Y) then
+    if DenormalizePoint(Bounds, NX, NY, X, Y) then
     begin
       if XTestFakeMotionEvent(D, Screen, X, Y, 0) = 0 then
         raise Exception.Create('XTest pointer movement rejected');

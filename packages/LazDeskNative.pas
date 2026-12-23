@@ -4,6 +4,11 @@ unit LazDeskNative;
 interface
 uses
   lazdesk.platform.native,
+  lazdesk.platform.backend,
+  lazdesk.platform.capture,
+  lazdesk.platform.guard,
+  lazdesk.platform.input,
+  lazdesk.platform.services,
   kvm_session_linux,
   kvm_capture_isolated;
 implementation

@@ -5,12 +5,13 @@ unit kvm_inject_mac;
 
 interface
 
+uses
+  kvm_geometry;
+
 /// Check whether the macOS accessibility permission allows native control.
 function CheckMacControl(out Reason: string): Boolean;
-/// Read the native cursor position normalized to the specified desktop bounds.
-function GetCursorNormalized(out NX, NY: Word): Boolean;
 /// Translate and post a macOS pointer action.
-procedure InjectMouse(Action, Button: Byte; NX, NY: Word);
+procedure InjectMouse(Action, Button: Byte; NX, NY: Word; const Bounds: TKvmBounds);
 /// Post a Unicode text input operation through the macOS backend.
 procedure InjectText(CodePoint: Cardinal);
 /// Translate and post a virtual-key transition through Quartz.
@@ -23,8 +24,6 @@ implementation
 uses
   SysUtils,
   kvm_quartz_api,
-  kvm_monitors,
-  kvm_geometry,
   kvm_mouse_state;
 
 var
@@ -298,39 +297,16 @@ begin
     Result := Result or $100000;
 end;
 
-function GetCursorNormalized(out NX, NY: Word): Boolean;
-var
-  E: Pointer;
-  P: TCGPoint;
-  M: TKvmMonitor;
-begin
-  NX := 0;
-  NY := 0;
-  Result := False;
-  E := CGEventCreate(nil);
-  if E = nil then
-    Exit;
-  try
-    P := CGEventGetLocation(E);
-  finally
-    CFRelease(E);
-  end;
-  M := CaptureMonitor;
-  Result := NormalizePoint(M.Bounds, Round(P.X), Round(P.Y), NX, NY);
-end;
-
-procedure InjectMouse(Action, Button: Byte; NX, NY: Word);
+procedure InjectMouse(Action, Button: Byte; NX, NY: Word; const Bounds: TKvmBounds);
 var
   EventType, CGButton: Cardinal;
   Position: TCGPoint;
   X, Y: Integer;
-  M: TKvmMonitor;
   E: Pointer;
 begin
   if not AXIsProcessTrusted then
     raise Exception.Create('Accessibility permission required');
-  M := CaptureMonitor;
-  if not DenormalizePoint(M.Bounds, NX, NY, X, Y) then
+  if not DenormalizePoint(Bounds, NX, NY, X, Y) then
   begin
     if Action <> 2 then
       raise Exception.Create('Monitor geometry unavailable');

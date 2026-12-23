@@ -11,7 +11,8 @@ UNIT_PATHS = {p.stem: p for base in ('src','extensions') for p in (ROOT / base).
 NETWORK = ['security.mormot','transport.websocket','transport.direct','transport.embedded',
            'tunnel.websocket','tunnel.relay']
 LCL = ['renderer.lcl','renderer.windows','viewer.lcl']
-NATIVE = ['platform.native']
+NATIVE = ['platform.native','platform.backend','platform.capture','platform.guard',
+          'platform.input','platform.services']
 EXT = ['recording','codec.h264']
 CORE = sorted(n[8:] for n in UNIT_PATHS if n.startswith('lazdesk.') and
               n[8:] not in NETWORK+LCL+NATIVE+EXT+['full'])

@@ -24,18 +24,6 @@ type
 
 /// Enumerate the monitors available to the platform backend.
 function EnumerateMonitors: TKvmMonitors;
-/// Select a monitor by index and return a diagnostic on failure.
-function ConfigureMonitor(Index: Integer; out ErrorText: string): Boolean;
-/// Refresh the selected capture geometry from the current monitor topology.
-function RefreshMonitor: Boolean;
-/// Return the currently configured capture monitor descriptor.
-function CaptureMonitor: TKvmMonitor;
-/// Return the monitor count for the configured capture surface.
-function CaptureDesktopMonitorCount: Integer;
-/// Build the textual description of the current capture layout.
-function CaptureMonitorLayoutText: string;
-/// Write the available monitor descriptors to the console.
-procedure PrintMonitors;
 
 implementation
 
@@ -51,12 +39,7 @@ uses
   {$IFDEF DARWIN}
   kvm_quartz_api;
   {$ENDIF}
-var
-  Guard: TRTLCriticalSection;
-  Selected: TKvmMonitor;
-  SelectionIndex: Integer = 0;
-  SelectedID: QWord = 0;
-  LastPoll: QWord = 0;
+
   {$IFDEF WINDOWS}
 type
   TKvmMonitorInfo = record
@@ -243,160 +226,4 @@ begin
   {$ENDIF}
 end;
 
-function ConfigureMonitor(Index: Integer; out ErrorText: string): Boolean;
-var
-  A: TKvmMonitors;
-begin
-  ErrorText := '';
-  A := EnumerateMonitors;
-  Result := (Index >= 0) and (Index < Length(A));
-  if Result then
-    Result := BoundsValid(A[Index].Bounds);
-  if not Result then
-  begin
-    ErrorText := 'Monitor not found. Use --list-monitors.';
-    Exit;
-  end;
-  EnterCriticalSection(Guard);
-  try
-    Selected := A[Index];
-    SelectionIndex := Index;
-    SelectedID := Selected.NativeID;
-    LastPoll := GetTickCount64;
-  finally
-    LeaveCriticalSection(Guard);
-  end;
-end;
-
-function CaptureMonitor: TKvmMonitor;
-begin
-  EnterCriticalSection(Guard);
-  try
-    Result := Selected;
-  finally
-    LeaveCriticalSection(Guard);
-  end;
-end;
-
-function CaptureDesktopMonitorCount: Integer;
-var
-  A: TKvmMonitors;
-  Index: Integer;
-begin
-  // A physical monitor selection always represents one remote display.
-  // Monitor 0 is the virtual desktop on Windows/X11 and may span several
-  // physical outputs. macOS monitor 0 is the primary display, not a virtual
-  // desktop, so keep it at one there.
-  EnterCriticalSection(Guard);
-  try
-    Index := SelectionIndex;
-  finally
-    LeaveCriticalSection(Guard);
-  end;
-  if Index <> 0 then
-    Exit(1);
-  {$IFDEF DARWIN}
-  Exit(1);
-  {$ELSE}
-  A := EnumerateMonitors;
-  Result := Length(A) - 1;  // entry 0 is the virtual desktop
-  if Result < 1 then
-    Result := 1;
-  {$ENDIF}
-end;
-
-function CaptureMonitorLayoutText: string;
-var
-  A: TKvmMonitors;
-  Current: TKvmMonitor;
-  Index, I, X, Y: Integer;
-begin
-  // Coordinates are relative to the captured framebuffer before optional video
-  // scaling. The client scales them to the actual decoded surface dimensions.
-  EnterCriticalSection(Guard);
-  try
-    Index := SelectionIndex;
-    Current := Selected;
-  finally
-    LeaveCriticalSection(Guard);
-  end;
-  if not BoundsValid(Current.Bounds) then
-    Exit('MONITOR_LAYOUT 0 0 0');
-  if Index <> 0 then
-    Exit(Format('MONITOR_LAYOUT 1 %d %d 0 0 %d %d', [Current.Bounds.W, Current.Bounds.H,
-      Current.Bounds.W, Current.Bounds.H]));
-  {$IFDEF DARWIN}
-  Exit(Format('MONITOR_LAYOUT 1 %d %d 0 0 %d %d', [Current.Bounds.W, Current.Bounds.H,
-    Current.Bounds.W, Current.Bounds.H]));
-  {$ELSE}
-  A := EnumerateMonitors;
-  if Length(A) <= 1 then
-    Exit(Format('MONITOR_LAYOUT 1 %d %d 0 0 %d %d', [Current.Bounds.W, Current.Bounds.H,
-      Current.Bounds.W, Current.Bounds.H]));
-  Result := Format('MONITOR_LAYOUT %d %d %d', [Length(A) - 1, Current.Bounds.W, Current.Bounds.H]);
-  for I := 1 to High(A) do
-  begin
-    X := A[I].Bounds.X - Current.Bounds.X;
-    Y := A[I].Bounds.Y - Current.Bounds.Y;
-    Result := Result + Format(' %d %d %d %d', [X, Y, A[I].Bounds.W, A[I].Bounds.H]);
-  end;
-  {$ENDIF}
-end;
-
-function RefreshMonitor: Boolean;
-var
-  A: TKvmMonitors;
-  I, Found: Integer;
-  Current: TKvmMonitor;
-begin
-  if GetTickCount64 - LastPoll < 1000 then
-  begin
-    Current := CaptureMonitor;
-    Exit(BoundsValid(Current.Bounds));
-  end;
-  A := EnumerateMonitors;
-  Found := -1;
-  if (SelectionIndex = 0) and (Length(A) > 0) then
-    Found := 0
-  else
-    for I := 1 to High(A) do
-      if A[I].NativeID = SelectedID then
-      begin
-        Found := I;
-        Break;
-      end;
-  EnterCriticalSection(Guard);
-  try
-    if Found >= 0 then
-      Selected := A[Found]
-    else
-    begin
-      Selected.Bounds.W := 0;
-      Selected.Bounds.H := 0;
-    end;
-    LastPoll := GetTickCount64;
-    Result := BoundsValid(Selected.Bounds);
-  finally
-    LeaveCriticalSection(Guard);
-  end;
-end;
-
-procedure PrintMonitors;
-var
-  A: TKvmMonitors;
-  I: Integer;
-begin
-  A := EnumerateMonitors;
-  if Length(A) = 0 then
-    WriteLn('No monitors available.');
-  for I := 0 to High(A) do
-    WriteLn(I, ': ', A[I].Name, ' ', A[I].PixelW, 'x', A[I].PixelH, ' origine ', A[I].Bounds.X,
-      ',', A[I].Bounds.Y);
-end;
-
-initialization
-  InitCriticalSection(Guard);
-
-finalization
-  DoneCriticalSection(Guard);
 end.
