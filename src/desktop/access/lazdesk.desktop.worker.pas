@@ -51,16 +51,13 @@ type
   /// Independent view-only sources. The owner configures/removes the engine
   // and consumes samples on one thread; each native worker acquires autonomously.
   TLdCaptureEngineSource = record
-      Capture: ILdCapture;
-      Drive: ILdCaptureDrive;
-      Size: ILdCaptureSize;
-      Poll: ILdDesktopPoll;
-      Samples: ILdCaptureSample;
-      Metrics: ILdDesktopWorkerMetrics;
-      Rate: Integer;
-      Attested: Boolean;
-      LastPublishUs: QWord;
-    end;
+    Source: TLdCaptureFeatures;
+    Metrics: ILdDesktopWorkerMetrics;
+    Rate: Integer;
+    Attested: Boolean;
+    LastPublishUs: QWord;
+  end;
+
   TLdCaptureEngine = class
   private
     fSources: array of TLdCaptureEngineSource;
@@ -148,16 +145,14 @@ begin
         raise ELazDesk.Create('Engine sources must be view-only, use engine revocation and valid FPS');
       O.Revocation := fRevocation;
       OpenDesktopServices(O, False, Services);
-      fSources[I].Capture := Services.Capture;
-      if not Supports(Services.Capture, ILdCaptureDrive, fSources[I].Drive) or
-         not Supports(Services.Capture, ILdCaptureSample, fSources[I].Samples) or
-         not Supports(Services.Capture, ILdDesktopPoll, fSources[I].Poll) then
-        raise ELazDesk.Create('Source does not support autonomous guarded capture');
-      Supports(Services.Capture, ILdCaptureSize, fSources[I].Size);
+      fSources[I].Source := QueryCaptureFeatures(Services.Capture);
+      with fSources[I].Source do
+        if (Drive = nil) or (Samples = nil) or (Poll = nil) then
+          raise ELazDesk.Create('Source does not support autonomous guarded capture');
       Supports(Services.Capture, ILdDesktopWorkerMetrics, fSources[I].Metrics);
       fSources[I].Attested := O.AllowUnverifiedGuard;
       fSources[I].Rate := O.FPS;
-      fSources[I].Drive.SetCaptureRate(O.FPS);
+      fSources[I].Source.Drive.SetCaptureRate(O.FPS);
       Services := Default(TLdDesktopServices);
     end;
   except
@@ -170,7 +165,7 @@ procedure TLdCaptureEngine.Pause;
 var I: Integer;
 begin
   fPaused := True;
-  for I := 0 to High(fSources) do fSources[I].Drive.SetCaptureRate(0);
+  for I := 0 to High(fSources) do fSources[I].Source.Drive.SetCaptureRate(0);
 end;
 
 procedure TLdCaptureEngine.Resume;
@@ -180,7 +175,7 @@ begin
   for I := 0 to High(fSources) do
   begin
     fSources[I].LastPublishUs := 0;
-    fSources[I].Drive.SetCaptureRate(fSources[I].Rate);
+    fSources[I].Source.Drive.SetCaptureRate(fSources[I].Rate);
   end;
   fPaused := False;
 end;
@@ -192,7 +187,7 @@ begin
   fClosed := True;
   if fRevocation <> nil then fRevocation.Revoke('Capture engine closed');
   for I := 0 to High(fSources) do
-    if fSources[I].Capture <> nil then fSources[I].Capture.Close;
+    if fSources[I].Source.Capture <> nil then fSources[I].Source.Capture.Close;
   SetLength(fSources, 0);
 end;
 
@@ -201,7 +196,7 @@ begin
   if fClosed then Exit(lsClosed);
   if not ValidIndex(Index) or (FPS < 1) or (FPS > 60) then Exit(lsInvalid);
   fSources[Index].Rate := FPS;
-  if not fPaused then fSources[Index].Drive.SetCaptureRate(FPS);
+  if not fPaused then fSources[Index].Source.Drive.SetCaptureRate(FPS);
   Result := lsOk;
 end;
 
@@ -209,8 +204,8 @@ function TLdCaptureEngine.SetSize(Index, MaxWidth, MaxHeight: Integer): TLdStatu
 begin
   if fClosed then Exit(lsClosed);
   if not ValidIndex(Index) then Exit(lsInvalid);
-  if fSources[Index].Size = nil then Exit(lsUnsupported);
-  Result := fSources[Index].Size.SetCaptureSize(MaxWidth, MaxHeight);
+  if fSources[Index].Source.Size = nil then Exit(lsUnsupported);
+  Result := fSources[Index].Source.Size.SetCaptureSize(MaxWidth, MaxHeight);
 end;
 
 function TLdCaptureEngine.TryGetLatest(Index, PublishFPS: Integer; out Sample: TLdCaptureSample): TLdStatus;
@@ -222,15 +217,15 @@ begin
   if fClosed then Exit(lsClosed);
   if fRevocation.Revoked(Reason) then Exit(lsDenied);
   if not ValidIndex(Index) or (PublishFPS < 1) or (PublishFPS > 60) then Exit(lsInvalid);
-  Result := fSources[Index].Poll.PollAccess;
+  Result := fSources[Index].Source.Poll.PollAccess;
   if (Result <> lsOk) and not (fSources[Index].Attested and (Result = lsUnsupported)) then Exit;
   if fPaused then Exit(lsSuspended);
   NowUs := GetTickCount64 * 1000;
   if (fSources[Index].LastPublishUs <> 0) and
      (NowUs - fSources[Index].LastPublishUs < QWord((1000000+PublishFPS-1) div PublishFPS)) then Exit(lsAgain);
-  Result := fSources[Index].Samples.NextSample(Sample);
+  Result := fSources[Index].Source.Samples.NextSample(Sample);
   if Result <> lsOk then Exit;
-  if not fSources[Index].Poll.IsCurrent or fRevocation.Revoked(Reason) then
+  if not fSources[Index].Source.Poll.IsCurrent or fRevocation.Revoked(Reason) then
   begin
     Sample := Default(TLdCaptureSample);
     if fRevocation.Revoked(Reason) then Exit(lsDenied);
@@ -251,7 +246,7 @@ begin
   Value := Default(TLdDesktopWorkerStats);
   if fClosed then Exit(lsClosed);
   if not ValidIndex(Index) then Exit(lsInvalid);
-  Backend := fSources[Index].Capture.Backend;
+  Backend := fSources[Index].Source.Capture.Backend;
   if fSources[Index].Metrics = nil then Exit(lsUnsupported);
   Value := fSources[Index].Metrics.WorkerStats;
   Result := lsOk;
@@ -293,16 +288,7 @@ type
   TLdDesktopCaptureResult = record
     Status: TLdStatus;
     Revision: QWord;
-    SourceGeneration, NativeSequence, NativeTimeNs, PublishedAtMs: QWord;
-    NewNativeImage, ProtectedMasked: Boolean;
-    Frame: TLdFrame;
-    Layout: TLdDisplayLayout;
-    Damage: TLdFrameDamage;
-    NativeDamageKnown: Boolean;
-    NativeDamageCount: Integer;
-    Sources: TLdCaptureSourceMetricsArray;
-    CursorSampled: Boolean;
-    Cursor: TLdCursor;
+    Sample: TLdCaptureSample;
   end;
   TLdDesktopCaptureState = (dcsIdle, dcsQueued, dcsRunning, dcsDone);
 
@@ -356,13 +342,10 @@ type
     fBackend, fDiagnostic: string;
     fAccess: TLdDesktopAccessInfo;
     fCapabilities: TLdCapabilities;
+    // Geometry of the last returned frame, for DescribeLayout only.
     fLastInfo: TLdFrameInfo;
     fLastLayout: TLdDisplayLayout;
-    fLastDamage: TLdFrameDamage;
-    fCursorSampled: Boolean;
-    fLastCursor: TLdCursor;
     fLastRevision: QWord;
-    fLastSample: TLdCaptureSample;
     function Request(Command: TLdDesktopCommand; out Reply: TLdDesktopReply): TLdStatus;
   public
     constructor Create(const Options: TLdCaptureOptions; Factory: TLdDesktopServicesFactory;
@@ -477,14 +460,7 @@ end;
 procedure TLdDesktopThread.Execute;
 var
   Services: TLdDesktopServices;
-  Guard: ILdDesktopGuard;
-  RevisionProvider: ILdDesktopRevision;
-  Diagnostics: ILdDesktopGuardDiagnostics;
-  Details: ILdDesktopAccessDetails;
-  LayoutProvider: ILdCaptureLayout;
-  Activity: ILdCaptureActivity;
-  SizeControl: ILdCaptureSize;
-  SampleProvider: ILdCaptureSample;
+  Source: TLdCaptureFeatures;
   RequestedRate, AppliedRate: Integer;
   Recovery: ILdInputRecovery;
   Cancel: ILdClipboardCancel;
@@ -492,15 +468,15 @@ var
   Reply: TLdDesktopReply;
   Captured: TLdDesktopCaptureResult;
   HaveRpc, HaveCapture, Refresh, Closing, Authorized, AutoCapture: Boolean;
-  StartRevision, EndRevision, Started, DriveGeneration, NowUs, Period: QWord;
+  StartRevision, Started, DriveGeneration, NowUs, Period: QWord;
   WaitMs: Cardinal;
   GuardStatus, ControlStatus: TLdStatus;
 
   function CurrentRevision: QWord;
   begin
     Result := 0;
-    if RevisionProvider <> nil then
-      Result := RevisionProvider.Revision;
+    if Source.Revision <> nil then
+      Result := Source.Revision.Revision;
   end;
 
   procedure Metadata(var R: TLdDesktopReply); forward;
@@ -516,7 +492,7 @@ var
       R.Status := lsOk;
       if Revoked then
         R.Status := lsDenied
-      else if Guard <> nil then R.Status := Guard.CheckAccess;
+      else if Source.Guard <> nil then R.Status := Source.Guard.CheckAccess;
       Metadata(R);
       if Revoked then
       begin
@@ -575,11 +551,10 @@ var
     R.Capabilities := Services.Capture.Capabilities;
     if Services.Clipboard <> nil then
       Include(R.Capabilities, capClipboard);
-    if Diagnostics <> nil then
-      R.Diagnostic := Diagnostics.GuardDiagnostic;
-    if Supports(Guard, ILdDesktopAccessDetails, Details) then
-      R.Access := Details.AccessDetails;
-    Details := nil;
+    if Source.Diagnostics <> nil then
+      R.Diagnostic := Source.Diagnostics.GuardDiagnostic;
+    if Source.Access <> nil then
+      R.Access := Source.Access.AccessDetails;
   end;
 
   procedure RunCommand;
@@ -625,11 +600,8 @@ var
           Recovery := nil;
         end;
       dcSize:
-        if Supports(Services.Capture, ILdCaptureSize, SizeControl) then
-        begin
-          Reply.Status := SizeControl.SetCaptureSize(Req.Width, Req.Height);
-          SizeControl := nil;
-        end;
+        if Source.Size <> nil then
+          Reply.Status := Source.Size.SetCaptureSize(Req.Width, Req.Height);
       dcClipPump:
         if Services.Clipboard <> nil then
         begin
@@ -667,12 +639,8 @@ var
   end;
 
   procedure RunCapture;
-  var
-    DamageProvider: ILdCaptureDamage;
-    NativeSample: TLdCaptureSample;
   begin
     Captured := Default(TLdDesktopCaptureResult);
-    Captured.Status := lsDenied;
     GuardStatus := CheckGuard;
     if not Allowed(GuardStatus) then
     begin
@@ -680,34 +648,18 @@ var
       Exit;
     end;
     StartRevision := CurrentRevision;
-    if SampleProvider <> nil then
+    Captured.Status := ReadSourceSample(Source, StartRevision, Captured.Sample);
+    if (Captured.Status = lsOk) and (Source.Revision <> nil) and
+      (Captured.Sample.DesktopRevision <> StartRevision) then
+      Captured.Status := lsAgain;
+    if (Captured.Status = lsOk) and not ValidCaptureSample(Captured.Sample) then
+      if Source.Samples <> nil then Captured.Status := lsAgain
+      else Captured.Status := lsInvalid;
+    if (Captured.Status = lsOk) and (Source.Samples = nil) then
     begin
-      Captured.Status := SampleProvider.NextSample(NativeSample);
-      if Captured.Status = lsOk then
-      begin
-        if not ValidCaptureSample(NativeSample) or
-           ((RevisionProvider <> nil) and (NativeSample.DesktopRevision <> StartRevision)) then
-          Captured.Status := lsAgain
-        else
-        begin
-          Captured.Frame := NativeSample.Frame;
-          Captured.Layout := NativeSample.Layout;
-          Captured.Damage := NativeSample.Damage;
-          Captured.NativeDamageKnown:=NativeSample.NativeDamageKnown;
-          Captured.NativeDamageCount:=NativeSample.NativeDamageCount;
-          if Length(NativeSample.Sources)<=LDMaxDisplays then Captured.Sources:=Copy(NativeSample.Sources);
-          Captured.SourceGeneration := NativeSample.SourceGeneration;
-          Captured.NativeSequence := NativeSample.NativeSequence;
-          Captured.NativeTimeNs := NativeSample.NativeTimeNs;
-          Captured.NewNativeImage := NativeSample.NewNativeImage;
-          Captured.ProtectedMasked := NativeSample.ProtectedMasked;
-          Captured.CursorSampled := NativeSample.CursorSampled;
-          Captured.Cursor := NativeSample.Cursor;
-        end;
-      end;
-    end
-    else
-      Captured.Status := Services.Capture.Next(Captured.Frame);
+      Captured.Sample.SourceGeneration := StartRevision;
+      if StartRevision = 0 then Captured.Sample.SourceGeneration := 1;
+    end;
     GuardStatus := CheckGuard;
     if not Allowed(GuardStatus) then
       Captured.Status := GuardStatus
@@ -715,50 +667,20 @@ var
       Captured.Status := lsAgain;
     if Captured.Status <> lsOk then
       Exit;
-    if not ValidFrame(Captured.Frame) then
+    if not Captured.Sample.CursorSampled and fOptions.SeparateCursor and
+       (Services.Cursor <> nil) and not (capCursorEmbedded in Services.Capture.Capabilities) then
     begin
-      Captured.Status := lsInvalid;
-      Exit;
-    end;
-    if SampleProvider = nil then
-    begin
-      Captured.SourceGeneration := StartRevision;
-      if Captured.SourceGeneration = 0 then Captured.SourceGeneration := 1;
-      if Supports(Services.Capture, ILdCaptureDamage, DamageProvider) then
-        if DamageProvider.DescribeDamage(Captured.Frame.Info, Captured.Damage) <> lsOk then
-          Captured.Damage := Default(TLdFrameDamage);
-      Captured.Layout := SurfaceLayout(Captured.Frame.Info.Width, Captured.Frame.Info.Height);
-    end;
-    if (SampleProvider = nil) and (LayoutProvider <> nil) then
-    begin
-      Captured.Status := LayoutProvider.DescribeLayout(Captured.Frame.Info, Captured.Layout);
-      if Captured.Status = lsUnsupported then
-      begin
-        Captured.Layout := SurfaceLayout(Captured.Frame.Info.Width, Captured.Frame.Info.Height);
-        Captured.Status := lsOk;
-      end;
-    end;
-    if not Captured.CursorSampled and fOptions.SeparateCursor and (Services.Cursor <> nil) and
-       not (capCursorEmbedded in Services.Capture.Capabilities) then
-    begin
-      Captured.CursorSampled := True;
-      if Services.Cursor.ReadCursor(Captured.Cursor) <> lsOk then
-        Captured.Cursor := Default(TLdCursor);
-    end;
-    GuardStatus := CheckGuard;
-    if not Allowed(GuardStatus) then
-      Captured.Status := GuardStatus
-    else
-    begin
-      EndRevision := CurrentRevision;
-      if StartRevision <> EndRevision then
+      Captured.Sample.CursorSampled := True;
+      if Services.Cursor.ReadCursor(Captured.Sample.Cursor) <> lsOk then
+        Captured.Sample.Cursor := Default(TLdCursor);
+      GuardStatus := CheckGuard;
+      if not Allowed(GuardStatus) then
+        Captured.Status := GuardStatus
+      else if StartRevision <> CurrentRevision then
         Captured.Status := lsAgain;
-      Captured.Revision := EndRevision;
     end;
-    if (Captured.Status = lsOk) and (not ValidDisplayLayout(Captured.Layout) or
-       (Captured.Layout.Width <> Captured.Frame.Info.Width) or
-       (Captured.Layout.Height <> Captured.Frame.Info.Height)) then
-      Captured.Status := lsInvalid;
+    Captured.Revision := StartRevision;
+    DetachSample(Captured.Sample);
   end;
 
 begin
@@ -768,14 +690,9 @@ begin
       fFactory(fOptions, fNeedClipboard, Services);
       if Services.Capture = nil then
         raise ELazDesk.Create('Desktop factory returned no capture');
-      Supports(Services.Capture, ILdDesktopGuard, Guard);
-      Supports(Services.Capture, ILdDesktopRevision, RevisionProvider);
-      Supports(Services.Capture, ILdDesktopGuardDiagnostics, Diagnostics);
-      Supports(Services.Capture, ILdCaptureLayout, LayoutProvider);
-      Supports(Services.Capture, ILdCaptureSample, SampleProvider);
-      Supports(Services.Capture, ILdCaptureActivity, Activity);
+      Source := QueryCaptureFeatures(Services.Capture);
       AppliedRate := -1;
-      if fRequireGuard and (Guard = nil) then
+      if fRequireGuard and (Source.Guard = nil) then
         raise ELazDesk.Create('Native desktop worker requires a guard');
       if fOptions.AllowInput and (Services.Input = nil) then
         raise ELazDesk.Create('Desktop factory returned no requested input');
@@ -839,10 +756,10 @@ begin
       if Closing then
         Break;
       // Only the native owner thread may change production state.
-      if (Activity <> nil) and (RequestedRate <> AppliedRate) then
+      if (Source.Activity <> nil) and (RequestedRate <> AppliedRate) then
       begin
         try
-          ControlStatus := Activity.SetActivity(RequestedRate);
+          ControlStatus := Source.Activity.SetActivity(RequestedRate);
         except
           ControlStatus := lsFailed;
         end;
@@ -913,10 +830,7 @@ begin
           Captured.Status := lsFailed;
         end;
         if Captured.Status <> lsOk then
-        begin
-          Captured.Frame := Default(TLdFrame);
-          Captured.Layout := Default(TLdDisplayLayout);
-        end;
+          Captured.Sample := Default(TLdCaptureSample);
         EnterCriticalSection(fLock);
         try
           ObserveTiming(fStats.CaptureTime, GetTickCount64 - Started);
@@ -925,8 +839,8 @@ begin
           if Captured.Status = lsOk then
           begin
             Inc(fStats.CapturedSamples);
-            if Captured.NativeSequence <> 0 then
-              if Captured.NewNativeImage then Inc(fStats.NewNativeImages)
+            if Captured.Sample.NativeSequence <> 0 then
+              if Captured.Sample.NewNativeImage then Inc(fStats.NewNativeImages)
               else Inc(fStats.UnchangedImages);
           end;
           if not (Captured.Status in [lsOk, lsAgain]) then
@@ -989,12 +903,7 @@ begin
       Services.Input := nil;
       Services.Clipboard := nil;
       Services.Cursor := nil;
-      Activity := nil;
-      SampleProvider := nil;
-      LayoutProvider := nil;
-      Diagnostics := nil;
-      RevisionProvider := nil;
-      Guard := nil;
+      Source := Default(TLdCaptureFeatures);
       if Services.Capture <> nil then
         Services.Capture.Close;
       Services.Capture := nil;
@@ -1150,7 +1059,7 @@ begin
         fCaptureResult := Default(TLdDesktopCaptureResult);
         fAutoReady := False;
         Result := Value.Status;
-        if Result = lsOk then Inc(fStats.PublishedBytes, Length(Value.Frame.Pixels));
+        if Result = lsOk then Inc(fStats.PublishedBytes, Length(Value.Sample.Frame.Pixels));
       end;
       Exit;
     end;
@@ -1166,7 +1075,7 @@ begin
           fCaptureResult := Default(TLdDesktopCaptureResult);
           fCaptureState := dcsIdle;
           Result := Value.Status;
-          if Result = lsOk then Inc(fStats.PublishedBytes, Length(Value.Frame.Pixels));
+          if Result = lsOk then Inc(fStats.PublishedBytes, Length(Value.Sample.Frame.Pixels));
         end;
     end;
   finally
@@ -1317,11 +1226,11 @@ begin
   Result := fAccess;
 end;
 
-function TLdDesktopProxy.Next(out Frame: TLdFrame): TLdStatus;
+function TLdDesktopProxy.NextSample(out Sample: TLdCaptureSample): TLdStatus;
 var
   Captured: TLdDesktopCaptureResult;
 begin
-  Frame := Default(TLdFrame);
+  Sample := Default(TLdCaptureSample);
   if fWorker = nil then
     Exit(lsClosed);
   Result := fWorker.Next(Captured);
@@ -1337,47 +1246,21 @@ begin
     PollAccess;
     Exit(lsAgain);
   end;
-  Frame := Captured.Frame;
-  fLastInfo := Frame.Info;
-  fLastLayout := Captured.Layout;
-  fLastDamage := Captured.Damage;
-  fLastCursor := Captured.Cursor;
-  fCursorSampled := Captured.CursorSampled;
+  Sample := Captured.Sample;
+  Sample.DesktopRevision := Captured.Revision;
+  Sample.PublishedAtMs := GetTickCount64;
+  fLastInfo := Sample.Frame.Info;
+  fLastLayout := Sample.Layout;
+  fLastLayout.Items := Copy(Sample.Layout.Items);
   fLastRevision := Captured.Revision;
-  fLastSample := Default(TLdCaptureSample);
-  fLastSample.SourceGeneration := Captured.SourceGeneration;
-  fLastSample.NativeSequence := Captured.NativeSequence;
-  fLastSample.NativeTimeNs := Captured.NativeTimeNs;
-  fLastSample.NewNativeImage := Captured.NewNativeImage;
-  fLastSample.ProtectedMasked := Captured.ProtectedMasked;
-  fLastSample.NativeDamageKnown:=Captured.NativeDamageKnown;
-  fLastSample.NativeDamageCount:=Captured.NativeDamageCount;
-  fLastSample.Sources:=Captured.Sources;
-  fLastSample.PublishedAtMs := GetTickCount64;
 end;
 
-function TLdDesktopProxy.NextSample(out Sample: TLdCaptureSample): TLdStatus;
+function TLdDesktopProxy.Next(out Frame: TLdFrame): TLdStatus;
+var
+  Sample: TLdCaptureSample;
 begin
-  Sample := Default(TLdCaptureSample);
-  Result := Next(Sample.Frame);
-  if Result <> lsOk then
-    Exit;
-  Sample.CursorSampled := fCursorSampled;
-  Sample.Cursor := fLastCursor;
-  Sample.Layout := fLastLayout;
-  Sample.Layout.Items := Copy(fLastLayout.Items);
-  Sample.DesktopRevision := fLastRevision;
-  Sample.Damage := fLastDamage;
-  Sample.Damage.Areas := Copy(fLastDamage.Areas);
-  Sample.SourceGeneration := fLastSample.SourceGeneration;
-  Sample.NativeSequence := fLastSample.NativeSequence;
-  Sample.NativeTimeNs := fLastSample.NativeTimeNs;
-  Sample.NewNativeImage := fLastSample.NewNativeImage;
-  Sample.ProtectedMasked := fLastSample.ProtectedMasked;
-  Sample.NativeDamageKnown:=fLastSample.NativeDamageKnown;
-  Sample.NativeDamageCount:=fLastSample.NativeDamageCount;
-  Sample.Sources:=Copy(fLastSample.Sources);
-  Sample.PublishedAtMs := fLastSample.PublishedAtMs;
+  Result := NextSample(Sample);
+  Frame := Sample.Frame;
 end;
 
 function TLdDesktopProxy.DescribeLayout(const Info: TLdFrameInfo;
@@ -1415,9 +1298,6 @@ procedure TLdDesktopProxy.Close;
 begin
   FreeAndNil(fWorker);
   fCapabilities := [];
-  fLastCursor := Default(TLdCursor);
-  fLastSample:=Default(TLdCaptureSample);
-  fLastDamage:=Default(TLdFrameDamage);
   fLastInfo := Default(TLdFrameInfo);
   fLastLayout := Default(TLdDisplayLayout);
 end;

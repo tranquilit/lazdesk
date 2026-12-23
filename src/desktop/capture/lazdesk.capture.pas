@@ -200,15 +200,48 @@ type
   TLdCaptureFactory = function(const Options: TLdCaptureOptions): ILdCapture;
 
 type
+  /// Host decision used instead of the source's own guard.
   TLdAccessGate = function: Boolean of object;
+
+  /// All optional contracts of one source, resolved once by its owner.
+  // Clear the record on the owner thread before closing the source.
+  TLdCaptureFeatures = record
+    Capture: ILdCapture;
+    Samples: ILdCaptureSample;
+    Layout: ILdCaptureLayout;
+    Damage: ILdCaptureDamage;
+    Pending: ILdCapturePending;
+    Drive: ILdCaptureDrive;
+    Activity: ILdCaptureActivity;
+    Size: ILdCaptureSize;
+    Binding: ILdCaptureRevocation;
+    ShareRevision: ILdShareRevision;
+    Guard: ILdDesktopGuard;
+    Poll: ILdDesktopPoll;
+    Revision: ILdDesktopRevision;
+    Diagnostics: ILdDesktopGuardDiagnostics;
+    Access: ILdDesktopAccessDetails;
+  end;
+
+/// Resolve the optional contracts of a source; absent ones are nil.
+function QueryCaptureFeatures(const Source: ILdCapture): TLdCaptureFeatures;
+/// Read one sample from any source, completing it when the source only returns
+// frames. Performs no access check: the caller owns the transaction.
+function ReadSourceSample(const Source: TLdCaptureFeatures; Revision: QWord;
+  out Sample: TLdCaptureSample): TLdStatus;
+/// Bound the optional metadata and detach every array from the producer.
+procedure DetachSample(var Sample: TLdCaptureSample);
 
 /// Acquire a validated sample with access and revision checks before and after capture.
 function AcquireSample(const Source: ILdCapture; out Sample: TLdCaptureSample;
-  AllowUnverified: Boolean = False; Gate: TLdAccessGate = nil): TLdStatus;
+  AllowUnverified: Boolean = False; Gate: TLdAccessGate = nil): TLdStatus; overload;
+function AcquireSample(const Source: TLdCaptureFeatures; out Sample: TLdCaptureSample;
+  AllowUnverified: Boolean = False; Gate: TLdAccessGate = nil): TLdStatus; overload;
 /// Check frame, layout, sequence and matching pixel dimensions.
 function ValidCaptureSample(const Sample: TLdCaptureSample): Boolean;
 /// Compare two validated immutable CPU frames: exact conservative tile damage.
 function CompareCaptureDamage(const Previous, Current: TLdFrame): TLdFrameDamage;
+/// The only place where a sample is reduced to its metadata.
 function CaptureMetadata(const Sample: TLdCaptureSample): TLdCaptureInfo;
 /// Return the default capture backend and conservative interaction settings.
 function DefaultCaptureOptions: TLdCaptureOptions;
@@ -310,73 +343,123 @@ begin
     (Sample.Layout.Height = Sample.Frame.Info.Height);
 end;
 
-function AcquireSample(const Source: ILdCapture; out Sample: TLdCaptureSample;
-  AllowUnverified: Boolean; Gate: TLdAccessGate): TLdStatus;
-var
-  G: ILdDesktopGuard;
-  R: ILdDesktopRevision;
-  L: ILdCaptureLayout;
-  D: ILdCaptureDamage;
-  P: ILdCaptureSample;
-  SR: ILdShareRevision;
-  Before, ShareBefore: QWord;
-  Value: TLdCaptureSample;
-  function Allowed: Boolean;
+function QueryCaptureFeatures(const Source: ILdCapture): TLdCaptureFeatures;
+begin
+  Result := Default(TLdCaptureFeatures);
+  Result.Capture := Source;
+  if Source = nil then
+    Exit;
+  Supports(Source, ILdCaptureSample, Result.Samples);
+  Supports(Source, ILdCaptureLayout, Result.Layout);
+  Supports(Source, ILdCaptureDamage, Result.Damage);
+  Supports(Source, ILdCapturePending, Result.Pending);
+  Supports(Source, ILdCaptureDrive, Result.Drive);
+  Supports(Source, ILdCaptureActivity, Result.Activity);
+  Supports(Source, ILdCaptureSize, Result.Size);
+  Supports(Source, ILdCaptureRevocation, Result.Binding);
+  Supports(Source, ILdShareRevision, Result.ShareRevision);
+  Supports(Source, ILdDesktopGuard, Result.Guard);
+  Supports(Source, ILdDesktopPoll, Result.Poll);
+  Supports(Source, ILdDesktopRevision, Result.Revision);
+  Supports(Source, ILdDesktopGuardDiagnostics, Result.Diagnostics);
+  Supports(Source, ILdDesktopAccessDetails, Result.Access);
+end;
+
+procedure DetachSample(var Sample: TLdCaptureSample);
+begin
+  if not ValidDamage(Sample.Damage, Sample.Frame.Info) then
+    Sample.Damage := Default(TLdFrameDamage);
+  Sample.Damage.Areas := Copy(Sample.Damage.Areas);
+  if Length(Sample.Sources) > LDMaxDisplays then
+    Sample.Sources := nil
+  else
+    Sample.Sources := Copy(Sample.Sources);
+  if not Sample.NativeDamageKnown or (Sample.NativeDamageCount < 0) or
+    (Sample.NativeDamageCount > 512) then
   begin
-    if Assigned(Gate) then Exit(Gate());
-    Result := DesktopAccessAllowed(G, AllowUnverified);
+    Sample.NativeDamageKnown := False;
+    Sample.NativeDamageCount := 0;
   end;
+  Sample.Layout.Items := Copy(Sample.Layout.Items);
+end;
+
+function ReadSourceSample(const Source: TLdCaptureFeatures; Revision: QWord;
+  out Sample: TLdCaptureSample): TLdStatus;
 begin
   Sample := Default(TLdCaptureSample);
-  Value := Default(TLdCaptureSample);
-  if Source = nil then
+  if Source.Samples <> nil then
+    Exit(Source.Samples.NextSample(Sample));
+  Result := Source.Capture.Next(Sample.Frame);
+  if Result <> lsOk then
+    Exit;
+  Sample.DesktopRevision := Revision;
+  if Source.Damage <> nil then
+    if Source.Damage.DescribeDamage(Sample.Frame.Info, Sample.Damage) <> lsOk then
+      Sample.Damage := Default(TLdFrameDamage);
+  Result := lsUnsupported;
+  if Source.Layout <> nil then
+    Result := Source.Layout.DescribeLayout(Sample.Frame.Info, Sample.Layout);
+  if Result = lsUnsupported then
+  begin
+    Sample.Layout := SurfaceLayout(Sample.Frame.Info.Width, Sample.Frame.Info.Height);
+    Result := lsOk;
+  end;
+end;
+
+function AcquireSample(const Source: ILdCapture; out Sample: TLdCaptureSample;
+  AllowUnverified: Boolean; Gate: TLdAccessGate): TLdStatus;
+begin
+  Result := AcquireSample(QueryCaptureFeatures(Source), Sample, AllowUnverified, Gate);
+end;
+
+function AcquireSample(const Source: TLdCaptureFeatures; out Sample: TLdCaptureSample;
+  AllowUnverified: Boolean; Gate: TLdAccessGate): TLdStatus;
+var
+  Before, ShareBefore: QWord;
+  Value: TLdCaptureSample;
+
+  function Allowed: Boolean;
+  begin
+    if Assigned(Gate) then
+      Exit(Gate());
+    Result := DesktopAccessAllowed(Source.Guard, AllowUnverified);
+  end;
+
+  function DesktopRevision: QWord;
+  begin
+    Result := 0;
+    if Source.Revision <> nil then
+      Result := Source.Revision.Revision;
+  end;
+
+  function ShareRevision: QWord;
+  begin
+    Result := 0;
+    if Source.ShareRevision <> nil then
+      Result := Source.ShareRevision.ShareRevision;
+  end;
+
+begin
+  Sample := Default(TLdCaptureSample);
+  if Source.Capture = nil then
     Exit(lsInvalid);
-  Supports(Source, ILdDesktopGuard, G);
-  Supports(Source, ILdDesktopRevision, R);
-  Supports(Source, ILdShareRevision, SR);
   if not Allowed then
     Exit(lsDenied);
-  Before := 0;
-  if R <> nil then
-    Before := R.Revision;
-  ShareBefore := 0;
-  if SR <> nil then
-    ShareBefore := SR.ShareRevision;
-  if Supports(Source, ILdCaptureSample, P) then
-    Result := P.NextSample(Value)
-  else
-  begin
-    Result := Source.Next(Value.Frame);
-    if Result = lsOk then
-    begin
-      if Supports(Source, ILdCaptureDamage, D) then
-        if D.DescribeDamage(Value.Frame.Info, Value.Damage) <> lsOk then
-          Value.Damage := Default(TLdFrameDamage);
-      Value.DesktopRevision := Before;
-      Value.ShareRevision := ShareBefore;
-      if Supports(Source, ILdCaptureLayout, L) then
-        Result := L.DescribeLayout(Value.Frame.Info, Value.Layout)
-      else
-        Result := lsUnsupported;
-      if Result = lsUnsupported then
-      begin
-        Value.Layout := SurfaceLayout(Value.Frame.Info.Width, Value.Frame.Info.Height);
-        Result := lsOk;
-      end;
-    end;
-  end;
+  Before := DesktopRevision;
+  ShareBefore := ShareRevision;
+  Result := ReadSourceSample(Source, Before, Value);
+  if (Source.Samples = nil) and (Result = lsOk) then
+    Value.ShareRevision := ShareBefore;
   // Check again even when acquisition failed: no stale sample escapes.
   if not Allowed then
     Exit(lsDenied);
-  if (R <> nil) and (R.Revision <> Before) then
-    Exit(lsAgain);
-  if (SR <> nil) and (SR.ShareRevision <> ShareBefore) then
+  if (DesktopRevision <> Before) or (ShareRevision <> ShareBefore) then
     Exit(lsAgain);
   if Result <> lsOk then
     Exit;
-  if (SR <> nil) and (Value.ShareRevision <> ShareBefore) then
+  if (Source.ShareRevision <> nil) and (Value.ShareRevision <> ShareBefore) then
     Exit(lsAgain);
-  if (R <> nil) and (Value.DesktopRevision <> Before) then
+  if (Source.Revision <> nil) and (Value.DesktopRevision <> Before) then
     Exit(lsAgain);
   if not ValidCaptureSample(Value) then
     Exit(lsInvalid);
@@ -384,15 +467,7 @@ begin
     Value.SourceGeneration := 1;
   if Value.PublishedAtMs = 0 then
     Value.PublishedAtMs := GetTickCount64;
-  if not ValidDamage(Value.Damage, Value.Frame.Info) then
-    Value.Damage := Default(TLdFrameDamage);
-  if Length(Value.Sources)>LDMaxDisplays then
-    Value.Sources:=nil
-  else Value.Sources:=Copy(Value.Sources);
-  Value.Damage.Areas := Copy(Value.Damage.Areas);
-  if not Value.NativeDamageKnown or (Value.NativeDamageCount<0) or (Value.NativeDamageCount>512) then
-  begin Value.NativeDamageKnown:=False; Value.NativeDamageCount:=0; end;
-  Value.Layout.Items := Copy(Value.Layout.Items);
+  DetachSample(Value);
   Sample := Value;
 end;
 
