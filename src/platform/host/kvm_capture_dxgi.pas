@@ -50,7 +50,7 @@ type
     FFastScaling: Boolean;
     StatsNative: function(H,OutData: Pointer; Cap: CInt): CInt; cdecl;
     ScalingNative: function(H: Pointer; Fast: cint): cint; cdecl;
-    RegionNative: function(H: Pointer; X,Y,W,H: Cardinal): cint; cdecl;
+    RegionNative: function(Hnd: Pointer; X,Y,W,H: Cardinal): cint; cdecl;
     MetadataNative: function(H: Pointer; out TimeNs: QWord; out Masked: cint): cint; cdecl;
     FLastError: string;
     OpenNative: TDxgiOpenProc;

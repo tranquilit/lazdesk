@@ -47,6 +47,7 @@ type
   function ReadSingle(Index,MaxW,MaxH: Integer; out Frame: TRgbFrame;
     out Seq,Geometry,TimeNs: QWord; out Changed: Boolean): TLdStatus;
   procedure ClearCache;
+  private
   StartupRevocation: ILdDesktopRevocation;
   NativeGeometry: function(H: Pointer): QWord; cdecl;
   NativeRate: procedure(H: Pointer; FPS: CInt); cdecl;

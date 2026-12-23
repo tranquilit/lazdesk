@@ -60,6 +60,8 @@ typedef struct Portal
   struct pw_context *pwcontext;
   struct pw_core *core;
   struct pw_stream *stream;
+  struct pw_buffer *held; /* newest image waiting for its cadence slot */
+  struct spa_source *hold_timer;
   struct spa_hook listener;
   struct spa_video_info_raw format;
   GMutex pixels_lock;
@@ -212,6 +214,7 @@ static gpointer bus_main(gpointer arg)
   g_main_context_pop_thread_default(p->context);
   return NULL;
 }
+static void release_held(Portal *p);
 static void stream_state(void *arg, enum pw_stream_state old, enum pw_stream_state state,
                          const char *error)
 {
@@ -230,6 +233,7 @@ static void stream_state(void *arg, enum pw_stream_state old, enum pw_stream_sta
   }
   if (state == PW_STREAM_STATE_PAUSED)
   {
+    release_held(p);
     g_mutex_lock(&p->pixels_lock);
     if (p->have_frame && g_atomic_int_get(&p->enabled)) ++p->geometry_revision;
     p->have_frame = FALSE;
@@ -244,7 +248,10 @@ static void stream_format(void *arg, uint32_t id, const struct spa_pod *param)
   const struct spa_pod *params[5];
   unsigned nparams=4;
   struct spa_pod_builder b = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
-  if (!param || id != SPA_PARAM_Format)
+  if (id != SPA_PARAM_Format)
+    return;
+  release_held(p);
+  if (!param)
     return;
   struct spa_video_info_raw previous = p->format;
   memset(&p->format, 0, sizeof(p->format));
@@ -350,55 +357,64 @@ static int damage_count(struct spa_buffer *buf,uint32_t sw,uint32_t sh) {
   }
   return (int)n; /* advisory only: never assume the compositor reports all damage */
 }
-static void stream_process(void *arg)
+static gboolean buffer_corrupted(struct spa_buffer *buf)
+{
+  struct spa_meta_header *header =
+    spa_buffer_find_meta_data(buf, SPA_META_Header, sizeof(*header));
+  return header && (header->flags & SPA_META_HEADER_FLAG_CORRUPTED);
+}
+static gboolean buffer_has_pixels(struct pw_buffer *b)
+{
+  struct spa_buffer *buf = b->buffer;
+  const struct spa_data *plane;
+  if (!buf || buf->n_datas != 1 || buffer_corrupted(buf))
+    return FALSE;
+  plane = &buf->datas[0];
+  return plane->data && plane->chunk && plane->chunk->size != 0 &&
+         plane->chunk->offset <= plane->maxsize &&
+         plane->chunk->size <= plane->maxsize - plane->chunk->offset;
+}
+/* The held buffer is only touched on the PipeWire loop thread or with the
+ * loop locked. Buffer removal, renegotiation and pause must drop it. */
+static void release_held(Portal *p)
+{
+  struct pw_buffer *held = p->held;
+  p->held = NULL;
+  if (held)
+    pw_stream_queue_buffer(p->stream, held);
+}
+static void stream_remove_buffer(void *arg, struct pw_buffer *buffer)
 {
   Portal *p = arg;
-  struct pw_buffer *last = NULL, *next;
-  struct spa_buffer *buf;
-  struct spa_data *plane;
+  if (p->held == buffer)
+    p->held = NULL;
+}
+/* Keep the newest image until the cadence allows it. Producers send nothing
+ * while the desktop is idle, so discarding it could leave stale pixels. */
+static gboolean hold_buffer(Portal *p, struct pw_buffer *buffer, gint64 delay_us)
+{
+  struct timespec due = {.tv_sec = delay_us / G_USEC_PER_SEC,
+                         .tv_nsec = (delay_us % G_USEC_PER_SEC) * 1000};
+  if (!p->hold_timer ||
+      pw_loop_update_timer(pw_thread_loop_get_loop(root_of(p)->loop), p->hold_timer, &due, NULL,
+                           false) < 0)
+    return FALSE;
+  p->held = buffer;
+  return TRUE;
+}
+/* Takes ownership of last: it is either requeued or held. */
+static void process_pixels(Portal *p, struct pw_buffer *last)
+{
+  struct spa_buffer *buf = last->buffer;
+  struct spa_data *plane = &buf->datas[0];
   struct spa_meta_region *crop;
-  struct spa_meta_header *header;
+  struct spa_meta_header *header =
+    spa_buffer_find_meta_data(buf, SPA_META_Header, sizeof(*header));
   uint32_t sw = p->format.size.width, sh = p->format.size.height, cx = 0, cy = 0, cw = sw, ch = sh;
   int rgb_order;
-  uint64_t drained=0;
   size_t required;
   int32_t stride;
-  while ((next = pw_stream_dequeue_buffer(p->stream)))
-  {
-    if (last) {
-      if (!portal_closed(p) && g_atomic_int_get(&p->enabled)) read_cursor(p,last->buffer);
-      pw_stream_queue_buffer(p->stream,last);
-    }
-    last = next; ++drained;
-  }
-  if (!last)
-    return;
   if (portal_closed(p) || !g_atomic_int_get(&p->enabled) || !kvm_dimensions(sw, sh))
-    goto done;
-  g_mutex_lock(&p->pixels_lock);
-  p->observations+=drained; p->skipped+=drained-1;
-  g_mutex_unlock(&p->pixels_lock);
-  buf = last->buffer;
-  if (!buf) goto done;
-  read_cursor(p,buf);
-  header = spa_buffer_find_meta_data(buf, SPA_META_Header, sizeof(*header));
-  if (header && (header->flags & SPA_META_HEADER_FLAG_CORRUPTED))
-    goto done;
-  if (buf->n_datas != 1)
-    goto done;
-  plane = &buf->datas[0];
-  if (p->cursor_mode==4 && plane->chunk && plane->chunk->size==0) {
-    g_mutex_lock(&p->pixels_lock);
-    if (p->have_frame && !portal_closed(p) && g_atomic_int_get(&p->enabled)) {
-      p->cursor=p->pending_cursor; ++p->sequence; p->damage_count=-1;
-      p->native_time_ns=header && header->pts>0?(guint64)header->pts:0;
-    }
-    g_mutex_unlock(&p->pixels_lock);
-    goto done;
-  }
-  if (!plane->data || !plane->chunk || plane->chunk->size == 0 ||
-      plane->chunk->offset > plane->maxsize ||
-      plane->chunk->size > plane->maxsize - plane->chunk->offset)
     goto done;
   crop = spa_buffer_find_meta_data(buf, SPA_META_VideoCrop, sizeof(*crop));
   if (crop && crop->region.size.width && crop->region.size.height)
@@ -439,12 +455,12 @@ static void stream_process(void *arg)
   const gint64 now_us = g_get_monotonic_time();
   const gboolean changed_geometry = p->source_w != sw || p->source_h != sh ||
     p->crop_x != cx || p->crop_y != cy || p->width != cw || p->height != ch;
-  if (p->have_frame && !changed_geometry && p->last_process_us &&
-      now_us - p->last_process_us < G_USEC_PER_SEC / p->fps)
+  const gint64 wait_us = p->last_process_us + G_USEC_PER_SEC / p->fps - now_us;
+  if (p->have_frame && !changed_geometry && p->last_process_us && wait_us > 0 &&
+      hold_buffer(p, last, wait_us))
   {
-    ++p->skipped;
     g_mutex_unlock(&p->pixels_lock);
-    goto done;
+    return;
   }
   if (required > p->rgb_capacity)
   {
@@ -485,9 +501,69 @@ static void stream_process(void *arg)
 done:
   pw_stream_queue_buffer(p->stream, last);
 }
+static void hold_expired(void *arg, uint64_t expirations)
+{
+  Portal *p = arg;
+  struct pw_buffer *held = p->held;
+  (void)expirations;
+  p->held = NULL;
+  if (held)
+    process_pixels(p, held);
+}
+static void stream_process(void *arg)
+{
+  Portal *p = arg;
+  struct pw_buffer *newest = p->held, *next;
+  uint64_t drained = 0, superseded = 0;
+  p->held = NULL;
+  while ((next = pw_stream_dequeue_buffer(p->stream)))
+  {
+    struct spa_buffer *buf = next->buffer;
+    const gboolean active = !portal_closed(p) && g_atomic_int_get(&p->enabled);
+    ++drained;
+    if (active)
+      read_cursor(p, buf);
+    if (buffer_has_pixels(next))
+    {
+      if (newest)
+      {
+        pw_stream_queue_buffer(p->stream, newest);
+        ++superseded;
+      }
+      newest = next;
+      continue;
+    }
+    /* Cursor-only update: never let it replace a pending image. */
+    if (active && p->cursor_mode == 4 && buf && buf->n_datas == 1 && buf->datas[0].chunk &&
+        buf->datas[0].chunk->size == 0 && !buffer_corrupted(buf))
+    {
+      struct spa_meta_header *header =
+        spa_buffer_find_meta_data(buf, SPA_META_Header, sizeof(*header));
+      g_mutex_lock(&p->pixels_lock);
+      if (p->have_frame)
+      {
+        p->cursor = p->pending_cursor;
+        ++p->sequence;
+        p->damage_count = -1;
+        p->native_time_ns = header && header->pts > 0 ? (guint64)header->pts : 0;
+      }
+      g_mutex_unlock(&p->pixels_lock);
+    }
+    pw_stream_queue_buffer(p->stream, next);
+  }
+  if (drained && !portal_closed(p) && g_atomic_int_get(&p->enabled))
+  {
+    g_mutex_lock(&p->pixels_lock);
+    p->observations += drained;
+    p->skipped += superseded;
+    g_mutex_unlock(&p->pixels_lock);
+  }
+  if (newest)
+    process_pixels(p, newest);
+}
 static const struct pw_stream_events stream_events = {
   PW_VERSION_STREAM_EVENTS, .state_changed = stream_state, .param_changed = stream_format,
-  .process = stream_process};
+  .remove_buffer = stream_remove_buffer, .process = stream_process};
 API void kvm_portal_close(void *handle)
 {
   Portal *p = handle;
@@ -499,6 +575,9 @@ API void kvm_portal_close(void *handle)
   for (unsigned i=0; i<p->count; ++i) {
     Portal *q=stream_at(p,i);
     if (q && q->stream) pw_stream_destroy(q->stream);
+    if (q) q->held = NULL;
+    if (q && q->hold_timer)
+      pw_loop_destroy_source(pw_thread_loop_get_loop(p->loop), q->hold_timer);
   }
   if (p->core)
     pw_core_disconnect(p->core);
@@ -557,6 +636,10 @@ static int connect_stream(Portal *p, struct pw_core *core) {
   }
   p->stream = pw_stream_new(p->core, "LazDesk shared desktop", stream_props);
   if (!p->stream)
+    return 0;
+  p->hold_timer =
+    pw_loop_add_timer(pw_thread_loop_get_loop(root_of(p)->loop), hold_expired, p);
+  if (!p->hold_timer)
     return 0;
   pw_stream_add_listener(p->stream, &p->listener, &stream_events, p);
   params[0] = spa_pod_builder_add_object(
@@ -967,6 +1050,7 @@ API void kvm_portal_active(void *handle,int active)
     Portal *q=stream_at(p,i);
     g_atomic_int_set(&q->enabled,active!=0);
     if (!active) {
+      release_held(q);
       g_mutex_lock(&q->pixels_lock);
       q->have_frame=FALSE; q->delivered_geometry=0; q->last_process_us=0;
       memset(&q->pending_cursor,0,sizeof(q->pending_cursor)); memset(&q->cursor,0,sizeof(q->cursor));
